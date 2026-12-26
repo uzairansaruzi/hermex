@@ -17,34 +17,25 @@ struct TranscriptLinkPreviewSnapshot: Equatable {
     }
 }
 
-actor TranscriptLinkPreviewCache {
-    static let shared = TranscriptLinkPreviewCache()
-
-    private let maximumEntryCount: Int
-    private var entries: [String: TranscriptLinkPreviewSnapshot] = [:]
-    private var recency: [String] = []
-
-    init(maximumEntryCount: Int = 96) {
-        self.maximumEntryCount = max(1, maximumEntryCount)
+enum TranscriptLinkPreviewCache {
+    private final class Box {
+        let snapshot: TranscriptLinkPreviewSnapshot
+        init(_ snapshot: TranscriptLinkPreviewSnapshot) { self.snapshot = snapshot }
     }
 
-    func snapshot(for url: URL) -> TranscriptLinkPreviewSnapshot? {
-        guard let key = Self.cacheKey(for: url),
-              let snapshot = entries[key]
-        else {
-            return nil
-        }
+    private nonisolated(unsafe) static let storage: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.countLimit = 96
+        return cache
+    }()
 
-        markRecentlyUsed(key)
-        return snapshot
+    static func snapshot(for url: URL) -> TranscriptLinkPreviewSnapshot? {
+        cacheKey(for: url).flatMap { storage.object(forKey: $0 as NSString)?.snapshot }
     }
 
-    func store(_ snapshot: TranscriptLinkPreviewSnapshot, for url: URL) {
-        guard let key = Self.cacheKey(for: url) else { return }
-
-        entries[key] = snapshot
-        markRecentlyUsed(key)
-        evictIfNeeded()
+    static func store(_ snapshot: TranscriptLinkPreviewSnapshot, for url: URL) {
+        guard let key = cacheKey(for: url) else { return }
+        storage.setObject(Box(snapshot), forKey: key as NSString)
     }
 
     static func cacheKey(for url: URL) -> String? {
@@ -68,17 +59,5 @@ actor TranscriptLinkPreviewCache {
         }
 
         return components.url?.absoluteString
-    }
-
-    private func markRecentlyUsed(_ key: String) {
-        recency.removeAll { $0 == key }
-        recency.append(key)
-    }
-
-    private func evictIfNeeded() {
-        while entries.count > maximumEntryCount, let oldestKey = recency.first {
-            recency.removeFirst()
-            entries.removeValue(forKey: oldestKey)
-        }
     }
 }

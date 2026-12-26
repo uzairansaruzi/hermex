@@ -22,11 +22,8 @@ struct MarkdownRenderer: View {
             StreamingMarkdownRenderer(content: content)
         } else if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text(verbatim: " ")
-        } else if let fallbackReason = MarkdownContentRenderingPolicy.fallbackReason(for: content) {
-            PlainMarkdownFallbackView(
-                content: content,
-                reason: fallbackReason
-            )
+        } else if MarkdownContentRenderingPolicy.isTooLarge(content) {
+            PlainMarkdownFallbackView(content: content)
         } else {
             markdownContent
         }
@@ -99,11 +96,8 @@ private struct StreamingMarkdownDisplayedContentView: View, Equatable {
     var body: some View {
         if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text(verbatim: " ")
-        } else if let fallbackReason = MarkdownContentRenderingPolicy.fallbackReason(for: content) {
-            PlainMarkdownFallbackView(
-                content: content,
-                reason: fallbackReason
-            )
+        } else if MarkdownContentRenderingPolicy.isTooLarge(content) {
+            PlainMarkdownFallbackView(content: content)
         } else {
             streamingMarkdownContent
         }
@@ -201,11 +195,6 @@ private struct ChatMarkdownView: View {
                 isStreaming: isStreaming,
                 baseSize: ChatTypography(dynamicTypeSize: dynamicTypeSize).markdownBaseSize
             ))
-            .markdownTextStyle {
-                ForegroundColor(Color(.appText))
-                BackgroundColor(nil)
-            }
-            .markdownCodeSyntaxHighlighter(.plainText)
             .markdownImageProvider(MarkdownWebImageProvider())
             .markdownInlineImageProvider(MarkdownWebImageProvider())
     }
@@ -254,8 +243,6 @@ private struct ChatCodeBlock: View {
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var highlightedCode: NSAttributedString?
     @State private var showsAllDiffLines = false
-
-    private let logger = Logger.hermesMarkdownRendering
 
     var body: some View {
         let diff = MarkdownDiffFormatter.document(for: content, language: language, isStreaming: isStreaming)
@@ -334,9 +321,9 @@ private struct ChatCodeBlock: View {
     private var codeText: some View {
         if let highlightedCode = highlightedCode
             ?? MarkdownCodeHighlighter.shared.cachedHighlight(for: highlightRequest) {
-            HighlightedCodeBlockText(content: highlightedCode, wraps: wrapsCodeBlockLines)
+            CodeBlockText(code: .highlighted(highlightedCode), wraps: wrapsCodeBlockLines)
         } else {
-            PlainCodeBlockText(content: content, wraps: wrapsCodeBlockLines)
+            CodeBlockText(code: .plain(content), wraps: wrapsCodeBlockLines)
         }
     }
 
@@ -397,22 +384,11 @@ private struct ChatCodeBlock: View {
         highlightedCode = nil
         let result = await highlighter.highlightedCode(for: request)
         guard !Task.isCancelled, request == highlightRequest else { return }
-
-        switch result {
-        case .highlighted(let attributedString):
-            highlightedCode = attributedString
-        case .plain(let reason, let normalizedLanguage):
-            highlightedCode = nil
-            logFallback(
-                reason: reason,
-                normalizedLanguage: normalizedLanguage,
-                code: request.code
-            )
-        }
+        highlightedCode = result
     }
 
     private var displayLanguage: String {
-        guard let name = normalizedLanguage else {
+        guard let name = MarkdownHighlightPolicy.languageToken(from: language) else {
             return String(localized: "Code")
         }
 
@@ -428,24 +404,6 @@ private struct ChatCodeBlock: View {
             return name.uppercased()
         default: return name.capitalized
         }
-    }
-
-    private var normalizedLanguage: String? {
-        language?
-            .split(whereSeparator: { $0.isWhitespace })
-            .first
-            .map(String.init)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .nilIfEmpty
-    }
-
-    private func logFallback(reason: MarkdownHighlightFallbackReason, normalizedLanguage: String?, code: String) {
-        guard reason != .empty else { return }
-
-        logger.info(
-            "Syntax highlighting fallback reason=\(reason.rawValue, privacy: .public) languageCategory=\(MarkdownHighlightPolicy.languageLogCategory(for: normalizedLanguage), privacy: .public) characters=\(code.count, privacy: .public) lines=\(MarkdownHighlightPolicy.lineCount(in: code), privacy: .public)"
-        )
     }
 }
 
@@ -533,309 +491,140 @@ private struct DrawableFenceSheetPage: View {
     }
 }
 
-struct UnwrappedCodeLine<Segment>: View {
+struct UnwrappedCodeLine: View {
     @Environment(\.chatFindMatch) private var highlight
-    let segments: [Segment]
-    let text: KeyPath<Segment, String>
-    let render: (Segment) -> Text
+    let segments: [CodeText]
 
     var body: some View {
-        let offsets = segments.count > 1 ? highlight?.segmentOffsets(in: segments.map { $0[keyPath: text] }) : nil
+        let offsets = segments.count > 1 ? highlight?.segmentOffsets(in: segments.map(\.string)) : nil
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             ForEach(segments.indices, id: \.self) { index in
-                let segment = segments[index]
-                render(segment)
-                    .responseSelectableText(segment[keyPath: text], separator: index == segments.indices.last ? "\n" : "",
+                segments[index].text
+                    .responseSelectableText(segments[index].string, separator: index == segments.indices.last ? "\n" : "",
                                             matchOffsets: offsets?[index])
             }
         }
     }
 }
 
-private struct PlainCodeBlockText: View {
-    let content: String
-    var wraps = false
+private struct CodeBlockText: View {
+    let code: CodeText
+    let wraps: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
 
-    private var lines: [MarkdownPlainCodeLine] {
-        MarkdownPlainCodeFormatter.joinedLines(in: content)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: CodeLineRuns.lineSpacing) {
-            ForEach(lines) { line in
+        VStack(alignment: .leading, spacing: CodeText.lineSpacing) {
+            ForEach(Array(code.joinedLines.enumerated()), id: \.offset) { _, line in
                 if wraps {
-                    let text = line.segments.map(\.text).joined()
-                    Text(verbatim: text)
-                        .responseSelectableText(text)
+                    line.text
+                        .responseSelectableText(line.string)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .multilineTextAlignment(.leading)
                 } else {
-                    UnwrappedCodeLine(segments: line.segments, text: \.text) {
-                        Text(verbatim: $0.text)
-                    }
+                    UnwrappedCodeLine(segments: line.segments)
                 }
             }
         }
-        .lineSpacing(CodeLineRuns.lineSpacing)
+        .lineSpacing(CodeText.lineSpacing)
         .font(ChatTypography(dynamicTypeSize: dynamicTypeSize).codeFont(customSize: customCodeSize))
         .foregroundStyle(.appPrimary)
     }
 }
 
-private struct HighlightedCodeBlockText: View {
-    let content: NSAttributedString
-    var wraps = false
+enum CodeText: Equatable {
+    case plain(String)
+    case highlighted(NSAttributedString)
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(CodeDisplaySettings.customSizeKey) private var customCodeSize: Double?
-
-    private var lines: [MarkdownAttributedCodeLine] {
-        MarkdownAttributedCodeFormatter.joinedLines(in: content)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: CodeLineRuns.lineSpacing) {
-            ForEach(lines) { line in
-                if wraps {
-                    combinedText(for: line)
-                        .responseSelectableText(line.segments.map { $0.attributedText.string }.joined())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .multilineTextAlignment(.leading)
-                } else {
-                    UnwrappedCodeLine(segments: line.segments, text: \.attributedText.string) {
-                        Text(AttributedString($0.attributedText))
-                    }
-                }
-            }
-        }
-        .lineSpacing(CodeLineRuns.lineSpacing)
-        .font(ChatTypography(dynamicTypeSize: dynamicTypeSize).codeFont(customSize: customCodeSize))
-    }
-
-    private func combinedText(for line: MarkdownAttributedCodeLine) -> Text {
-        let text = line.segments.reduce(into: AttributedString()) { result, segment in
-            result.append(AttributedString(segment.attributedText))
-        }
-        return Text(text)
-    }
-}
-
-struct MarkdownPlainCodeLine: Equatable, Identifiable {
-    let id: Int
-    let segments: [MarkdownPlainCodeSegment]
-}
-
-struct MarkdownPlainCodeSegment: Equatable, Identifiable {
-    let id: Int
-    let text: String
-}
-
-struct MarkdownAttributedCodeLine: Identifiable {
-    let id: Int
-    let segments: [MarkdownAttributedCodeSegment]
-}
-
-struct MarkdownAttributedCodeSegment: Identifiable {
-    let id: Int
-    let attributedText: NSAttributedString
-}
-
-enum CodeLineRuns {
-    static let maxLines = 8
-    static let maxLength = 240
+    static let maxSegmentLength = 80
+    static let maxJoinedLines = 8
+    static let maxJoinedLength = 240
     static let lineSpacing: CGFloat = 3
 
-    static func joined<Line>(_ lines: [Line], shortLength: (Line) -> Int?, join: ([Line]) -> Line) -> [Line] {
-        var runs: [[Line]] = []
+    var string: String {
+        switch self {
+        case let .plain(code): code
+        case let .highlighted(code): code.string
+        }
+    }
+
+    var text: Text {
+        switch self {
+        case let .plain(code): Text(verbatim: code)
+        case let .highlighted(code): Text(AttributedString(code))
+        }
+    }
+
+    var lines: [CodeText] {
+        slices(Self.rawLines(in:)).map { $0.string.isEmpty ? .plain(" ") : $0 }
+    }
+
+    var joinedLines: [CodeText] {
+        var groups: [[CodeText]] = []
         var room = 0
         for line in lines {
-            let length = shortLength(line)
-            if let length, length <= room, let last = runs.indices.last, runs[last].count < maxLines {
-                runs[last].append(line)
+            let isLong = line.string.count > Self.maxSegmentLength
+            let length = line.string.utf16.count
+            if !isLong, length <= room, let last = groups.indices.last, groups[last].count < Self.maxJoinedLines {
+                groups[last].append(line)
                 room -= length
             } else {
-                runs.append([line])
-                room = length.map { maxLength - $0 } ?? 0
+                groups.append([line])
+                room = isLong ? 0 : Self.maxJoinedLength - length
             }
         }
-        return runs.map { $0.count == 1 ? $0[0] : join($0) }
-    }
-}
-
-enum MarkdownPlainCodeFormatter {
-    static let maxSegmentLength = 80
-
-    static func lines(in code: String) -> [MarkdownPlainCodeLine] {
-        rawLines(in: code).enumerated().map { lineIndex, line in
-            MarkdownPlainCodeLine(
-                id: lineIndex,
-                segments: segments(in: line)
-            )
-        }
+        return groups.map { $0.count == 1 ? $0[0] : joined($0) }
     }
 
-    static func joinedLines(in code: String) -> [MarkdownPlainCodeLine] {
-        CodeLineRuns.joined(
-            lines(in: code),
-            shortLength: { $0.segments.count == 1 ? $0.segments[0].text.utf16.count : nil }
-        ) { run in
-            let text = run.map { $0.segments[0].text }.joined(separator: "\n")
-            return MarkdownPlainCodeLine(id: run[0].id, segments: [MarkdownPlainCodeSegment(id: 0, text: text)])
-        }
-    }
-
-    static func rawLines(in code: String) -> [String] {
-        let normalizedCode = code
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-            .replacingOccurrences(of: "\u{2028}", with: "\n")
-            .replacingOccurrences(of: "\u{2029}", with: "\n")
-
-        let lines = normalizedCode
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
-        return lines.isEmpty ? [""] : lines
-    }
-
-    static func segments(in line: String) -> [MarkdownPlainCodeSegment] {
-        guard !line.isEmpty else {
-            return [MarkdownPlainCodeSegment(id: 0, text: " ")]
-        }
-
-        var segments: [MarkdownPlainCodeSegment] = []
-        var startIndex = line.startIndex
-        var segmentID = 0
-
-        while startIndex < line.endIndex {
-            let endIndex = line.index(
-                startIndex,
-                offsetBy: maxSegmentLength,
-                limitedBy: line.endIndex
-            ) ?? line.endIndex
-            segments.append(
-                MarkdownPlainCodeSegment(
-                    id: segmentID,
-                    text: String(line[startIndex..<endIndex])
-                )
-            )
-            startIndex = endIndex
-            segmentID += 1
-        }
-
-        return segments
-    }
-}
-
-enum MarkdownAttributedCodeFormatter {
-    static let maxSegmentLength = MarkdownPlainCodeFormatter.maxSegmentLength
-
-    static func lines(in attributedCode: NSAttributedString) -> [MarkdownAttributedCodeLine] {
-        let string = attributedCode.string as NSString
-        guard string.length > 0 else {
-            return [
-                MarkdownAttributedCodeLine(
-                    id: 0,
-                    segments: [MarkdownAttributedCodeSegment(id: 0, attributedText: NSAttributedString(string: " "))]
-                )
-            ]
-        }
-
-        var lines: [MarkdownAttributedCodeLine] = []
-        var lineStart = 0
-        var index = 0
-
-        while index < string.length {
-            let character = string.character(at: index)
-            if isLineSeparator(character) {
-                lines.append(
-                    MarkdownAttributedCodeLine(
-                        id: lines.count,
-                        segments: segments(in: NSRange(location: lineStart, length: index - lineStart), of: attributedCode)
-                    )
-                )
-
-                if character == 13,
-                   index + 1 < string.length,
-                   string.character(at: index + 1) == 10 {
-                    index += 1
-                }
-                lineStart = index + 1
+    var segments: [CodeText] {
+        guard !string.contains("\n") else { return [self] }
+        return slices { line in
+            var segments: [Substring] = []
+            var rest = line[...]
+            while !rest.isEmpty {
+                segments.append(rest.prefix(Self.maxSegmentLength))
+                rest = rest.dropFirst(Self.maxSegmentLength)
             }
-
-            index += 1
+            return segments
         }
-
-        lines.append(
-            MarkdownAttributedCodeLine(
-                id: lines.count,
-                segments: segments(
-                    in: NSRange(location: lineStart, length: string.length - lineStart),
-                    of: attributedCode
-                )
-            )
-        )
-
-        return lines
     }
 
-    static func joinedLines(in attributedCode: NSAttributedString) -> [MarkdownAttributedCodeLine] {
-        CodeLineRuns.joined(
-            lines(in: attributedCode),
-            shortLength: { $0.segments.count == 1 ? $0.segments[0].attributedText.length : nil }
-        ) { run in
-            let text = NSMutableAttributedString(attributedString: run[0].segments[0].attributedText)
-            for line in run.dropFirst() {
-                text.append(NSAttributedString(string: "\n"))
-                text.append(line.segments[0].attributedText)
+    static func rawLines(in code: String) -> [Substring] {
+        code.split(omittingEmptySubsequences: false) {
+            switch $0 {
+            case "\n", "\r\n", "\r", "\u{2028}", "\u{2029}": true
+            default: false
             }
-            return MarkdownAttributedCodeLine(id: run[0].id, segments: [MarkdownAttributedCodeSegment(id: 0, attributedText: text)])
         }
     }
 
-    private static func segments(in range: NSRange, of attributedCode: NSAttributedString) -> [MarkdownAttributedCodeSegment] {
-        guard range.length > 0 else {
-            return [MarkdownAttributedCodeSegment(id: 0, attributedText: NSAttributedString(string: " "))]
+    private func joined(_ lines: [CodeText]) -> CodeText {
+        guard case .highlighted = self else { return .plain(lines.map(\.string).joined(separator: "\n")) }
+        let code = NSMutableAttributedString()
+        for line in lines {
+            if code.length > 0 { code.append(NSAttributedString(string: "\n")) }
+            switch line {
+            case let .plain(text): code.append(NSAttributedString(string: text))
+            case let .highlighted(text): code.append(text)
+            }
         }
-
-        var segments: [MarkdownAttributedCodeSegment] = []
-        var location = range.location
-        let upperBound = range.location + range.length
-
-        while location < upperBound {
-            let length = min(maxSegmentLength, upperBound - location)
-            let proposed = NSRange(location: location, length: length)
-            let segmentRange = NSMaxRange(proposed) == upperBound ? proposed
-                : (attributedCode.string as NSString).rangeOfComposedCharacterSequences(for: proposed)
-            segments.append(
-                MarkdownAttributedCodeSegment(
-                    id: segments.count,
-                    attributedText: attributedCode.attributedSubstring(from: segmentRange)
-                )
-            )
-            location = NSMaxRange(segmentRange)
-        }
-
-        return segments
+        return .highlighted(code)
     }
 
-    private static func isLineSeparator(_ character: unichar) -> Bool {
-        switch character {
-        case 10, 13, 0x2028, 0x2029:
-            return true
-        default:
-            return false
+    private func slices(_ split: (String) -> [Substring]) -> [CodeText] {
+        switch self {
+        case let .plain(code):
+            return split(code).map { .plain(String($0)) }
+        case let .highlighted(code):
+            var string = code.string
+            string.makeContiguousUTF8()
+            return split(string).map {
+                .highlighted(code.attributedSubstring(from: NSRange($0.startIndex..<$0.endIndex, in: string)))
+            }
         }
     }
-}
-
-enum MarkdownContentFallbackReason: String, Equatable {
-    case tooManyCharacters
-    case tooManyLines
 }
 
 enum MarkdownContentRenderingPolicy {
@@ -843,16 +632,9 @@ enum MarkdownContentRenderingPolicy {
     static let maxMarkdownLineCount = 2_000
     static let maxInlineElementsPerParagraph = 300
 
-    static func fallbackReason(for content: String) -> MarkdownContentFallbackReason? {
-        if content.count > maxMarkdownCharacterCount {
-            return .tooManyCharacters
-        }
-
-        if MarkdownHighlightPolicy.lineCount(in: content, stoppingAfter: maxMarkdownLineCount) > maxMarkdownLineCount {
-            return .tooManyLines
-        }
-
-        return nil
+    static func isTooLarge(_ content: String) -> Bool {
+        content.count > maxMarkdownCharacterCount
+            || MarkdownHighlightPolicy.lineMetrics(of: content).count > maxMarkdownLineCount
     }
 
     static func hasTooManyInlineElements(_ markdown: String) -> Bool {
@@ -877,49 +659,13 @@ enum MarkdownContentRenderingPolicy {
     private static let inlineDelimiters = Set("`*_~[]<>!$\\".utf8)
 }
 
-enum MarkdownHighlightEngine: Equatable {
-    case splashSwift
-    case highlightr
-}
-
-enum MarkdownHighlightFallbackReason: String, Equatable {
-    case streaming
-    case empty
-    case missingLanguage
-    case unsupportedLanguage
-    case highRiskLanguage
-    case tooManyCharacters
-    case tooManyLines
-    case lineTooLong
-    case highlighterUnavailable
-    case cancelled
-}
-
-enum MarkdownHighlightDecision: Equatable {
-    case highlight(language: String, engine: MarkdownHighlightEngine)
-    case plain(reason: MarkdownHighlightFallbackReason, normalizedLanguage: String?)
-}
-
 enum MarkdownHighlightPolicy {
     static let maxHighlightedCodeCharacterCount = 80_000
     static let maxHighlightedCodeLineCount = 2_000
     static let maxHighlightedCodeLineLength = 4_000
-    private static let maxSplashLineLength = 200
+    static let maxSplashLineLength = 200
 
     private static let splashSwiftLanguages: Set<String> = ["swift"]
-    private static let highRiskLanguages: Set<String> = [
-        "ansi",
-        "console",
-        "diff",
-        "log",
-        "logs",
-        "output",
-        "patch",
-        "plain",
-        "terminal",
-        "text",
-        "txt"
-    ]
     static let highlightrLanguages: Set<String> = [
         "bash",
         "c",
@@ -965,45 +711,10 @@ enum MarkdownHighlightPolicy {
         "zsh": "bash"
     ]
 
-    static func decision(for code: String, language: String?, isStreaming: Bool) -> MarkdownHighlightDecision {
-        if isStreaming {
-            return .plain(reason: .streaming, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if code.isEmpty {
-            return .plain(reason: .empty, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if code.count > maxHighlightedCodeCharacterCount {
-            return .plain(reason: .tooManyCharacters, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if lineCount(in: code, stoppingAfter: maxHighlightedCodeLineCount) > maxHighlightedCodeLineCount {
-            return .plain(reason: .tooManyLines, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        if containsLineLongerThan(maxHighlightedCodeLineLength, in: code) {
-            return .plain(reason: .lineTooLong, normalizedLanguage: normalizedLanguage(from: language))
-        }
-
-        guard let normalizedLanguage = normalizedLanguage(from: language) else {
-            return .plain(reason: .missingLanguage, normalizedLanguage: nil)
-        }
-
-        if highRiskLanguages.contains(normalizedLanguage) {
-            return .plain(reason: .highRiskLanguage, normalizedLanguage: normalizedLanguage)
-        }
-
-        if splashSwiftLanguages.contains(normalizedLanguage) {
-            let engine: MarkdownHighlightEngine = containsLineLongerThan(maxSplashLineLength, in: code) ? .highlightr : .splashSwift
-            return .highlight(language: normalizedLanguage, engine: engine)
-        }
-
-        if highlightrLanguages.contains(normalizedLanguage) {
-            return .highlight(language: normalizedLanguage, engine: .highlightr)
-        }
-
-        return .plain(reason: .unsupportedLanguage, normalizedLanguage: normalizedLanguage)
+    static func fitsSizeLimits(_ code: String) -> Bool {
+        guard code.count <= maxHighlightedCodeCharacterCount else { return false }
+        let lines = lineMetrics(of: code)
+        return lines.count <= maxHighlightedCodeLineCount && lines.longest <= maxHighlightedCodeLineLength
     }
 
     static func canHighlight(language: String?) -> Bool {
@@ -1012,109 +723,32 @@ enum MarkdownHighlightPolicy {
     }
 
     static func normalizedLanguage(from language: String?) -> String? {
-        guard let token = language?
-            .split(whereSeparator: { $0.isWhitespace })
-            .first
-            .map(String.init)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .nilIfEmpty
-        else {
-            return nil
-        }
-
-        return languageAliases[token] ?? token
+        languageToken(from: language).map { languageAliases[$0] ?? $0 }
     }
 
-    static func languageLogCategory(for normalizedLanguage: String?) -> String {
-        guard let normalizedLanguage else {
-            return "missing"
-        }
-
-        if splashSwiftLanguages.contains(normalizedLanguage) {
-            return "splashSwift"
-        }
-
-        if highlightrLanguages.contains(normalizedLanguage) {
-            return "highlightr"
-        }
-
-        if highRiskLanguages.contains(normalizedLanguage) {
-            return "highRisk"
-        }
-
-        return "unsupported"
+    static func languageToken(from language: String?) -> String? {
+        language?.split(whereSeparator: \.isWhitespace).first?.lowercased()
     }
 
-    static func lineCount(in text: String, stoppingAfter limit: Int? = nil) -> Int {
-        guard !text.isEmpty else { return 0 }
-
+    static func lineMetrics(of text: String) -> (count: Int, longest: Int) {
         var count = 1
-        var index = text.unicodeScalars.startIndex
-
-        while index < text.unicodeScalars.endIndex {
-            let scalar = text.unicodeScalars[index]
-            let nextIndex = text.unicodeScalars.index(after: index)
-
-            if isLineSeparator(scalar) {
+        var longest = 0
+        var length = 0
+        var previous: Unicode.Scalar = "\0"
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\n" where previous == "\r":
+                break
+            case "\n", "\r", "\u{2028}", "\u{2029}":
                 count += 1
-                if let limit, count > limit {
-                    return count
-                }
-
-                if scalar.value == 13,
-                   nextIndex < text.unicodeScalars.endIndex,
-                   text.unicodeScalars[nextIndex].value == 10 {
-                    index = text.unicodeScalars.index(after: nextIndex)
-                } else {
-                    index = nextIndex
-                }
-            } else {
-                index = nextIndex
+                longest = max(longest, length)
+                length = 0
+            default:
+                length += 1
             }
+            previous = scalar
         }
-
-        return count
-    }
-
-    static func containsLineLongerThan(_ maxLength: Int, in text: String) -> Bool {
-        guard maxLength >= 0 else { return true }
-
-        var currentLength = 0
-        var index = text.unicodeScalars.startIndex
-
-        while index < text.unicodeScalars.endIndex {
-            let scalar = text.unicodeScalars[index]
-            let nextIndex = text.unicodeScalars.index(after: index)
-
-            if isLineSeparator(scalar) {
-                currentLength = 0
-                if scalar.value == 13,
-                   nextIndex < text.unicodeScalars.endIndex,
-                   text.unicodeScalars[nextIndex].value == 10 {
-                    index = text.unicodeScalars.index(after: nextIndex)
-                } else {
-                    index = nextIndex
-                }
-            } else {
-                currentLength += 1
-                if currentLength > maxLength {
-                    return true
-                }
-                index = nextIndex
-            }
-        }
-
-        return false
-    }
-
-    private static func isLineSeparator(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 10, 13, 0x2028, 0x2029:
-            return true
-        default:
-            return false
-        }
+        return (count, max(longest, length))
     }
 }
 
@@ -1123,11 +757,6 @@ struct MarkdownCodeHighlightRequest: Equatable {
     let language: String?
     let colorScheme: ColorScheme
     let isStreaming: Bool
-}
-
-enum MarkdownCodeHighlightResult {
-    case highlighted(NSAttributedString)
-    case plain(reason: MarkdownHighlightFallbackReason, normalizedLanguage: String?)
 }
 
 actor MarkdownCodeHighlighter {
@@ -1141,53 +770,32 @@ actor MarkdownCodeHighlighter {
     }()
     private var highlightrsByAppearance: [ColorScheme: Highlightr] = [:]
 
-    init() {}
-
     nonisolated func cachedHighlight(for request: MarkdownCodeHighlightRequest) -> NSAttributedString? {
         guard !request.isStreaming,
               MarkdownHighlightPolicy.canHighlight(language: request.language) else { return nil }
         return cache.object(forKey: Self.cacheKey(for: request))
     }
 
-    func highlightedCode(for request: MarkdownCodeHighlightRequest) -> MarkdownCodeHighlightResult {
-        if let cached = cachedHighlight(for: request) {
-            return .highlighted(cached)
-        }
+    func highlightedCode(for request: MarkdownCodeHighlightRequest) -> NSAttributedString? {
+        if let cached = cachedHighlight(for: request) { return cached }
 
-        let decision = MarkdownHighlightPolicy.decision(
-            for: request.code,
-            language: request.language,
-            isStreaming: request.isStreaming
-        )
+        guard !request.isStreaming, !request.code.isEmpty, !Task.isCancelled,
+              let language = MarkdownHighlightPolicy.normalizedLanguage(from: request.language),
+              MarkdownHighlightPolicy.canHighlight(language: language),
+              MarkdownHighlightPolicy.fitsSizeLimits(request.code)
+        else { return nil }
 
-        if case .highlight(let normalizedLanguage, _) = decision, Task.isCancelled {
-            return .plain(reason: .cancelled, normalizedLanguage: normalizedLanguage)
-        }
-
-        let highlighted: NSAttributedString
-        switch decision {
-        case .highlight(_, .splashSwift):
-            highlighted = SplashSwiftCodeHighlighter.highlightedAttributedString(
-                for: request.code,
-                colorScheme: request.colorScheme
-            )
-        case .highlight(let normalizedLanguage, .highlightr):
-            guard let result = highlightr(for: request.colorScheme)?.highlight(
-                request.code,
-                as: normalizedLanguage,
-                fastRender: true
-            ) else {
-                return .plain(reason: .highlighterUnavailable, normalizedLanguage: normalizedLanguage)
-            }
-            highlighted = result
-        case .plain(let reason, let normalizedLanguage):
-            return .plain(reason: reason, normalizedLanguage: normalizedLanguage)
-        }
+        let usesSplash = language == "swift"
+            && MarkdownHighlightPolicy.lineMetrics(of: request.code).longest <= MarkdownHighlightPolicy.maxSplashLineLength
+        let result = usesSplash
+            ? SplashSwiftCodeHighlighter.highlightedAttributedString(for: request.code, colorScheme: request.colorScheme)
+            : highlightr(for: request.colorScheme)?.highlight(request.code, as: language, fastRender: true)
+        guard let highlighted = result else { return nil }
 
         let frozen = Self.removingAbsoluteFonts(from: highlighted)
         let key = Self.cacheKey(for: request)
         cache.setObject(frozen, forKey: key, cost: key.length + frozen.length)
-        return .highlighted(frozen)
+        return frozen
     }
 
     private func highlightr(for colorScheme: ColorScheme) -> Highlightr? {
@@ -1243,9 +851,6 @@ private enum SplashSwiftCodeHighlighter {
 
 private struct PlainMarkdownFallbackView: View {
     let content: String
-    let reason: MarkdownContentFallbackReason
-
-    private let logger = Logger.hermesMarkdownRendering
 
     var body: some View {
         Text(verbatim: content)
@@ -1254,11 +859,6 @@ private struct PlainMarkdownFallbackView: View {
             .foregroundStyle(.appPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .responseTextSelectionPolicy()
-            .onAppear {
-                logger.info(
-                    "Markdown plain fallback reason=\(reason.rawValue, privacy: .public) characters=\(content.count, privacy: .public) lines=\(MarkdownHighlightPolicy.lineCount(in: content), privacy: .public)"
-                )
-            }
     }
 }
 
@@ -1484,19 +1084,6 @@ struct TableCellWidthCap: Layout {
             proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
         )
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? {
-        isEmpty ? nil : self
-    }
-}
-
-private extension Logger {
-    static let hermesMarkdownRendering = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "HermesMobile",
-        category: "MarkdownRendering"
-    )
 }
 
 private struct SelectableMarkdownHeading: View {

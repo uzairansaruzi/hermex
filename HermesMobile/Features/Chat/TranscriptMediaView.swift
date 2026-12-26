@@ -50,24 +50,8 @@ struct TranscriptMediaContentView: View {
     let loadMediaImage: TranscriptMediaImageLoader?
     let loadMediaData: ((TranscriptMediaReference) async -> Data?)?
     let onPreviewMedia: ((TranscriptMediaReference) -> Void)?
-    let isStreaming: Bool
+    var isStreaming = false
     @Environment(\.previewsHermesDocuments) private var previewsHermesDocuments
-
-    init(
-        segments: [TranscriptMediaSegment],
-        cacheNamespace: String,
-        loadMediaImage: TranscriptMediaImageLoader?,
-        loadMediaData: ((TranscriptMediaReference) async -> Data?)?,
-        onPreviewMedia: ((TranscriptMediaReference) -> Void)?,
-        isStreaming: Bool = false
-    ) {
-        self.segments = segments
-        self.cacheNamespace = cacheNamespace
-        self.loadMediaImage = loadMediaImage
-        self.loadMediaData = loadMediaData
-        self.onPreviewMedia = onPreviewMedia
-        self.isStreaming = isStreaming
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -114,36 +98,28 @@ private struct TranscriptMediaThumbnailView: View {
     @State private var admittedImageKey: TranscriptMediaImageCacheKey?
     @State private var loadedImageKey: TranscriptMediaImageCacheKey?
 
-    private let thumbnailWidth: CGFloat = 210
-    private let thumbnailHeight: CGFloat = 132
-
     var body: some View {
-        switch reference.mediaKind {
-        case .image where reference.isExtensionlessRemoteMediaCandidate && loadMediaData != nil:
-            if let loadMediaData {
-                TranscriptMediaResolvedRemoteView(
-                    reference: reference,
-                    cacheNamespace: cacheNamespace,
-                    loadMediaData: loadMediaData,
-                    onPreviewMedia: onPreviewMedia
-                )
-            } else {
-                TranscriptMediaUnavailableChip(reference: reference)
-            }
+        switch (reference.mediaKind, loadMediaData) {
+        case let (.image, loadMediaData?) where reference.isExtensionlessRemoteMediaCandidate:
+            TranscriptMediaResolvedRemoteView(
+                reference: reference,
+                cacheNamespace: cacheNamespace,
+                loadMediaData: loadMediaData,
+                onPreviewMedia: onPreviewMedia
+            )
 
-        case .image where loadMediaImage != nil:
+        case (.image, _) where loadMediaImage != nil:
             Button {
                 onPreviewMedia?(reference)
             } label: {
                 thumbnailContent
             }
             .buttonStyle(.chatTactile(.thumbnail))
-            .accessibilityLabel(imageButtonAccessibilityLabel)
+            .accessibilityLabel(String(localized: "Open media image \(reference.accessibilityName)"))
             .loadsOnceVisible(id: imageCacheKey) { admittedImageKey = $0 }
-            .task(id: TranscriptMediaImageLoadID(key: admittedImageKey, attach: htmlReportLoader?.loadKey)) {
-                guard let loadMediaImage, admittedImageKey == imageCacheKey else { return }
-                if TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage: image != nil, loadedKey: loadedImageKey,
-                                                                    key: imageCacheKey) { return }
+            .task(id: TranscriptMediaLoadID(key: admittedImageKey, attach: htmlReportLoader?.loadKey)) {
+                guard let loadMediaImage, admittedImageKey == imageCacheKey,
+                      image == nil || loadedImageKey != imageCacheKey else { return }
                 let attach = htmlReportLoader?.loadKey
                 let waitsForAttach = TranscriptMediaImageLoadPolicy.waitsForAttach(
                     reference, hasHermesLoader: htmlReportLoader != nil, attachKey: attach
@@ -158,25 +134,15 @@ private struct TranscriptMediaThumbnailView: View {
                     try await loadMediaImage(reference)
                 }
                 guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    image = loadedImage
-                    loadedImageKey = loadedImage == nil ? nil : key
-                    didAttemptLoad = loadedImage != nil || !waitsForAttach
-                }
-            }
-        case .audio where loadMediaData != nil:
-            if let loadMediaData {
-                TranscriptMediaAudioExportView(
-                    reference: reference,
-                    loadMediaData: {
-                        await loadMediaData(reference)
-                    }
-                )
-            } else {
-                TranscriptMediaUnavailableChip(reference: reference)
+                image = loadedImage
+                loadedImageKey = loadedImage == nil ? nil : key
+                didAttemptLoad = loadedImage != nil || !waitsForAttach
             }
 
-        case .video:
+        case let (.audio, loadMediaData?):
+            TranscriptMediaAudioExportView(reference: reference, loadMediaData: { await loadMediaData(reference) })
+
+        case (.video, _):
             Button {
                 onPreviewMedia?(reference)
             } label: {
@@ -189,31 +155,25 @@ private struct TranscriptMediaThumbnailView: View {
             .buttonStyle(.chatTactile(.thumbnail))
             .accessibilityLabel(String(localized: "Open media video \(reference.displayName)"))
 
-        case .unsupported where loadMediaData != nil:
-            if let loadMediaData {
-                let fileCard = TranscriptMediaFileExportView(
+        case let (.unsupported, loadMediaData?):
+            let fileCard = TranscriptMediaFileExportView(
+                reference: reference,
+                loadMediaData: { await loadMediaData(reference) },
+                onPreview: previewsHermesDocuments
+                    && (reference.isHermesDocumentCandidate || reference.isHTMLReportCandidate)
+                    ? onPreviewMedia.map { preview in { preview(reference) } } : nil
+            )
+            if HTMLReport.rendersInline(reference, loader: htmlReportLoader, isStreaming: isStreaming),
+               let htmlReportLoader, let onPreviewMedia {
+                TranscriptHTMLReportView(
                     reference: reference,
-                    loadMediaData: {
-                        await loadMediaData(reference)
-                    },
-                    onPreview: previewsHermesDocuments
-                        && (reference.isHermesDocumentCandidate || reference.isHTMLReportCandidate)
-                        ? onPreviewMedia.map { preview in { preview(reference) } } : nil
+                    cacheNamespace: cacheNamespace,
+                    loader: htmlReportLoader,
+                    onExpand: { onPreviewMedia(reference) },
+                    fileCard: { fileCard }
                 )
-                if HTMLReport.rendersInline(reference, loader: htmlReportLoader, isStreaming: isStreaming),
-                   let htmlReportLoader, let onPreviewMedia {
-                    TranscriptHTMLReportView(
-                        reference: reference,
-                        cacheNamespace: cacheNamespace,
-                        loader: htmlReportLoader,
-                        onExpand: { onPreviewMedia(reference) },
-                        fileCard: { fileCard }
-                    )
-                } else {
-                    fileCard
-                }
             } else {
-                TranscriptMediaUnavailableChip(reference: reference)
+                fileCard
             }
 
         default:
@@ -225,42 +185,41 @@ private struct TranscriptMediaThumbnailView: View {
         TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference)
     }
 
-    private var imageButtonAccessibilityLabel: String {
-        if image == nil, didAttemptLoad, reference.isExtensionlessRemoteMediaCandidate {
-            return String(localized: "Open media video \(reference.displayName)")
-        }
-
-        return String(localized: "Open media image \(reference.accessibilityName)")
-    }
-
     @ViewBuilder
     private var thumbnailContent: some View {
         if let image {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .frame(width: thumbnailWidth, height: thumbnailHeight)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
-                )
+                .mediaTile()
         } else if didAttemptLoad {
-            if reference.isExtensionlessRemoteMediaCandidate {
-                TranscriptMediaVideoTile(reference: reference)
-            } else {
-                TranscriptMediaUnavailableChip(reference: reference)
-            }
+            TranscriptMediaUnavailableChip(reference: reference)
         } else {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(.appFill))
-                .frame(width: thumbnailWidth, height: thumbnailHeight)
-                .overlay {
-                    ProgressView()
-                        .tint(Color(.appTextTertiary))
-                }
+            TranscriptMediaLoadingTile()
         }
+    }
+}
+
+private extension View {
+    func mediaTile() -> some View {
+        frame(width: 210, height: 132)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
+            )
+    }
+}
+
+private struct TranscriptMediaLoadingTile: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(.appFill))
+            .frame(width: 210, height: 132)
+            .overlay {
+                ProgressView()
+                    .tint(Color(.appTextTertiary))
+            }
     }
 }
 
@@ -281,17 +240,16 @@ private struct TranscriptMediaResolvedRemoteView: View {
                 Button {
                     onPreviewMedia?(reference)
                 } label: {
-                    thumbnailContent(image)
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .mediaTile()
                 }
                 .buttonStyle(.chatTactile(.thumbnail))
                 .accessibilityLabel(String(localized: "Open media image \(reference.displayName)"))
 
             case let .audio(data):
-                TranscriptMediaAudioExportView(
-                    reference: reference,
-                    initialData: data,
-                    loadMediaData: { data }
-                )
+                TranscriptMediaAudioExportView(reference: reference, loadMediaData: { data })
 
             case .videoPending:
                 videoButton(poster: nil)
@@ -303,13 +261,7 @@ private struct TranscriptMediaResolvedRemoteView: View {
                 TranscriptMediaUnavailableChip(reference: reference)
 
             case nil:
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(.appFill))
-                    .frame(width: 210, height: 132)
-                    .overlay {
-                        ProgressView()
-                            .tint(Color(.appTextTertiary))
-                    }
+                TranscriptMediaLoadingTile()
             }
         }
         .loadsOnceVisible(id: imageCacheKey) { admittedCacheKey = $0 }
@@ -367,19 +319,6 @@ private struct TranscriptMediaResolvedRemoteView: View {
         .accessibilityLabel(String(localized: "Open media video \(reference.displayName)"))
     }
 
-    private func thumbnailContent(_ image: UIImage) -> some View {
-        Image(uiImage: image)
-            .resizable()
-            .scaledToFill()
-            .frame(width: 210, height: 132)
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
-            )
-    }
-
     private enum ResolvedMedia {
         case image(UIImage)
         case audio(Data)
@@ -394,102 +333,93 @@ private struct TranscriptMediaResolvedRemoteView: View {
     }
 }
 
-private struct TranscriptMediaAudioExportView: View {
+private struct TranscriptMediaExportRow<Content: View>: View {
     let reference: TranscriptMediaReference
+    let kind: TranscriptMediaResolvedExportKind
+    let icon: String
+    let label: String
+    let failureTitle: LocalizedStringKey
+    let loadFailure: String
     let loadMediaData: () async -> Data?
+    @ViewBuilder let content: (_ isExporting: Bool, _ load: @escaping () async -> Data?) -> Content
 
     @State private var cachedData: Data?
-    @State private var exportDocument = ExportedFileDocument(data: Data())
-    @State private var exportContentType = UTType.audio
-    @State private var exportFilename = String(localized: "Hermes Media")
-    @State private var isFileExporterPresented = false
+    @State private var export: FileExportPayload?
     @State private var isExporting = false
     @State private var errorMessage: String?
 
-    init(
-        reference: TranscriptMediaReference,
-        initialData: Data? = nil,
-        loadMediaData: @escaping () async -> Data?
-    ) {
-        self.reference = reference
-        self.loadMediaData = loadMediaData
-        _cachedData = State(initialValue: initialData)
-    }
-
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            InlineAudioPlayerView(title: reference.displayName) {
-                await audioData()
-            }
-            .frame(maxWidth: 280)
+        HStack(spacing: 8) {
+            content(isExporting, data)
 
             Button {
-                Task { await exportAudio() }
+                Task { await prepareExport() }
             } label: {
-                Image(systemName: "square.and.arrow.up")
+                Image(systemName: icon)
                     .font(.system(size: 15, weight: .semibold))
             }
             .buttonStyle(.chatTactile(.icon))
             .disabled(isExporting)
-            .accessibilityLabel(String(localized: "Export audio \(reference.displayName)"))
+            .accessibilityLabel(label)
         }
         .accessibilityElement(children: .contain)
         .fileExporter(
-            isPresented: $isFileExporterPresented,
-            document: exportDocument,
-            contentType: exportContentType,
-            defaultFilename: exportFilename
+            isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
+            document: export.map { ExportedFileDocument(data: $0.data) },
+            contentType: export?.contentType ?? .data,
+            defaultFilename: export?.filename
         ) { result in
             if case let .failure(error) = result {
                 errorMessage = error.localizedDescription
             }
         }
         .alert(
-            "Media Action Failed",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        errorMessage = nil
-                    }
-                }
-            )
+            failureTitle,
+            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
         ) {
-            Button("OK") {
-                errorMessage = nil
-            }
+            Button("OK") { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }
     }
 
-    private func audioData() async -> Data? {
-        if let cachedData {
-            return cachedData
-        }
-
+    private func data() async -> Data? {
+        if let cachedData { return cachedData }
         let data = await loadMediaData()
         guard !Task.isCancelled else { return nil }
         cachedData = data
         return data
     }
 
-    private func exportAudio() async {
+    private func prepareExport() async {
         isExporting = true
-        defer {
-            isExporting = false
-        }
+        defer { isExporting = false }
 
-        guard let data = await audioData() else {
-            errorMessage = String(localized: "Could not load media.")
+        guard let data = await data() else {
+            errorMessage = loadFailure
             return
         }
+        export = TranscriptMediaExportSupport.payload(for: reference, data: data, resolvedKind: kind)
+    }
+}
 
-        let payload = TranscriptMediaExportSupport.payload(for: reference, data: data, resolvedKind: .audio)
-        exportDocument = ExportedFileDocument(data: payload.data)
-        exportContentType = payload.contentType
-        exportFilename = payload.filename
-        isFileExporterPresented = true
+private struct TranscriptMediaAudioExportView: View {
+    let reference: TranscriptMediaReference
+    let loadMediaData: () async -> Data?
+
+    var body: some View {
+        TranscriptMediaExportRow(
+            reference: reference,
+            kind: .audio,
+            icon: "square.and.arrow.up",
+            label: String(localized: "Export audio \(reference.displayName)"),
+            failureTitle: "Media Action Failed",
+            loadFailure: String(localized: "Could not load media."),
+            loadMediaData: loadMediaData
+        ) { _, load in
+            InlineAudioPlayerView(title: reference.displayName, load: load)
+                .frame(maxWidth: 280)
+        }
     }
 }
 
@@ -498,32 +428,20 @@ private struct TranscriptMediaFileExportView: View {
     let loadMediaData: () async -> Data?
     let onPreview: (() -> Void)?
 
-    @State private var cachedData: Data?
-    @State private var exportDocument = ExportedFileDocument(data: Data())
-    @State private var exportContentType = UTType.data
-    @State private var exportFilename = String(localized: "Hermes Media")
-    @State private var isFileExporterPresented = false
-    @State private var isExporting = false
-    @State private var errorMessage: String?
-
-    init(
-        reference: TranscriptMediaReference,
-        initialData: Data? = nil,
-        loadMediaData: @escaping () async -> Data?,
-        onPreview: (() -> Void)? = nil
-    ) {
-        self.reference = reference
-        self.loadMediaData = loadMediaData
-        self.onPreview = onPreview
-        _cachedData = State(initialValue: initialData)
-    }
-
     var body: some View {
-        HStack(spacing: 8) {
+        TranscriptMediaExportRow(
+            reference: reference,
+            kind: .data,
+            icon: "square.and.arrow.down",
+            label: String(localized: "Download \(reference.displayName)"),
+            failureTitle: "Download Failed",
+            loadFailure: String(localized: "Could not load file."),
+            loadMediaData: loadMediaData
+        ) { isExporting, _ in
             if let onPreview {
                 Button(action: onPreview) {
                     HStack(spacing: 8) {
-                        fileLabel
+                        fileLabel(isExporting: isExporting)
                         Image(systemName: "chevron.forward")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Color(.appTextSecondary))
@@ -533,18 +451,8 @@ private struct TranscriptMediaFileExportView: View {
                 .buttonStyle(.chatTactile(.thumbnail))
                 .accessibilityLabel(String(localized: "Preview \(reference.displayName)"))
             } else {
-                fileLabel
+                fileLabel(isExporting: isExporting)
             }
-
-            Button {
-                Task { await exportFile() }
-            } label: {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 15, weight: .semibold))
-            }
-            .buttonStyle(.chatTactile(.icon))
-            .disabled(isExporting)
-            .accessibilityLabel(String(localized: "Download \(reference.displayName)"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -555,37 +463,9 @@ private struct TranscriptMediaFileExportView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
         )
-        .accessibilityElement(children: .contain)
-        .fileExporter(
-            isPresented: $isFileExporterPresented,
-            document: exportDocument,
-            contentType: exportContentType,
-            defaultFilename: exportFilename
-        ) { result in
-            if case let .failure(error) = result {
-                errorMessage = error.localizedDescription
-            }
-        }
-        .alert(
-            "Download Failed",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        errorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                errorMessage = nil
-            }
-        } message: {
-            Text(errorMessage ?? "")
-        }
     }
 
-    private var fileLabel: some View {
+    private func fileLabel(isExporting: Bool) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "doc")
                 .font(.system(size: 16, weight: .semibold))
@@ -609,65 +489,6 @@ private struct TranscriptMediaFileExportView: View {
             Spacer(minLength: 8)
         }
     }
-
-    private func fileData() async -> Data? {
-        if let cachedData {
-            return cachedData
-        }
-
-        let data = await loadMediaData()
-        guard !Task.isCancelled else { return nil }
-        cachedData = data
-        return data
-    }
-
-    private func exportFile() async {
-        isExporting = true
-        defer {
-            isExporting = false
-        }
-
-        guard let data = await fileData() else {
-            errorMessage = String(localized: "Could not load file.")
-            return
-        }
-
-        let payload = TranscriptMediaExportSupport.payload(for: reference, data: data, resolvedKind: .data)
-        exportDocument = ExportedFileDocument(data: payload.data)
-        exportContentType = payload.contentType
-        exportFilename = payload.filename
-        isFileExporterPresented = true
-    }
-}
-
-private struct TranscriptMediaVideoTile: View {
-    let reference: TranscriptMediaReference
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(.appSurface))
-                .frame(width: 210, height: 132)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
-                )
-
-            VStack(spacing: 8) {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-
-                Text(reference.displayName)
-                    .font(AppFont.caption(weight: .semibold))
-                    .foregroundStyle(Color(.appText))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 172)
-            }
-            .padding(.horizontal, 14)
-        }
-    }
 }
 
 private struct TranscriptMediaVideoPosterFrame: View {
@@ -675,29 +496,36 @@ private struct TranscriptMediaVideoPosterFrame: View {
     let poster: UIImage?
 
     var body: some View {
-        if let poster {
-            ZStack {
+        ZStack {
+            if let poster {
                 Image(uiImage: poster)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 210, height: 132)
-                    .clipped()
 
                 Image(systemName: "play.circle.fill")
                     .font(.system(size: 40, weight: .semibold))
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(Color.white, Color.black.opacity(0.45))
                     .shadow(color: .black.opacity(0.3), radius: 4)
+            } else {
+                Color(.appSurface)
+
+                VStack(spacing: 8) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+
+                    Text(reference.displayName)
+                        .font(AppFont.caption(weight: .semibold))
+                        .foregroundStyle(Color(.appText))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 172)
+                }
+                .padding(.horizontal, 14)
             }
-            .frame(width: 210, height: 132)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color(.appSeparator).opacity(0.35), lineWidth: 0.5)
-            )
-        } else {
-            TranscriptMediaVideoTile(reference: reference)
         }
+        .mediaTile()
     }
 }
 
@@ -709,7 +537,7 @@ private struct TranscriptMediaVideoPosterTile: View {
 
     @State private var poster: (key: String, image: UIImage)?
     @State private var admittedKey: String?
-    @State private var finishedLoad: TranscriptMediaPosterLoadID?
+    @State private var finishedLoad: TranscriptMediaLoadID<String>?
 
     var body: some View {
         TranscriptMediaVideoPosterFrame(
@@ -717,10 +545,10 @@ private struct TranscriptMediaVideoPosterTile: View {
             poster: poster?.key == posterKey ? poster?.image : nil
         )
         .loadsUntilFar(id: posterKey) { admittedKey = $0 }
-        .task(id: TranscriptMediaPosterLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
+        .task(id: TranscriptMediaLoadID(key: admittedKey, attach: htmlReportLoader?.loadKey)) {
             let key = posterKey
             let attach = htmlReportLoader?.loadKey
-            let load = TranscriptMediaPosterLoadID(key: key, attach: attach)
+            let load = TranscriptMediaLoadID(key: key, attach: attach)
             guard let loadPosterData, admittedKey == key, poster?.key != key, finishedLoad != load else { return }
             let reference = reference
             let image = await TranscriptImageCache.shared.image(forKey: key, generation: attach, retries: false) {
@@ -739,11 +567,6 @@ private struct TranscriptMediaVideoPosterTile: View {
     }
 }
 
-private struct TranscriptMediaPosterLoadID: Hashable {
-    let key: String?
-    let attach: Int?
-}
-
 enum TranscriptMediaRemoteVideoPoster {
     static func loadPoster(
         from data: Data,
@@ -754,7 +577,7 @@ enum TranscriptMediaRemoteVideoPoster {
     ) async -> UIImage? {
         let mediaKey = TranscriptMediaImageCacheKey(namespace: cacheNamespace, reference: reference).cacheKey
         let posterKey = TranscriptVideoPoster.cacheKey(forMediaKey: mediaKey)
-        let fileExtension = reference.videoFileExtension
+        let fileExtension = reference.exportFileExtension ?? "mp4"
         return await cache.image(forKey: posterKey, generation: generation, retries: false) {
             await TranscriptVideoPoster.posterData(fromVideoData: data, fileExtension: fileExtension)
         }
@@ -810,17 +633,12 @@ private struct TranscriptMediaUnavailableChip: View {
     }
 }
 
-struct TranscriptMediaImageLoadID: Hashable {
-    let key: TranscriptMediaImageCacheKey?
+struct TranscriptMediaLoadID<Key: Hashable>: Hashable {
+    let key: Key?
     let attach: Int?
 }
 
 enum TranscriptMediaImageLoadPolicy {
-    static func reusesLoadedImage(hasImage: Bool, loadedKey: TranscriptMediaImageCacheKey?,
-                                  key: TranscriptMediaImageCacheKey) -> Bool {
-        hasImage && loadedKey == key
-    }
-
     static func waitsForAttach(_ reference: TranscriptMediaReference, hasHermesLoader: Bool, attachKey: Int?) -> Bool {
         guard hasHermesLoader, attachKey == nil, case .localPath = reference.source else { return false }
         return true
@@ -875,16 +693,7 @@ struct TranscriptMediaPreviewView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if viewModel.isLoading && viewModel.previewData == nil {
-                    Group {
-                        if viewModel.transferFraction != nil {
-                            transferProgress.padding()
-                        } else {
-                            ProgressView("Loading media...")
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let errorMessage = viewModel.errorMessage, viewModel.previewData == nil {
+                if !viewModel.isLoading, let errorMessage = viewModel.errorMessage, viewModel.previewData == nil {
                     VStack(spacing: 0) {
                         transferProgress
                             .padding()
@@ -900,14 +709,19 @@ struct TranscriptMediaPreviewView: View {
                     }
                 } else if let image = viewModel.previewImage {
                     imageContent(image)
-                } else if let audioData = viewModel.audioData {
-                    audioContent(audioData)
                 } else if let asset = viewModel.videoAsset {
                     videoContent(asset)
                 } else if let videoURL = viewModel.videoFileURL {
                     videoContent(AVURLAsset(url: videoURL))
                 } else {
-                    unavailableContent()
+                    Group {
+                        if viewModel.transferFraction != nil {
+                            transferProgress.padding()
+                        } else {
+                            ProgressView("Loading media...")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .themedPageBackground()
@@ -1033,20 +847,6 @@ struct TranscriptMediaPreviewView: View {
         .background(Color(.appCanvas))
     }
 
-    private func audioContent(_ data: Data) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            mediaHeader
-
-            InlineAudioPlayerView(title: item.reference.displayName) {
-                data
-            }
-            .frame(maxWidth: 360)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(.appCanvas))
-    }
-
     private func videoContent(_ asset: AVURLAsset) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             mediaHeader
@@ -1066,36 +866,6 @@ struct TranscriptMediaPreviewView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(.appCanvas))
-    }
-
-    private func unavailableContent(_ message: String? = nil) -> some View {
-        ContentUnavailableView {
-            Label("No Preview", systemImage: unavailableIconName)
-        } description: {
-            VStack(spacing: 8) {
-                if let message {
-                    Text(message)
-                }
-                Text(item.displayPath ?? item.reference.rawReference)
-                    .font(AppFont.footnote())
-                    .fontDesign(.monospaced)
-                    .foregroundStyle(.appSecondary)
-                    .textSelection(.enabled)
-            }
-        }
-    }
-
-    private var unavailableIconName: String {
-        switch item.reference.mediaKind {
-        case .image:
-            "photo"
-        case .audio:
-            "waveform"
-        case .video:
-            "play.rectangle"
-        case .unsupported:
-            "doc.questionmark"
-        }
     }
 
     private var mediaHeader: some View {

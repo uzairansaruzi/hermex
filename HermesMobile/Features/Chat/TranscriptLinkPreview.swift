@@ -2,43 +2,17 @@ import Foundation
 
 enum TranscriptLinkPreviewExtractor {
     static func firstWebURL(in text: String) -> URL? {
-        for segment in searchableSegments(in: text) {
-            if let url = firstWebURL(inSearchableSegment: segment) {
-                return url
+        for line in MarkdownCodeScanner.lines(in: text) where !line.isFenced && !shouldSkipLine(line.text) {
+            var start = line.text.startIndex
+            for code in MarkdownCodeScanner.inlineCodeRanges(in: line.text) + [line.text.endIndex..<line.text.endIndex] {
+                if let url = firstWebURL(inSearchableSegment: String(line.text[start..<code.lowerBound])) {
+                    return url
+                }
+                start = code.upperBound
             }
         }
 
         return nil
-    }
-
-    private static func searchableSegments(in markdown: String) -> [String] {
-        guard !markdown.isEmpty else { return [] }
-
-        var segments: [String] = []
-        var index = markdown.startIndex
-        var isInFence = false
-        var fenceCharacter: Character?
-
-        while index < markdown.endIndex {
-            let lineRange = markdown.lineRange(for: index..<index)
-            let line = String(markdown[lineRange])
-
-            if isInFence {
-                if fenceMarker(in: line) == fenceCharacter {
-                    isInFence = false
-                    fenceCharacter = nil
-                }
-            } else if let marker = fenceMarker(in: line) {
-                isInFence = true
-                fenceCharacter = marker
-            } else if !shouldSkipLine(line) {
-                segments.append(contentsOf: nonInlineCodeSegments(in: line))
-            }
-
-            index = lineRange.upperBound
-        }
-
-        return segments
     }
 
     private static func firstWebURL(inSearchableSegment segment: String) -> URL? {
@@ -49,7 +23,7 @@ enum TranscriptLinkPreviewExtractor {
 
         for match in matches {
             guard let url = match.url,
-                  isWebURL(url)
+                  InAppBrowserPolicy.opensInApp(url)
             else {
                 continue
             }
@@ -58,42 +32,6 @@ enum TranscriptLinkPreviewExtractor {
         }
 
         return nil
-    }
-
-    private static func nonInlineCodeSegments(in line: String) -> [String] {
-        var segments: [String] = []
-        var cursor = line.startIndex
-        var textStart = cursor
-
-        while cursor < line.endIndex {
-            guard line[cursor] == "`" else {
-                cursor = line.index(after: cursor)
-                continue
-            }
-
-            let openingRange = backtickRun(in: line, at: cursor)
-            guard let closingRange = closingBacktickRun(
-                matching: line.distance(from: openingRange.lowerBound, to: openingRange.upperBound),
-                in: line,
-                from: openingRange.upperBound
-            ) else {
-                cursor = openingRange.upperBound
-                continue
-            }
-
-            if textStart < openingRange.lowerBound {
-                segments.append(String(line[textStart..<openingRange.lowerBound]))
-            }
-
-            cursor = closingRange.upperBound
-            textStart = cursor
-        }
-
-        if textStart < line.endIndex {
-            segments.append(String(line[textStart..<line.endIndex]))
-        }
-
-        return segments
     }
 
     private static func shouldSkipLine(_ line: String) -> Bool {
@@ -152,67 +90,6 @@ enum TranscriptLinkPreviewExtractor {
         value.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    private static func backtickRun(in line: String, at start: String.Index) -> Range<String.Index> {
-        var end = start
-        while end < line.endIndex, line[end] == "`" {
-            end = line.index(after: end)
-        }
-        return start..<end
-    }
-
-    private static func closingBacktickRun(
-        matching count: Int,
-        in line: String,
-        from start: String.Index
-    ) -> Range<String.Index>? {
-        var cursor = start
-
-        while cursor < line.endIndex {
-            guard line[cursor] == "`" else {
-                cursor = line.index(after: cursor)
-                continue
-            }
-
-            let candidate = backtickRun(in: line, at: cursor)
-            if line.distance(from: candidate.lowerBound, to: candidate.upperBound) == count {
-                return candidate
-            }
-
-            cursor = candidate.upperBound
-        }
-
-        return nil
-    }
-
-    private static func fenceMarker(in line: String) -> Character? {
-        var index = line.startIndex
-        var leadingSpaces = 0
-
-        while index < line.endIndex, line[index] == " ", leadingSpaces < 4 {
-            leadingSpaces += 1
-            index = line.index(after: index)
-        }
-
-        guard leadingSpaces <= 3, index < line.endIndex else { return nil }
-        if line[index...].hasPrefix("```") {
-            return "`"
-        }
-        if line[index...].hasPrefix("~~~") {
-            return "~"
-        }
-        return nil
-    }
-
-    private static func isWebURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https"
-        else {
-            return false
-        }
-
-        return url.host?.isEmpty == false
-    }
-
     private static let linkDetector = try? NSDataDetector(
         types: NSTextCheckingResult.CheckingType.link.rawValue
     )
@@ -227,32 +104,16 @@ enum TranscriptLinkPreviewEligibility {
             return nil
         }
 
-        let key = content as NSString
-        if let cached = storage.object(forKey: key) {
-            return cached.url
-        }
-
-        let url = TranscriptLinkPreviewExtractor.firstWebURL(in: content)
-        storage.setObject(Box(url), forKey: key)
-        return url
+        return scans.value(for: content) { TranscriptLinkPreviewExtractor.firstWebURL(in: content) }
     }
 
     static func removeAll() {
-        storage.removeAllObjects()
+        scans.removeAll()
     }
 
     static func hasCachedScan(for content: String) -> Bool {
-        storage.object(forKey: content as NSString) != nil
+        scans.contains(content)
     }
 
-    private final class Box {
-        let url: URL?
-        init(_ url: URL?) { self.url = url }
-    }
-
-    private static let storage: NSCache<NSString, Box> = {
-        let cache = NSCache<NSString, Box>()
-        cache.countLimit = 240
-        return cache
-    }()
+    private static let scans = MemoCache<URL?>(countLimit: 240)
 }

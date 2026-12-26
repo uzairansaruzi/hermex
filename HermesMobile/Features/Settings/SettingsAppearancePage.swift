@@ -390,7 +390,7 @@ private struct AppearanceCodePreview: View {
         .accessibilityHidden(true)
         .task(id: request) {
             let request = request
-            if case .highlighted(let text) = await MarkdownCodeHighlighter.shared.highlightedCode(for: request),
+            if let text = await MarkdownCodeHighlighter.shared.highlightedCode(for: request),
                !Task.isCancelled {
                 highlight = (request, text)
             }
@@ -403,15 +403,13 @@ private struct AppearanceCodePreview: View {
             ?? current
             ?? NSAttributedString(string: Self.code)
         return VStack(alignment: .leading, spacing: 4) {
-            ForEach(MarkdownAttributedCodeFormatter.lines(in: content)) { line in
+            ForEach(Array(CodeText.highlighted(content).lines.enumerated()), id: \.offset) { index, line in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(verbatim: "\(line.id + 1)")
+                    Text(verbatim: "\(index + 1)")
                         .foregroundStyle(.appSecondary)
-                    line.segments.reduce(Text(verbatim: "")) { partial, segment in
-                        partial + Text(AttributedString(segment.attributedText))
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    line.text
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

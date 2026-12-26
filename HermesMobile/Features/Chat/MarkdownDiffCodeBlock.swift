@@ -13,7 +13,7 @@ struct MarkdownDiffLine: Equatable, Identifiable {
     let id: Int
     let kind: MarkdownDiffLineKind
     let text: String
-    let segments: [MarkdownPlainCodeSegment]
+    let segments: [CodeText]
 }
 
 struct MarkdownDiffDocument: Equatable {
@@ -60,28 +60,12 @@ enum MarkdownDiffFormatter {
               languages.contains(normalized)
         else { return nil }
 
-        let key = code as NSString
-        if let cached = cache.object(forKey: key) { return cached.document }
-        let document = fitsSizeGuards(code) ? parse(code) : nil
-        if let document { cache.setObject(CacheBox(document), forKey: key) }
-        return document
+        return cache.value(for: code) {
+            !code.isEmpty && MarkdownHighlightPolicy.fitsSizeLimits(code) ? parse(code) : nil
+        }
     }
 
-    static func fitsSizeGuards(_ code: String) -> Bool {
-        MarkdownHighlightPolicy.decision(for: code, language: "diff", isStreaming: false)
-            == .plain(reason: .highRiskLanguage, normalizedLanguage: "diff")
-    }
-
-    private static let cache: NSCache<NSString, CacheBox> = {
-        let cache = NSCache<NSString, CacheBox>()
-        cache.countLimit = 64
-        return cache
-    }()
-
-    private final class CacheBox {
-        let document: MarkdownDiffDocument
-        init(_ document: MarkdownDiffDocument) { self.document = document }
-    }
+    private static let cache = MemoCache<MarkdownDiffDocument?>(countLimit: 64)
 
     static func parse(_ code: String) -> MarkdownDiffDocument {
         var lines: [MarkdownDiffLine] = []
@@ -89,7 +73,7 @@ enum MarkdownDiffFormatter {
         var deletions = 0
         var remaining: (old: Int, new: Int)?
 
-        for (index, text) in MarkdownPlainCodeFormatter.rawLines(in: code).enumerated() {
+        for (index, text) in CodeText.rawLines(in: code).map(String.init).enumerated() {
             let kind: MarkdownDiffLineKind
             if text.hasPrefix("@@") {
                 kind = .hunk
@@ -118,7 +102,7 @@ enum MarkdownDiffFormatter {
                     id: index,
                     kind: kind,
                     text: text,
-                    segments: MarkdownPlainCodeFormatter.segments(in: text)
+                    segments: CodeText.plain(text.isEmpty ? " " : text).segments
                 )
             )
         }
@@ -210,7 +194,7 @@ struct DiffCodeBlockText: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
         } else {
-            UnwrappedCodeLine(segments: line.segments, text: \.text) { Text(verbatim: $0.text) }
+            UnwrappedCodeLine(segments: line.segments)
         }
     }
 

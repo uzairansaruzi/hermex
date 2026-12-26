@@ -142,14 +142,14 @@ struct ChatAttachmentPreviewView: View {
         switch preview {
         case let .text(file):
             textContent(file)
-        case let .image(file):
-            imageContent(file)
         case let .audio(data):
             audioContent(data)
         case let .quickLook(file):
             QuickLookFileView(url: file.url)
         case let .unavailable(message):
             unavailableContent(message)
+        case .image:
+            unavailableContent()
         }
     }
 
@@ -222,30 +222,9 @@ struct ChatAttachmentPreviewView: View {
         .background(Color(.appCanvas))
     }
 
-    @ViewBuilder
-    private func imageContent(_ file: ImageFilePreview) -> some View {
-        if let image = UIImage(data: file.data) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    fileHeader
-
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .accessibilityLabel(item.displayName)
-                }
-                .padding()
-            }
-            .background(Color(.appCanvas))
-        } else {
-            unavailableContent(String(localized: "Could not preview this image."))
-        }
-    }
-
     private func unavailableContent(_ message: String? = nil) -> some View {
         ContentUnavailableView {
-            Label("No Preview", systemImage: item.inferredIsImage ? "photo" : "doc.questionmark")
+            Label("No Preview", systemImage: "doc.questionmark")
         } description: {
             VStack(spacing: 8) {
                 if let message {
@@ -298,11 +277,9 @@ struct ChatAttachmentPreviewView: View {
                 if let lines = file.lines {
                     parts.append(String(localized: "\(lines) lines"))
                 }
-            case let .image(file):
-                parts.append(ByteCountFormatter.string(fromByteCount: Int64(file.originalByteCount), countStyle: .file))
             case let .audio(data):
                 parts.append(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
-            case .quickLook, .unavailable:
+            case .image, .quickLook, .unavailable:
                 break
             }
         } else if let size = item.size {
@@ -592,7 +569,7 @@ struct ChatAttachmentImageLightbox: View {
             imageAccessibilityLabel: item.displayName,
             page: page,
             onRetry: { refreshID += 1 }
-        )
+        ) {}
         .task(id: refreshID) {
             await loadAttachment(force: refreshID > 0)
         }
@@ -635,6 +612,11 @@ struct ChatAttachmentImageLightbox: View {
 @MainActor
 @Observable
 final class ChatAttachmentPreviewViewModel {
+    private enum Source {
+        case server(sessionID: String, path: String)
+        case draft(fileName: String)
+    }
+
     private let session: SessionSummary
     private let item: ChatAttachmentPreviewItem
     private let apiClient: APIClient
@@ -677,18 +659,17 @@ final class ChatAttachmentPreviewViewModel {
         }
         preview = nil
 
-        let trimmedPath = item.path?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let path = trimmedPath, !path.isEmpty else {
-            if let draftFileName = item.draftFileName {
-                await loadDraftCopy(named: draftFileName, generation: generation)
-            } else {
-                preview = localFallbackPreview
+        let source: Source
+        if let path = item.path?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
+            guard let sessionID = session.sessionId else {
+                errorMessage = String(localized: "Session ID is missing.")
+                return
             }
-            return
-        }
-
-        guard let sessionID = session.sessionId else {
-            errorMessage = String(localized: "Session ID is missing.")
+            source = .server(sessionID: sessionID, path: path)
+        } else if let fileName = item.draftFileName {
+            source = .draft(fileName: fileName)
+        } else {
+            preview = localFallbackPreview
             return
         }
 
@@ -696,68 +677,46 @@ final class ChatAttachmentPreviewViewModel {
         errorMessage = nil
 
         do {
-            if item.inferredIsImage {
-                let data = try await apiClient.rawFileData(sessionID: sessionID, path: path)
-                guard generation == loadGeneration, !Task.isCancelled else { return }
-                let image = await imagePreview(data)
-                guard generation == loadGeneration, !Task.isCancelled else { return }
-                preview = image
-            } else if item.inferredIsAudio {
-                let data = try await apiClient.rawFileData(sessionID: sessionID, path: path)
-                guard generation == loadGeneration, !Task.isCancelled else { return }
-                preview = .audio(data)
-            } else if item.binaryPreview == .quickLook {
-                let apiClient = apiClient
-                let content = try await FilePreviewContent.loadQuickLook(name: item.displayName, knownSize: item.size) {
-                    try await apiClient.rawFilePreviewData(sessionID: sessionID, path: path)
-                }.content
-                guard generation == loadGeneration, !Task.isCancelled else { return }
-                preview = content
-            } else if item.binaryPreview == .unavailable {
-                preview = .unavailable(String(localized: "Preview is not available for this file type."))
-            } else {
-                let file = try await apiClient.file(sessionID: sessionID, path: path)
-                guard generation == loadGeneration, !Task.isCancelled else { return }
-                preview = .text(file)
-            }
-        } catch {
-            guard generation == loadGeneration, !Task.isCancelled else { return }
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func loadDraftCopy(named fileName: String, generation: Int) async {
-        isLoading = true
-        errorMessage = nil
-        let store = draftAttachmentStore
-        do {
-            let content: FilePreviewContent
-            if item.inferredIsImage {
-                let data = try await store.data(named: fileName)
-                guard generation == loadGeneration, !Task.isCancelled else { return }
-                content = await imagePreview(data)
-            } else if item.inferredIsAudio {
-                content = .audio(try await store.data(named: fileName))
-            } else if item.binaryPreview == .quickLook {
-                content = try await FilePreviewContent.loadQuickLook(name: item.displayName, knownSize: item.size) {
-                    try await store.data(named: fileName)
-                }.content
-            } else if item.binaryPreview == .unavailable {
-                content = .unavailable(String(localized: "Preview is not available for this file type."))
-            } else {
-                let data = try await store.data(named: fileName)
-                let text = await Task.detached { StagedPasteText(data: data) }.value
-                content = textPreview(text, byteCount: data.count)
-            }
+            let content = try await content(from: source)
             guard generation == loadGeneration, !Task.isCancelled else { return }
             preview = content
         } catch {
             guard generation == loadGeneration, !Task.isCancelled else { return }
-            if item.inferredIsImage, item.localImageData != nil {
+            if case .draft = source, item.inferredIsImage, item.localImageData != nil {
                 preview = localFallbackPreview
             } else {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func content(from source: Source) async throws -> FilePreviewContent {
+        if item.inferredIsImage { return await imagePreview(try await data(from: source)) }
+        if item.inferredIsAudio { return .audio(try await data(from: source)) }
+        switch item.binaryPreview {
+        case .quickLook:
+            return try await FilePreviewContent.loadQuickLook(name: item.displayName, knownSize: item.size) {
+                try await data(from: source, isBounded: true)
+            }.content
+        case .unavailable:
+            return .unavailable(String(localized: "Preview is not available for this file type."))
+        case nil:
+            if case let .server(sessionID, path) = source {
+                return .text(try await apiClient.file(sessionID: sessionID, path: path))
+            }
+            let data = try await data(from: source)
+            return textPreview(await Task.detached { StagedPasteText(data: data) }.value, byteCount: data.count)
+        }
+    }
+
+    private func data(from source: Source, isBounded: Bool = false) async throws -> Data {
+        switch source {
+        case let .server(sessionID, path) where isBounded:
+            try await apiClient.rawFilePreviewData(sessionID: sessionID, path: path)
+        case let .server(sessionID, path):
+            try await apiClient.rawFileData(sessionID: sessionID, path: path)
+        case let .draft(fileName):
+            try await draftAttachmentStore.data(named: fileName)
         }
     }
 

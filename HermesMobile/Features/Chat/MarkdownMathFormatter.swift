@@ -58,14 +58,16 @@ struct MarkdownMathFormatter {
 
         while index < characters.count {
             if exhaustedParens, characters[index].isNewline { exhaustedParens = false }
-            guard let delimiter = inlineDelimiter(in: characters, at: index, protected: protected),
+            guard !protected[index], characters[index] == "$" || characters[index] == "\\",
+                  let delimiter = InlineDelimiter.allCases.first(where: { $0.matches(in: characters, at: index, protected: protected) }),
                   !(delimiter == .parens && exhaustedParens) else {
                 result.append(characters[index])
                 index += 1
                 continue
             }
+            let start = index + delimiter.length
             guard let closeIndex = closingInlineDelimiter(
-                in: characters, from: index + delimiter.openLength, protected: protected, delimiter: delimiter
+                in: characters, from: start, protected: protected, delimiter: delimiter
             ) else {
                 if delimiter == .parens { exhaustedParens = true }
                 result.append(characters[index])
@@ -73,11 +75,11 @@ struct MarkdownMathFormatter {
                 continue
             }
 
-            let latex = String(characters[(index + delimiter.openLength)..<closeIndex])
+            let latex = String(characters[start..<closeIndex])
             let isShellPath = delimiter == .dollar && (latex.hasSuffix("/") || latex.hasSuffix(":"))
             if !isShellPath, looksLikeMath(latex) {
-                result += render(latex) ?? String(characters[index..<(closeIndex + delimiter.closeLength)])
-                index = closeIndex + delimiter.closeLength
+                result += render(latex) ?? String(characters[index..<(closeIndex + delimiter.length)])
+                index = closeIndex + delimiter.length
             } else {
                 result.append(characters[index])
                 index += 1
@@ -178,33 +180,12 @@ struct MarkdownMathFormatter {
         protected: [Bool],
         delimiter: InlineDelimiter
     ) -> Int? {
-        var index = startIndex
-        while index < characters.count {
-            if characters[index].isNewline {
+        for index in startIndex..<characters.count {
+            if characters[index].isNewline { return nil }
+            if delimiter.matches(closing: true, in: characters, at: index, protected: protected) { return index }
+            if delimiter == .dollar, MarkdownMathProtection.matches("$", in: characters, at: index, protected: protected) {
                 return nil
             }
-
-            if delimiter.isClose(in: characters, at: index, protected: protected) {
-                return index
-            }
-
-            if delimiter == .dollar, characters[index] == "$", !protected[index],
-               !MarkdownMathProtection.isEscaped(characters, at: index) {
-                return nil
-            }
-
-            index += 1
-        }
-        return nil
-    }
-
-    private static func inlineDelimiter(
-        in characters: [Character],
-        at index: Int,
-        protected: [Bool]
-    ) -> InlineDelimiter? {
-        for delimiter in InlineDelimiter.allCases where delimiter.isOpen(in: characters, at: index, protected: protected) {
-            return delimiter
         }
         return nil
     }
@@ -264,60 +245,16 @@ private enum InlineDelimiter: CaseIterable {
     case dollar
     case parens
 
-    var openLength: Int {
-        switch self {
-        case .dollar:
-            return 1
-        case .parens:
-            return 2
-        }
-    }
+    var length: Int { self == .dollar ? 1 : 2 }
 
-    var closeLength: Int {
-        switch self {
-        case .dollar:
-            return 1
-        case .parens:
-            return 2
+    func matches(closing: Bool = false, in characters: [Character], at index: Int, protected: [Bool]) -> Bool {
+        if self == .parens {
+            return MarkdownMathProtection.matches("\\", closing ? ")" : "(", in: characters, at: index, protected: protected)
         }
-    }
-
-    func isOpen(in characters: [Character], at index: Int, protected: [Bool]) -> Bool {
-        switch self {
-        case .dollar:
-            guard matches("$", in: characters, at: index, protected: protected) else { return false }
-            if index > 0, characters[index - 1] == "$" { return false }
-            if index + 1 < characters.count, characters[index + 1] == "$" { return false }
-            if index + 1 < characters.count, characters[index + 1].isNumber || characters[index + 1].isWhitespace { return false }
-            return !MarkdownMathProtection.isEscaped(characters, at: index)
-        case .parens:
-            return matches("\\", "(", in: characters, at: index, protected: protected)
-                && !MarkdownMathProtection.isEscaped(characters, at: index)
-        }
-    }
-
-    func isClose(in characters: [Character], at index: Int, protected: [Bool]) -> Bool {
-        switch self {
-        case .dollar:
-            guard matches("$", in: characters, at: index, protected: protected) else { return false }
-            if index > 0, characters[index - 1] == "$" { return false }
-            if index + 1 < characters.count, characters[index + 1] == "$" { return false }
-            if index > 0, characters[index - 1].isWhitespace { return false }
-            return !MarkdownMathProtection.isEscaped(characters, at: index)
-        case .parens:
-            return matches("\\", ")", in: characters, at: index, protected: protected)
-                && !MarkdownMathProtection.isEscaped(characters, at: index)
-        }
-    }
-
-    private func matches(
-        _ first: Character, _ second: Character? = nil,
-        in characters: [Character],
-        at index: Int,
-        protected: [Bool]
-    ) -> Bool {
-        guard index >= 0, index < characters.count, !protected[index], characters[index] == first else { return false }
-        guard let second else { return true }
-        return index + 1 < characters.count && !protected[index + 1] && characters[index + 1] == second
+        guard MarkdownMathProtection.matches("$", in: characters, at: index, protected: protected) else { return false }
+        let before = index > 0 ? characters[index - 1] : nil
+        let after = index + 1 < characters.count ? characters[index + 1] : nil
+        guard before != "$", after != "$" else { return false }
+        return closing ? before?.isWhitespace != true : after?.isNumber != true && after?.isWhitespace != true
     }
 }

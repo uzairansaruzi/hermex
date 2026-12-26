@@ -9,6 +9,7 @@ trap 'rm -f "$benchmark_dir/benchmark"; rmdir "$benchmark_dir"' EXIT
 xcrun swiftc -O -swift-version 5 \
   "$source_root"/HermesMobile/Features/Chat/MarkdownMathFormatter*.swift \
   "$source_root/HermesMobile/Features/Chat/MarkdownMathSegmenter.swift" \
+  "$source_root/HermesMobile/Features/Chat/MemoCache.swift" \
   "$repo_root/scripts/benchmarks/MathFormatting.swift" \
   -o "$benchmark_dir/benchmark"
 "$benchmark_dir/benchmark"

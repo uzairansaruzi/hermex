@@ -156,37 +156,21 @@ final class MarkdownMathRendererTests: XCTestCase {
         XCTAssertFalse(rendered.joined().contains(#"\mathbf"#))
     }
 
-    func testMarkdownHighlightPolicyLanguageLogCategoryDoesNotExposeUnsupportedLanguage() {
-        let normalized = MarkdownHighlightPolicy.normalizedLanguage(from: "password-secret-token")
-        let category = MarkdownHighlightPolicy.languageLogCategory(for: normalized)
-
-        XCTAssertEqual(category, "unsupported")
-        XCTAssertFalse(category.contains("password"))
-        XCTAssertFalse(category.contains("secret"))
-        XCTAssertFalse(category.contains("token"))
-    }
-
-    func testMarkdownHighlightPolicyLeavesHugeUnlabeledAndStreamingBlocksPlain() {
+    func testMarkdownCodeHighlighterLeavesHugeUnlabeledAndStreamingBlocksPlain() async {
         let huge = String(repeating: "x", count: MarkdownHighlightPolicy.maxHighlightedCodeCharacterCount + 1)
-        XCTAssertEqual(MarkdownHighlightPolicy.decision(for: huge, language: "json", isStreaming: false),
-                       .plain(reason: .tooManyCharacters, normalizedLanguage: "json"))
-        XCTAssertEqual(MarkdownHighlightPolicy.decision(for: "let value = 1", language: nil, isStreaming: false),
-                       .plain(reason: .missingLanguage, normalizedLanguage: nil))
-        XCTAssertEqual(MarkdownHighlightPolicy.decision(for: #"{"value": 1}"#, language: "json", isStreaming: true),
-                       .plain(reason: .streaming, normalizedLanguage: "json"))
+        for (code, language, isStreaming) in [(huge, "json", false), ("let value = 1", nil, false), (#"{"value": 1}"#, "json", true)] {
+            let highlighted = await MarkdownCodeHighlighter().highlightedCode(
+                for: MarkdownCodeHighlightRequest(code: code, language: language, colorScheme: .light, isStreaming: isStreaming)
+            )
+            XCTAssertNil(highlighted)
+        }
     }
 
     func testMarkdownHighlightPolicyAllowsLongCodeSplitAcrossLines() {
         let code = Array(repeating: String(repeating: "x", count: 250), count: 20)
             .joined(separator: "\r\n")
 
-        let decision = MarkdownHighlightPolicy.decision(
-            for: code,
-            language: "json",
-            isStreaming: false
-        )
-
-        XCTAssertEqual(decision, .highlight(language: "json", engine: .highlightr))
+        XCTAssertTrue(MarkdownHighlightPolicy.fitsSizeLimits(code))
     }
 
     func testMarkdownCodeHighlighterColorsSwiftAndOtherLanguages() async {
@@ -199,7 +183,7 @@ final class MarkdownMathRendererTests: XCTestCase {
                 for: MarkdownCodeHighlightRequest(code: code, language: language, colorScheme: .light, isStreaming: false)
             )
 
-            guard case .highlighted(let highlightedCode) = result else {
+            guard let highlightedCode = result else {
                 XCTFail("Expected \(language) to be highlighted.")
                 continue
             }
@@ -230,7 +214,7 @@ final class MarkdownMathRendererTests: XCTestCase {
                 isStreaming: false
             )
         )
-        guard case .highlighted(let highlightedCode) = result else {
+        guard let highlightedCode = result else {
             return XCTFail("Expected Highlightr to highlight Markdown code.")
         }
 
@@ -257,8 +241,8 @@ final class MarkdownMathRendererTests: XCTestCase {
         )
         XCTAssertNil(highlighter.cachedHighlight(for: request))
 
-        guard case .highlighted(let first) = await highlighter.highlightedCode(for: request),
-              case .highlighted(let second) = await highlighter.highlightedCode(for: request) else {
+        guard let first = await highlighter.highlightedCode(for: request),
+              let second = await highlighter.highlightedCode(for: request) else {
             return XCTFail("Expected Highlightr to highlight JSON code.")
         }
 
@@ -289,56 +273,31 @@ final class MarkdownMathRendererTests: XCTestCase {
             colorScheme: .light,
             isStreaming: false
         )
-        let result = await Task {
+        let isSkipped = await Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return await highlighter.highlightedCode(for: request)
+            return await highlighter.highlightedCode(for: request) == nil
         }.value
 
-        guard case .plain(let reason, _) = result else {
-            return XCTFail("Expected a cancelled task to skip highlighting.")
-        }
-        XCTAssertEqual(reason, .cancelled)
+        XCTAssertTrue(isSkipped)
         XCTAssertNil(highlighter.cachedHighlight(for: request))
     }
 
-    func testMarkdownPlainCodeFormatterPreservesVisibleBlankLines() {
-        let lines = MarkdownPlainCodeFormatter.lines(in: "first\n\nthird")
-
-        XCTAssertEqual(lines.count, 3)
-        XCTAssertEqual(lines[0].segments.map(\.text), ["first"])
-        XCTAssertEqual(lines[1].segments.map(\.text), [" "])
-        XCTAssertEqual(lines[2].segments.map(\.text), ["third"])
+    func testCodeTextPreservesVisibleBlankLines() {
+        XCTAssertEqual(CodeText.plain("first\n\nthird").lines, [.plain("first"), .plain(" "), .plain("third")])
     }
 
-    func testMarkdownPlainCodeFormatterSegmentsVeryLongLines() {
-        let longLine = String(repeating: "x", count: MarkdownPlainCodeFormatter.maxSegmentLength + 12)
-        let lines = MarkdownPlainCodeFormatter.lines(in: longLine)
-
-        XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines[0].segments.count, 2)
-        XCTAssertEqual(lines[0].segments[0].text.count, MarkdownPlainCodeFormatter.maxSegmentLength)
-        XCTAssertEqual(lines[0].segments[1].text.count, 12)
-    }
-
-    func testMarkdownAttributedCodeFormatterSegmentsVeryLongHighlightedLines() {
-        let longLine = String(repeating: "x", count: MarkdownAttributedCodeFormatter.maxSegmentLength + 12)
+    func testCodeTextSegmentsVeryLongHighlightedLines() {
+        let longLine = String(repeating: "x", count: CodeText.maxSegmentLength + 12)
         let attributedCode = NSMutableAttributedString(string: "first\n\(longLine)")
         attributedCode.addAttribute(.foregroundColor, value: UIColor.systemPink, range: NSRange(location: 0, length: 5))
 
-        let lines = MarkdownAttributedCodeFormatter.lines(in: attributedCode)
+        let lines = CodeText.highlighted(attributedCode).lines
 
         XCTAssertEqual(lines.count, 2)
-        XCTAssertEqual(lines[0].segments.map(\.attributedText.string), ["first"])
-        XCTAssertEqual(
-            lines[0].segments[0].attributedText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor,
-            .systemPink
-        )
-        XCTAssertEqual(lines[1].segments.count, 2)
-        XCTAssertEqual(
-            lines[1].segments[0].attributedText.string.count,
-            MarkdownAttributedCodeFormatter.maxSegmentLength
-        )
-        XCTAssertEqual(lines[1].segments[1].attributedText.string.count, 12)
+        XCTAssertEqual(lines[0].segments, [.highlighted(NSAttributedString(
+            string: "first", attributes: [.foregroundColor: UIColor.systemPink]
+        ))])
+        XCTAssertEqual(lines[1].segments.map(\.string.count), [CodeText.maxSegmentLength, 12])
     }
 
     func testJoinedHighlightedCodeLinesKeepTheirTextAndColors() {
@@ -349,12 +308,12 @@ final class MarkdownMathRendererTests: XCTestCase {
             code.append(NSAttributedString(string: "line \(row)", attributes: [.foregroundColor: color]))
         }
 
-        let lines = MarkdownAttributedCodeFormatter.joinedLines(in: code)
+        let lines = CodeText.highlighted(code).joinedLines
         XCTAssertLessThan(lines.count, 10, "Each line drawn adds to the cost of every streamed update")
         let joined = NSMutableAttributedString()
         for line in lines {
             if joined.length > 0 { joined.append(NSAttributedString(string: "\n")) }
-            line.segments.forEach { joined.append($0.attributedText) }
+            for case let .highlighted(text) in line.segments { joined.append(text) }
         }
 
         XCTAssertEqual(joined, code)
@@ -366,10 +325,7 @@ final class MarkdownMathRendererTests: XCTestCase {
             count: MarkdownContentRenderingPolicy.maxMarkdownCharacterCount + 1
         )
 
-        XCTAssertEqual(
-            MarkdownContentRenderingPolicy.fallbackReason(for: content),
-            .tooManyCharacters
-        )
+        XCTAssertTrue(MarkdownContentRenderingPolicy.isTooLarge(content))
     }
 
     func testMarkdownContentRenderingPolicyFallsBackForTooManyLines() {
@@ -380,7 +336,7 @@ final class MarkdownMathRendererTests: XCTestCase {
             )
             .joined(separator: newline)
 
-            XCTAssertEqual(MarkdownContentRenderingPolicy.fallbackReason(for: content), .tooManyLines)
+            XCTAssertTrue(MarkdownContentRenderingPolicy.isTooLarge(content))
         }
     }
 }

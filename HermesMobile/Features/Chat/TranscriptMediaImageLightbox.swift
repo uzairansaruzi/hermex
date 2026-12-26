@@ -8,14 +8,12 @@ extension TranscriptMediaReference {
 }
 
 extension ImageLightboxGallery where Item == TranscriptMediaPreviewItem {
-    convenience init(tapped: TranscriptMediaReference, in replyMedia: [TranscriptMediaReference], workspaceRoot: String? = nil) {
-        func preview(_ reference: TranscriptMediaReference) -> TranscriptMediaPreviewItem {
-            let displayPath = workspaceRoot.flatMap {
-                FileReference.resolvedLocalFile(reference.rawReference, workspaceRoot: $0)?.display
-            }
-            return TranscriptMediaPreviewItem(reference: reference, displayPath: displayPath)
-        }
-        self.init(tapped: preview(tapped), siblings: replyMedia.map(preview), isImage: \.reference.opensInImageLightbox)
+    convenience init(tapped: TranscriptMediaReference, in replyMedia: [TranscriptMediaReference]) {
+        self.init(
+            tapped: Item(reference: tapped),
+            siblings: replyMedia.map { Item(reference: $0) },
+            isImage: \.reference.opensInImageLightbox
+        )
     }
 }
 

@@ -49,26 +49,17 @@ struct DisplayMathView: View {
 }
 
 enum MathLaTeX {
-    nonisolated(unsafe) private static let renderableCache: NSCache<NSString, NSNumber> = {
-        let cache = NSCache<NSString, NSNumber>()
-        cache.countLimit = 256
-        return cache
-    }()
+    private static let renderable = MemoCache<Bool>(countLimit: 256)
 
     static func isRenderable(_ latex: String) -> Bool {
         let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
 
-        let key = trimmed as NSString
-        if let cached = renderableCache.object(forKey: key) {
-            return cached.boolValue
+        return renderable.value(for: trimmed) {
+            var error: NSError?
+            let mathList = MTMathListBuilder.build(fromString: trimmed, error: &error)
+            return error == nil && mathList != nil
         }
-
-        var error: NSError?
-        let mathList = MTMathListBuilder.build(fromString: trimmed, error: &error)
-        let renderable = error == nil && mathList != nil
-        renderableCache.setObject(NSNumber(value: renderable), forKey: key)
-        return renderable
     }
 }
 

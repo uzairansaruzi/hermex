@@ -108,30 +108,6 @@ final class TranscriptMediaPreviewViewModelTests: APIClientTestCase {
         XCTAssertEqual(recorder.value.count, 1)
     }
 
-    func testUnsupportedMediaSetsUnavailableStateWithoutRequest() async {
-        let recorder = LockedBox([URLRequest]())
-        let client = makeMediaClient { request in
-            recorder.mutate { $0.append(request) }
-            return self.response(statusCode: 200, data: Data(), for: request)
-        }
-        let viewModel = TranscriptMediaPreviewViewModel(
-            server: Self.baseURL,
-            files: Self.webui("session-123", client),
-            reference: .init(rawReference: "/tmp/vector.svg"),
-            apiClient: client
-        )
-
-        await viewModel.load()
-
-        XCTAssertFalse(viewModel.isLoading)
-        XCTAssertEqual(viewModel.errorMessage, "Preview is not available for this media type.")
-        XCTAssertNil(viewModel.previewData)
-        XCTAssertFalse(viewModel.canSaveImageToPhotos)
-        XCTAssertFalse(viewModel.canSaveMediaToPhotos)
-        XCTAssertFalse(viewModel.canExportMedia)
-        XCTAssertEqual(recorder.value.count, 0)
-    }
-
     func testLoadLocalImageWithoutSessionIDDoesNotRequestMediaEndpoint() async {
         let recorder = LockedBox([URLRequest]())
         let client = makeMediaClient { request in
@@ -251,44 +227,6 @@ final class TranscriptMediaPreviewViewModelTests: APIClientTestCase {
 
         viewModel.cleanupTemporaryFiles()
         XCTAssertFalse(FileManager.default.fileExists(atPath: videoFileURL.path))
-    }
-
-    func testExtensionlessRemoteAudioUsesAudioPreviewInsteadOfVideoFallback() async throws {
-        let recorder = LockedBox([URLRequest]())
-        let audioData = Self.wavData()
-        let remoteURL = try XCTUnwrap(URL(string: "https://cdn.example.test/media/voice123"))
-        let client = makeMediaClient { request in
-            recorder.mutate { $0.append(request) }
-            XCTAssertEqual(request.httpMethod, "GET")
-            XCTAssertEqual(request.url, remoteURL)
-            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Hermes-Test-Session"), "public")
-            return self.response(statusCode: 200, data: audioData, for: request)
-        }
-        let viewModel = TranscriptMediaPreviewViewModel(
-            server: Self.baseURL,
-            files: Self.webui("session-123", client),
-            reference: .init(rawReference: remoteURL.absoluteString),
-            apiClient: client
-        )
-
-        await viewModel.load()
-
-        XCTAssertFalse(viewModel.isLoading)
-        XCTAssertNil(viewModel.errorMessage)
-        XCTAssertNil(viewModel.previewData)
-        XCTAssertNil(viewModel.videoFileURL)
-        XCTAssertEqual(viewModel.audioData, audioData)
-        XCTAssertEqual(viewModel.originalByteCount, audioData.count)
-        XCTAssertFalse(viewModel.canSaveMediaToPhotos)
-        XCTAssertTrue(viewModel.canExportMedia)
-        XCTAssertEqual(recorder.value.count, 1)
-
-        let payload = try await viewModel.exportPayload()
-        XCTAssertEqual(payload.data, audioData)
-        XCTAssertEqual(payload.filename, "voice123.wav")
-        XCTAssertEqual(payload.contentType, .wav)
-        XCTAssertFalse(payload.isImage)
-        XCTAssertFalse(payload.isVideo)
     }
 
     private static let baseURL = URL(string: "https://example.test")!

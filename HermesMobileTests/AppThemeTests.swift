@@ -49,36 +49,31 @@ final class ChatLayoutDirectionSettingsTests: XCTestCase {
 }
 
 final class CodeBlockWrappingSettingsTests: XCTestCase {
-    func testPlainFormatterSegmentsRejoinLosslessly() throws {
+    func testPlainSegmentsRejoinLosslessly() throws {
         let longLine = String(repeating: "abcde", count: 240)
-        let lines = MarkdownPlainCodeFormatter.lines(in: longLine)
+        let lines = CodeText.plain(longLine).lines
 
         XCTAssertEqual(lines.count, 1)
-        let line = try XCTUnwrap(lines.first)
-        XCTAssertGreaterThan(line.segments.count, 1, "A 1200-char line should split into multiple segments")
-        XCTAssertEqual(line.segments.map(\.text).joined(), longLine)
+        let segments = try XCTUnwrap(lines.first).segments
+        XCTAssertGreaterThan(segments.count, 1, "A 1200-char line should split into multiple segments")
+        XCTAssertEqual(segments.map(\.string).joined(), longLine)
     }
 
-    func testAttributedFormatterSegmentsRejoinLosslesslyPreservingAttributes() throws {
-        let prefix = String(repeating: "x", count: MarkdownAttributedCodeFormatter.maxSegmentLength - 1)
+    func testHighlightedSegmentsRejoinLosslesslyPreservingAttributes() throws {
+        let prefix = String(repeating: "x", count: CodeText.maxSegmentLength - 1)
         let source = prefix + "🧭" + String(repeating: "x", count: 1200)
         let attributed = NSMutableAttributedString(string: source)
         attributed.addAttribute(.kern, value: NSNumber(value: 3), range: NSRange(location: 480, length: 40))
 
-        let lines = MarkdownAttributedCodeFormatter.lines(in: attributed)
+        let lines = CodeText.highlighted(attributed).lines
         XCTAssertEqual(lines.count, 1)
-        let line = try XCTUnwrap(lines.first)
-        XCTAssertEqual(line.segments.map { $0.attributedText.string }.joined(), source)
 
         let rejoined = NSMutableAttributedString()
-        for segment in line.segments {
-            rejoined.append(segment.attributedText)
+        for case let .highlighted(segment) in try XCTUnwrap(lines.first).segments {
+            rejoined.append(segment)
         }
 
-        XCTAssertEqual(rejoined.string, source)
-        XCTAssertEqual(rejoined.attribute(.kern, at: 490, effectiveRange: nil) as? NSNumber, NSNumber(value: 3))
-        XCTAssertEqual(rejoined.attribute(.kern, at: 510, effectiveRange: nil) as? NSNumber, NSNumber(value: 3))
-        XCTAssertNil(rejoined.attribute(.kern, at: 600, effectiveRange: nil))
+        XCTAssertEqual(rejoined, attributed)
     }
 }
 

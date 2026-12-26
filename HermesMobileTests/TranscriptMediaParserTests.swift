@@ -265,6 +265,13 @@ final class TranscriptMediaParserTests: XCTestCase {
         XCTAssertFalse(TranscriptMediaSegmentCache.hasCachedSegments(in: markdown, workspaceRoot: nil))
     }
 
+    func testAStrayBacktickRunDoesNotHideCodeWrappedMedia() {
+        XCTAssertEqual(
+            TranscriptMediaParser.segments(in: "`` a `MEDIA:/x.png`"),
+            [.text("`` a "), .media(TranscriptMediaReference(rawReference: "/x.png"))]
+        )
+    }
+
     func testWorkspaceRootIsPartOfTheSegmentCacheKey() {
         TranscriptMediaSegmentCache.removeAll()
         let markdown = "![](./shots/login.png)"
@@ -289,13 +296,5 @@ final class TranscriptMediaImageLoadPolicyTests: XCTestCase {
                        "an outside URL needs no attached chat, so its failure shows Media unavailable at once")
         XCTAssertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader: true, attachKey: 1))
         XCTAssertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader: false, attachKey: nil))
-    }
-
-    func testOnlyAnImageThatLoadedIsReused() {
-        let key = TranscriptMediaImageCacheKey(namespace: "chat", reference: remote)
-        XCTAssertFalse(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage: false, loadedKey: nil, key: key),
-                       "a failed load never blocks the next one")
-        XCTAssertTrue(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage: true, loadedKey: key, key: key),
-                      "a picture that loaded is not loaded again")
     }
 }

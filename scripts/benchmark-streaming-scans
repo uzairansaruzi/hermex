@@ -8,6 +8,8 @@ source_root="${1:-$repo_root}"
 benchmark_dir="$(mktemp -d "${TMPDIR:-/tmp}/hermex-streaming-benchmark.XXXXXX")"
 trap 'rm -f "$benchmark_dir/benchmark"; rmdir "$benchmark_dir"' EXIT
 xcrun swiftc -O -swift-version 5 -enable-bare-slash-regex \
+  "$source_root/HermesMobile/Features/Chat/MarkdownCodeScanner.swift" \
+  "$source_root/HermesMobile/Features/Chat/MemoCache.swift" \
   "$source_root/HermesMobile/Features/Chat/TranscriptMedia.swift" \
   "$source_root/HermesMobile/Features/Chat/StreamingMarkdownSupport.swift" \
   "$source_root/HermesMobile/Features/Workspace/FileReference.swift" \
