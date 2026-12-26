@@ -72,7 +72,6 @@ struct ChatAttachmentPreviewView: View {
     @State private var viewModel: ChatAttachmentPreviewViewModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsCodeLines = false
-    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @State private var refreshID = 0
     @State private var selectableText: SelectableTextPresentation?
 
@@ -179,7 +178,7 @@ struct ChatAttachmentPreviewView: View {
             }
             Button {
                 UIPasteboard.general.string = file.content ?? ""
-                ChatHaptics.copied(isEnabled: isHapticsEnabled)
+                AppHaptics.play(.light)
             } label: {
                 Label("Copy Contents", systemImage: "doc.on.doc")
             }
@@ -374,11 +373,7 @@ struct StagedPasteSheet: View {
             .navigationTitle(item.attachment.name)
             .editorNavigationBar()
             .toolbar { toolbar }
-            .alert("Couldn't Save", isPresented: Binding(get: { saveFailure != nil }, set: { if !$0 { saveFailure = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(saveFailure ?? "")
-            }
+            .messageAlert("Couldn't Save", message: $saveFailure)
         }
         .task {
             content = await load().map(Content.loaded) ?? .unreadable

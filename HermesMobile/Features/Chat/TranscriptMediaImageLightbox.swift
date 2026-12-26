@@ -78,40 +78,8 @@ struct TranscriptMediaImageLightbox: View {
             FileShareSheet(fileURL: file.url)
                 .presentationDetents([.medium, .large])
         }
-        .alert(
-            "Saved",
-            isPresented: Binding(
-                get: { saveConfirmationMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        saveConfirmationMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                saveConfirmationMessage = nil
-            }
-        } message: {
-            Text(saveConfirmationMessage ?? "")
-        }
-        .alert(
-            "Media Action Failed",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        errorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                errorMessage = nil
-            }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .messageAlert("Saved", message: $saveConfirmationMessage)
+        .messageAlert("Media Action Failed", message: $errorMessage)
         .onDisappear {
             viewModel.cleanupTemporaryFiles()
         }

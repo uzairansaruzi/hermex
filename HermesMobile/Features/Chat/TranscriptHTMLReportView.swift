@@ -47,21 +47,14 @@ struct TranscriptHTMLReportView<FileCard: View>: View {
             }
             .task(id: isVisible) { await followVisibility() }
             .fileExporter(
-                isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
+                isPresented: Binding(isPresenting: $export),
                 document: export.map { ExportedFileDocument(data: $0.data) },
                 contentType: export?.contentType ?? .data,
                 defaultFilename: export?.filename
             ) { result in
                 if case let .failure(error) = result { exportErrorMessage = error.localizedDescription }
             }
-            .alert(
-                "Download Failed",
-                isPresented: Binding(get: { exportErrorMessage != nil }, set: { if !$0 { exportErrorMessage = nil } })
-            ) {
-                Button("OK") { exportErrorMessage = nil }
-            } message: {
-                Text(exportErrorMessage ?? "")
-            }
+            .messageAlert("Download Failed", message: $exportErrorMessage)
         }
     }
 
