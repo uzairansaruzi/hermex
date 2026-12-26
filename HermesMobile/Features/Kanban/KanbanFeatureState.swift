@@ -925,7 +925,7 @@ final class KanbanFeatureState {
             let detail = try await client.kanbanCardDetail(
                 KanbanCardDetailRequest(cardID: undo.cardID, board: board)
             )
-            guard selectedBoardSlug == board else { return }
+            guard selectedBoardSlug == board, !wasArchivedAgain(since: undo) else { return }
             guard activeCardMutationIDs[undo.cardID] == nil else {
                 keepArchiveUndoForRetry(for: undo.cardID)
                 return
@@ -944,7 +944,7 @@ final class KanbanFeatureState {
             }
             await performStatusMutation(card, status: undo.previousStatus, kind: kind)
         } catch {
-            guard selectedBoardSlug == board else { return }
+            guard selectedBoardSlug == board, !wasArchivedAgain(since: undo) else { return }
             guard activeCardMutationIDs[undo.cardID] == nil else {
                 keepArchiveUndoForRetry(for: undo.cardID)
                 return
@@ -1858,6 +1858,7 @@ final class KanbanFeatureState {
                     mutationID: mutationID
                 )
             } else {
+                confirmedCardChanges &+= 1
                 restoreFailedOptimisticMutation(
                     cardID: cardID,
                     baseline: authoritative,
@@ -1892,12 +1893,16 @@ final class KanbanFeatureState {
         settledDetailStatuses[cardID] = authoritative.status?.rawValue
         applyConfirmedCard(authoritative)
         finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
-        if case let .archive(previousStatus) = kind, let restoreStatus = backend.restoreStatus(after: previousStatus) {
-            offerArchiveUndo(
-                card: authoritative,
-                title: baseline.title,
-                previousStatus: restoreStatus
-            )
+        if case let .archive(previousStatus) = kind {
+            archiveUndoTask?.cancel()
+            archiveUndo = nil
+            if let restoreStatus = backend.restoreStatus(after: previousStatus) {
+                offerArchiveUndo(
+                    card: authoritative,
+                    title: baseline.title,
+                    previousStatus: restoreStatus
+                )
+            }
         }
     }
 
@@ -2028,7 +2033,6 @@ final class KanbanFeatureState {
 
     private func offerArchiveUndo(card: KanbanCard, title: String?, previousStatus: String) {
         guard let cardID = card.cardID?.nonEmpty else { return }
-        archiveUndoTask?.cancel()
         let undo = KanbanArchiveUndo(
             cardID: cardID,
             cardTitle: title?.nonEmpty ?? cardID,
@@ -2043,6 +2047,10 @@ final class KanbanFeatureState {
             guard !Task.isCancelled, self.archiveUndo == undo else { return }
             self.archiveUndo = nil
         }
+    }
+
+    private func wasArchivedAgain(since undo: KanbanArchiveUndo) -> Bool {
+        archiveUndo?.cardID == undo.cardID && archiveUndo?.id != undo.id
     }
 
     private func clearArchiveUndo(for cardID: String) {
@@ -2094,7 +2102,11 @@ final class KanbanFeatureState {
 
     private func reloadBoardAfterHermesWrite() async {
         guard backend == .hermes else { return }
-        _ = await refreshBoard(usingCursor: false)
+        _ = await refreshBoard(
+            usingCursor: false,
+            refreshSupplementary: supplementaryRefreshPending,
+            preserveRefreshFailure: isRefreshing && refreshFailed
+        )
     }
 
     private func clearSettledMutationPresentation() {
@@ -2122,6 +2134,7 @@ final class KanbanFeatureState {
     }
 
     private func removeCardFromSnapshot(_ cardID: String) {
+        confirmedCardChanges &+= 1
         guard let snapshot else { return }
         markBoardActivity()
         self.snapshot?.columns = (snapshot.columns ?? []).map { column in
