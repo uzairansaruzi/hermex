@@ -137693,7 +137693,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Défaut du serveur"
+            "value" : "Valeur par défaut du serveur"
           }
         },
         "he" : {
@@ -137729,7 +137729,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Domyślny serwer"
+            "value" : "Domyślne serwera"
           }
         },
         "pt-BR" : {
@@ -141400,7 +141400,7 @@
       }
     },
     "Show hidden (%lld)" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Ausgeblendete zeigen (%lld)" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar ocultos (%lld)" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "نمایش موارد پنهان (%lld)" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Afficher les éléments masqués (%lld)" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostra nascosti (%lld)" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Pokaż ukryte (%lld)" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Mostrar ocultos (%lld)" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Verborgen items tonen (%lld)" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Gizlenenleri göster (%lld)" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Показать скрытые (%lld)" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "非表示の項目を表示（%lld）" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "显示已隐藏项（%lld）" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "숨긴 항목 표시(%lld)" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "إظهار المخفية (%lld)" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הצגת מוסתרים (%lld)" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "پوشیدہ دکھائیں (%lld)" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "顯示已隱藏項目（%lld）" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "顯示已隱藏項目（%lld）" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Показати приховані (%lld)" } } } },
-    "Show more" : {
+    "Show More" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {

@@ -386,7 +386,7 @@ struct MessageBubbleView: View {
                 if userBubbleIsExpanded {
                     Text("Show Less")
                 } else {
-                    Text("Show more")
+                    Text("Show More")
                 }
                 Image(systemName: userBubbleIsExpanded ? "chevron.up" : "chevron.down")
                     .accessibilityHidden(true)

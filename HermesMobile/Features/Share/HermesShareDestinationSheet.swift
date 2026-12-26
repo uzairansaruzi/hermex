@@ -139,7 +139,7 @@ struct HermesShareDestinationSheet: View {
                 }
             }
             if shown.count < matches.count {
-                Button("Show more") { sessionLimit += 10 }
+                Button("Show More") { sessionLimit += 10 }
                     .font(AppFont.callout(weight: .medium))
                     .frame(minHeight: 44)
             }
