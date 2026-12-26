@@ -289,6 +289,8 @@ class SimulatorRunnerTests(unittest.TestCase):
         with runner.lock(self.home / "locks/IPAD.lock", f"PID 1: {explicit} (IPAD)"):
             pass
         self.assertEqual(self.assigned("one", [ipad, *entries]), "SIM-B", "An iPad run keeps the assigned iPhone")
+        a_minute_ago = runner.time.time() - 60
+        os.utime(claim, (a_minute_ago, a_minute_ago))
         with runner.lock(self.home / "locks/SIM-A.lock", f"PID 1: {explicit} (SIM-A)"):
             pass
         self.assertEqual(self.assigned("one", entries), "SIM-A", "The latest explicit iPhone wins")
