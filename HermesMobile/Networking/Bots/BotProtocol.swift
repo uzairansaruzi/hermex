@@ -24,8 +24,8 @@ enum BotFailure: Error, Equatable, LocalizedError {
         case .differentHost: return String(localized: "The Hermes host at this address reports a different identity than the one you connected to. Check the address in the Hermes connection.")
         case .rejected(401): return String(localized: "Hermes didn't accept the username or password.")
         case .rejected(403): return String(localized: "Something in front of Hermes, such as Cloudflare Access, blocked the request.")
-        case .rejected(502...504): return String(localized: "Your proxy answered, but Hermes didn't. Check that the dashboard is running on the host.")
-        case .rejected(520...530): return String(localized: "Cloudflare can't reach your tunnel. Check that cloudflared and the dashboard are running on the host.")
+        case .rejected(502...504): return String(localized: "Your proxy answered, but Hermes didn’t. Check that Hermes is running.")
+        case .rejected(520...530): return String(localized: "Cloudflare can’t reach your tunnel. Check that cloudflared and Hermes are running.")
         case .rejected(-32601): return String(localized: "This Hermes connection does not support Bot chat here.")
         case .rejected(4090): return String(localized: "Another Hermes process owns this conversation. Resolve it on the host, then refresh.")
         case .rejected(4130): return String(localized: "This conversation is too large to open here. Use Desktop.")
@@ -36,11 +36,11 @@ enum BotFailure: Error, Equatable, LocalizedError {
         case .ticketRefused(let detail?): return String(localized: "The server rejected the request: \(detail)")
         case .ticketRefused(nil): return String(localized: "The server rejected the request.")
         case .invalidAddress: return String(localized: "Enter a Hermes HTTP or HTTPS address without a path, credentials or query.")
-        case .blocked: return String(localized: "Something in front of Hermes, such as Cloudflare Access, wants its own sign-in first. Add its service token under Connection Headers in the Hermes connection, or use an address that skips it, such as the dashboard's local network address.")
-        case .browserSignIn: return String(localized: "This Hermes host only offers sign-in with a browser, which Hermex doesn't support yet. To connect now, add a dashboard username and password on the host.")
+        case .blocked: return String(localized: "A proxy such as Cloudflare Access requires sign-in. Add its service token under Connection Headers.")
+        case .browserSignIn: return String(localized: "This server’s browser sign-in is incompatible with Hermex. Enable password sign-in on the host.")
         case .signInExpired: return String(localized: "Your Hermes sign-in expired. Sign in again.")
         case .signInChanged: return String(localized: "This server’s sign-in changed. Sign in again to continue.")
-        case .gatewayListener: return String(localized: "This Hermes Webapp has no sign-in, and Hermex connects only to one that has. Turn its sign-in on, or connect to hermes dashboard (port 9119 by default) instead.")
+        case .gatewayListener: return String(localized: "This Webapp needs sign-in. Enable it on your computer, then try again.")
         case .gatewayUnavailable:
             return String(localized: "Hermes couldn’t reach its gateway on the host, so chats can’t open. On the host, hermes gateway status says why.")
         case .profileNotServed(let profile, nil):
@@ -83,14 +83,14 @@ enum BotConnectionAdvice {
             case .cannotFindHost, .dnsLookupFailed:
                 return String(localized: "Couldn't find \(host). Check the address. For a Tailscale or VPN name, make sure this iPhone is connected to it.")
             case .cannotConnectToHost:
-                return String(localized: "\(host) refused the connection. Check the port and that the Hermes dashboard is running.")
+                return String(localized: "\(host) refused the connection. Check the port and that Hermes is running.")
             case .timedOut:
                 return String(localized: "\(host) didn't answer. Check that this iPhone can reach it on this network, or use your tunnel address.")
             case .notConnectedToInternet, .dataNotAllowed:
                 return String(localized: "This iPhone is offline.")
             case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
                  .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
-                return String(localized: "Couldn't make a secure connection to \(host). Check its certificate. A dashboard on your local network without HTTPS needs http://.")
+                return String(localized: "Couldn't make a secure connection to \(host). Check its certificate. For local HTTP, use http://.")
             case .appTransportSecurityRequiresSecureConnection:
                 return String(localized: "iOS blocked this insecure HTTP connection. Use HTTPS, a local network address, or a Tailscale name or IP.")
             default:
@@ -99,11 +99,11 @@ enum BotConnectionAdvice {
         }
         switch error as? BotFailure {
         case .rejected(400)?:
-            return String(localized: "Hermes doesn't accept \(host) as its address. On the host, set dashboard.public_url to \(address.absoluteString), then restart the dashboard.")
+            return String(localized: "Hermes rejected \(host). Check that webapp.public_url matches \(address.absoluteString). Older dashboards use dashboard.public_url.")
         case .rejected(429)?:
             return String(localized: "Too many sign-in attempts. Wait a minute, then try again.")
         case .notDashboard?:
-            return String(localized: "\(host) isn't a Hermes dashboard. Use the dashboard address, not the Hermes Web UI.")
+            return String(localized: "\(host) isn’t a Hermes server. Check the path.")
         case let failure?:
             return failure.localizedDescription
         case nil:
@@ -277,7 +277,7 @@ enum HermesSignInMethod: Hashable {
     case open
 
     static var openWarning: String {
-        String(localized: "This dashboard has no password. Anyone who can reach this address can use your agent. To require one, set dashboard.public_url on the host and turn on its password.")
+        String(localized: "This server has no password. Anyone who can reach this address can use your agent.")
     }
 
     static func offered(by status: BotJSON) -> [HermesSignInMethod]? {

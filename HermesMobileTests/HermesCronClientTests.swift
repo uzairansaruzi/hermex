@@ -96,9 +96,9 @@ import XCTest
         let replies: [(id: String, reply: HermesHostFixture.Reply, expected: String)] = [
             ("gone", .json(404, .object(["detail": .string("Job not found")])), "The server rejected the request: Job not found"),
             ("a1", .json(502, .string("Bad Gateway")),
-             "Your proxy answered, but Hermes didn't. Check that the dashboard is running on the host."),
+             BotFailure.rejected(502).localizedDescription),
             ("b2", .json(530, .string("")),
-             "Cloudflare can't reach your tunnel. Check that cloudflared and the dashboard are running on the host.")
+             BotFailure.rejected(530).localizedDescription)
         ]
         let client = HermesCronFixture.client { request in
             replies.first { request.url?.path == "/api/cron/jobs/\($0.id)/pause" }?.reply

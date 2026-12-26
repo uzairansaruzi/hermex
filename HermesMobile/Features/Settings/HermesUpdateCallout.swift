@@ -4,6 +4,7 @@ import UIKit
 @MainActor struct HermesUpdateCallout: View {
     let model: HermesUpdateModel
     let version: String?
+    let gateway: HermesGatewayKind?
     @State private var isConfirmingUpdate = false
     @State private var isShowingWork = false
 
@@ -68,7 +69,8 @@ import UIKit
     }
 
     private func card(for state: HermesUpdateMachine.State) -> Card {
-        let restart = String(localized: "Restart the dashboard on the host")
+        let restart = String(localized: "Restart Hermes on the host")
+        let restartCommand = gateway == .webapp ? "hermes gateway restart" : nil
         let warning = "exclamationmark.triangle.fill"
         switch state {
         case .applying: return updating
@@ -93,12 +95,12 @@ import UIKit
                         message: summary ?? Self.noSummary, action: .retry)
         case .needsDashboardRestart(let running?):
             return Card(symbol: warning, tint: .red, title: restart,
-                        message: String(localized: "The update finished, but Hermes still runs \(running). Run this on your host, then check again."),
-                        command: Self.dashboardCommand, action: .checkAgain)
+                        message: String(localized: "The update finished, but Hermes still runs \(running)."),
+                        command: restartCommand, action: .checkAgain)
         case .needsDashboardRestart(nil):
             return Card(symbol: warning, tint: .red, title: restart,
-                        message: String(localized: "The update finished, but Hermes hasn’t answered for 2 minutes. Run this on your host, then check again."),
-                        command: Self.dashboardCommand, action: .checkAgain)
+                        message: String(localized: "The update finished, but Hermes hasn’t answered for 2 minutes."),
+                        command: restartCommand, action: .checkAgain)
         case .stillRunning:
             return Card(symbol: "circle.dashed", tint: Color(.appTextSecondary), title: String(localized: "Updating…"),
                         message: String(localized: "Hermes is still updating after 10 minutes. Check again later."),
@@ -153,7 +155,6 @@ import UIKit
         return behind
     }
 
-    private static let dashboardCommand = "hermes dashboard"
     private static let noSummary = String(localized: "Hermes didn’t say what went wrong. Its update log on the host has the details.")
 
     private func label(for action: Action) -> String {

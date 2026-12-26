@@ -29,7 +29,7 @@ import Observation
         AppForm {
             if let saved = setup.saved { statusSection(saved) }
             Section {
-                Text("Connect to your dashboard").font(AppFont.title3().bold())
+                Text("Sign in to Hermes").font(AppFont.title3().bold())
             }
             .listRowBackground(Color.clear)
             Section {
@@ -268,7 +268,7 @@ private extension BotConnectionSetup.HostStatus {
         case .unreachable(.unreachable): return String(localized: "Can’t reach this address")
         case .unreachable(.blocked): return String(localized: "An access check blocked this request")
         case .unreachable(.answered(let code)): return String(localized: "The host answered \(code)")
-        case .unreachable(.notHermes): return String(localized: "This address isn’t a Hermes dashboard")
+        case .unreachable(.notHermes): return String(localized: "This address isn’t a Hermes server")
         }
     }
 
@@ -571,18 +571,13 @@ extension BotHostStatus {
     }
 
     var prompt: String {
-        let webui = isServerSignIn ? "" : " Hermex already connects to hermes-webui, but this is a separate direct dashboard connection."
-        return """
-        Help me connect the Hermex iPhone app to my existing Hermes dashboard for Bots and notifications.\(webui)
-
-        Inspect this machine's Hermes installation and current dashboard/Desktop setup first. Check the installed version's supported setup instructions and whether its dashboard supports username/password sign-in and Bot chats. Reuse the backend and Profile storage already used by my bots; do not start a second backend against the same storage.
-
-        Find the dashboard address reachable from my iPhone, including scheme and port, and the sign-in username. A localhost address only works on this machine, so ask whether I use LAN, Tailscale/VPN or an existing HTTPS tunnel when needed. Do not assume the WebUI address or login is the dashboard's.
-
-        Tell me whether I should use my existing dashboard password. Do not print secrets, invent credentials or claim to recover a hashed password. If setup or a password reset is needed, explain the exact changes and ask me before changing credentials, starting/restarting services, installing anything, or changing network exposure. Help me set up the supported connection after I approve.
-
-        Finish with the Hermes address and username to enter in Hermex, where to obtain or set the password, and any remaining steps. Do not claim the iPhone can connect until reachability and authenticated dashboard access have been checked.
-        """
+        let webui = isServerSignIn ? "" : " Hermes Web UI is a separate connection. Do not reuse its address or credentials."
+        return OnboardingFlowPolicy.webappPrompt(
+            "Help me connect Hermex to my existing Hermes server for Bots and notifications.\(webui)",
+            instructions: """
+            Reuse the backend and Profile storage my bots use. Check for an existing phone-accessible address first. Ask which private network or existing HTTPS proxy I use. Prefer Tailscale Serve on loopback and check Serve and Funnel routes before proposing changes. For a Webapp behind a proxy, check webapp.public_url and WebSocket forwarding. Never expose password-only access publicly. For a trusted LAN, explain HTTP risks and ask before binding a specific LAN IP.
+            """
+        )
     }
 }
 
@@ -603,7 +598,7 @@ struct BotConnectionWelcomeView: View {
             .accessibilityHidden(true)
             VStack(spacing: 12) {
                 Text("Your bots, together.").font(AppFont.title2().bold())
-                Text("Bots live in your Hermes dashboard. WebUI uses a separate connection, so sign in once here to bring them to Hermex.")
+                Text("Sign in to Hermes separately to use Bots with Hermes Web UI.")
                     .foregroundStyle(.appSecondary)
             }
             .multilineTextAlignment(.center)

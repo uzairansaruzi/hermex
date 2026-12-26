@@ -891,7 +891,8 @@ import SwiftUI
         XCTAssertTrue(inbox.isLoadingRoster)
 
         await settle(inbox) { $0.routeAdvice != nil }
-        XCTAssertEqual(inbox.routeAdvice, "mac.example refused the connection. Check the port and that the Hermes dashboard is running.")
+        XCTAssertEqual(inbox.routeAdvice, BotConnectionAdvice.message(for: URLError(.cannotConnectToHost),
+                                                                    address: URL(string: "https://mac.example")!))
         XCTAssertNil(inbox.errorMessage, "the advice is not a refusal; nothing stops retrying")
         XCTAssertFalse(inbox.isLoadingRoster)
 

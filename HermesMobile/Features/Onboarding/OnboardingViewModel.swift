@@ -46,7 +46,10 @@ final class OnboardingViewModel {
         didSet { if signInMethod != oldValue { errorMessage = nil } }
     }
     private(set) var usedMoveSourceHeaders = false
-    var errorMessage: String?
+    var errorMessage: String? {
+        didSet { needsWebappSignIn = false }
+    }
+    private(set) var needsWebappSignIn = false
     private var lastAttempt: HermesAttemptRecord?
     var failedAttempt: HermesAttemptRecord? {
         errorMessage == nil || detectedKind == .webui ? nil : lastAttempt
@@ -369,7 +372,7 @@ final class OnboardingViewModel {
                         _ = try HermesHeaders(headers(sentTo: address))
                         let shown = "\u{2068}\(address.absoluteString)\u{2069}"
                         errorMessage = unreachable.map { BotConnectionAdvice.message(for: $0, address: address) }
-                            ?? String(localized: "\(shown) isn't a Hermes dashboard. Check the path.")
+                            ?? String(localized: "\(shown) isn’t a Hermes server. Check the path.")
                         return nil
                     }
                 } catch {
@@ -436,7 +439,10 @@ final class OnboardingViewModel {
         } catch {
             guard token == operationGeneration, identity == currentConnectionIdentity(),
                   !(error is CancellationError), !Task.isCancelled else { return nil }
+            let needsSignIn = error as? BotFailure == .gatewayListener
+            if needsSignIn { forgetProbe() }
             errorMessage = BotConnectionAdvice.message(for: error, address: address)
+            needsWebappSignIn = needsSignIn
             lastAttempt = http.lastAttempt
             return nil
         }

@@ -71,8 +71,7 @@ struct OnboardingStepHeader: View {
 
 struct OnboardingAgentPromptCard: View {
     let prompt: String
-    let isCopied: Bool
-    let onCopy: () -> Void
+    @State private var isCopied = false
     @State private var showsPrompt = false
 
     var body: some View {
@@ -144,7 +143,7 @@ struct OnboardingAgentPromptCard: View {
         Button {
             UIPasteboard.general.string = prompt
             AppHaptics.play(.light)
-            onCopy()
+            isCopied = true
         } label: {
             Label(isCopied ? String(localized: "Copied") : String(localized: "Copy prompt"), systemImage: isCopied ? "checkmark" : "doc.on.doc")
                 .font(AppFont.callout(weight: .semibold))
@@ -193,5 +192,29 @@ struct HermexPixelField: View {
             .fill(tint)
         }
         .accessibilityHidden(true)
+    }
+}
+
+struct OnboardingSetupPage<Content: View, Footer: View>: View {
+    @ViewBuilder let content: Content
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    content
+                    Spacer(minLength: 0)
+                    VStack(spacing: 4) { footer }
+                }
+                .frame(maxWidth: 520)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(Color(.appCanvas).ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -2,7 +2,6 @@ import Foundation
 
 enum OnboardingFlowPolicy {
     static let setupPageCount = 2
-    static let agentPromptPageIndex = 0
 
     static let webUISetupPrompt = """
 Set up Hermes Web UI on this machine for access from my iPhone or iPad via Tailscale.
@@ -36,117 +35,79 @@ Reply with the exact HTTPS URL, password, launcher, and both health-check result
 Do not use Cloudflare. Optimize for Tailscale on iOS and iPadOS.
 """
 
-    static let hermesSetupPrompt = """
-Set up the Hermes dashboard on this machine for access from my iPhone or iPad.
+    static func webappPrompt(_ request: String, instructions: String) -> String {
+        """
+        \(request)
 
-Inventory before changing anything:
-- Find the running `hermes dashboard` process, its `--host` and `--port` (default 9119), its launcher or service, and its `config.yaml`. Reuse and preserve working state instead of reinstalling it.
-- Check who owns the dashboard port with `lsof -nP -iTCP:9119 -sTCP:LISTEN` (or the OS equivalent, with the actual port). Do not kill an unknown process; stop and report the owner or conflict.
-- Look for an existing HTTPS route to the dashboard: a Cloudflare Tunnel, Tailscale Serve, or a reverse proxy. Preserve every existing route; do not reset, remove, or overwrite one.
+        Check `hermes webapp --help` and `hermes webapp --status`. Identify the gateway, Profile, launcher, actual host and port (default 9120), sign-in method and existing network routes. Do not kill an unknown process. Keep working Webapps and dashboards. Do not migrate, reinstall, reset credentials or start another backend against the same storage. If this is a container or the installed CLI lacks these options, explain what applies and stop.
 
-Require sign-in:
-- Never run the dashboard without its sign-in gate, and never bypass or disable it.
-- Keep an existing `dashboard.basic_auth.username` and password. Otherwise set `dashboard.basic_auth.username` and a `password_hash` for a secure random password, hashed with the dashboard's own Python from the hermes-agent checkout: `python -c "from plugins.dashboard_auth.basic import hash_password; print(hash_password('<password>'))"`. Do not store a plaintext `password`.
-- Keep an existing `dashboard.basic_auth.secret`. Otherwise set it to a random value of at least 32 bytes (for example `openssl rand -base64 32`) so sign-ins survive a restart.
-- Edit only these keys and `dashboard.public_url` in `config.yaml`, and preserve every other line. Do not print `config.yaml` or the secret.
+        Propose the smallest changes and wait for my approval. Preserve unrelated settings and existing routes. Never disable sign-in, open router ports or enable Funnel. Never print config contents, passwords, tokens or one-use links. Have me enter any credentials privately. Ask before starting or restarting the gateway and wait for active chats to finish. Changing the bind address can restart the gateway.
 
-Choose the address my iPhone or iPad will use:
-- Prefer HTTPS: an existing Cloudflare Tunnel or private network (such as Tailscale) route to the dashboard, with the dashboard still bound to `127.0.0.1`. If none exists, propose the exact steps to add one and wait for me to approve them.
-- Treat same Wi-Fi over plain HTTP as an explicit manual fallback only. Explain that the password then crosses the network unencrypted, and require my confirmation before binding beyond loopback.
-- Set `dashboard.public_url` to the exact address my iPhone or iPad will use, scheme and host (for example `https://hermes.example.com`). Without it the dashboard rejects the app with `400 Invalid Host header`.
-- Restart only the dashboard, through its existing launcher or service, and tell me before you do. Do not configure auto-start yourself; propose the exact OS-appropriate commands and wait for me to run them.
+        \(instructions)
 
-Verify in this order:
-1. Confirm the dashboard locally with `curl --fail http://127.0.0.1:9119/api/status` (use the actual port).
-2. Confirm the app's address with `curl --fail <exact-phone-address>/api/status`, keeping its scheme and port (`https://` unless I confirmed the same Wi-Fi fallback), and check that it reports `"auth_required": true` with `basic` in `auth_providers`.
-
-Reply with the exact address, username, password, and both check results, plus any remaining action required on my iPhone or iPad. Do not include `config.yaml` or the secret.
-"""
-
-    static let initialSetupPrompt: OnboardingSetupPrompt = .hermes
-
-    static let tailscaleAppStoreURL = URL(string: "itms-apps://apps.apple.com/us/app/tailscale/id1470499037")!
-
-    static let tailscaleAppStoreFallbackURL = URL(string: "https://apps.apple.com/us/app/tailscale/id1470499037")!
-
-    static func page(after page: Int) -> Int? {
-        page + 1 < setupPageCount ? page + 1 : nil
-    }
-
-    static func shouldShowCopyReminder(
-        page: Int,
-        shownPrompt: OnboardingSetupPrompt,
-        copiedPrompts: Set<OnboardingSetupPrompt>,
-        bypassedPrompts: Set<OnboardingSetupPrompt> = []
-    ) -> Bool {
-        page == agentPromptPageIndex && needsCopy(shownPrompt, copied: copiedPrompts, bypassed: bypassedPrompts)
-    }
-
-    static func shouldInterceptForwardNavigationFromAgentPrompt(
-        from oldPage: Int,
-        to newPage: Int,
-        shownPrompt: OnboardingSetupPrompt,
-        copiedPrompts: Set<OnboardingSetupPrompt>,
-        bypassedPrompts: Set<OnboardingSetupPrompt> = []
-    ) -> Bool {
-        oldPage == agentPromptPageIndex
-            && newPage > oldPage
-            && needsCopy(shownPrompt, copied: copiedPrompts, bypassed: bypassedPrompts)
-    }
-
-    private static func needsCopy(_ prompt: OnboardingSetupPrompt, copied: Set<OnboardingSetupPrompt>,
-                                  bypassed: Set<OnboardingSetupPrompt>) -> Bool {
-        !copied.contains(prompt) && !bypassed.contains(prompt)
+        Verify /api/status locally and at the phone address where reachable. Confirm auth_required is true and a usable sign-in method is available. Give me the exact address to test in Safari and enter in Hermex, the sign-in method and any steps left on my phone. Do not claim phone access is working until I verify it.
+        """
     }
 }
 
 enum OnboardingSetupPrompt: Hashable {
-    case hermes
-    case webUI
-
-    var text: String {
-        switch self {
-        case .hermes: OnboardingFlowPolicy.hermesSetupPrompt
-        case .webUI: OnboardingFlowPolicy.webUISetupPrompt
-        }
-    }
+    case tailscale, wifi, https, webUI
 
     var title: String {
         switch self {
-        case .hermes: String(localized: "Set up Hermes")
+        case .tailscale: "Tailscale"
+        case .wifi: String(localized: "Same Wi-Fi")
+        case .https: String(localized: "Existing HTTPS address")
         case .webUI: String(localized: "Set up Hermes Web UI")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .tailscale: "checkmark.shield"
+        case .wifi: "wifi"
+        case .https: "link"
+        case .webUI: "terminal"
         }
     }
 
     var description: String {
         switch self {
-        case .hermes:
-            String(localized: "Send this prompt to your Hermes Agent. It turns on password sign-in and gives you an HTTPS address.")
-        case .webUI:
-            String(localized: "Send this prompt to your Hermes Agent. It audits existing state, keeps Hermes Web UI on localhost, and configures private HTTPS with Tailscale Serve.")
+        case .tailscale: String(localized: "Sign in to the same Tailscale network on both devices. Send this prompt to Hermes on your computer.")
+        case .wifi: String(localized: "Join the same Wi-Fi as your computer. Send this prompt to Hermes there.")
+        case .https: String(localized: "Open your address in Safari. If you see the Hermes sign-in page, add your server.")
+        case .webUI: String(localized: "Send this prompt to your Hermes Agent. It audits existing state, keeps Hermes Web UI on localhost, and configures private HTTPS with Tailscale Serve.")
         }
     }
 
-    var switchTitle: String {
-        switch self {
-        case .hermes: String(localized: "Using Hermes Web UI instead?")
-        case .webUI: String(localized: "Back to the Hermes setup")
-        }
+    var guide: URL {
+        self == .webUI ? URL(staticString: "https://hermexapp.com/setup/webui") : URL(staticString: "https://hermexapp.com/setup#expose")
     }
 
-    var copyReminderMessage: String {
+    var text: String {
         switch self {
-        case .hermes:
-            String(localized: "Copy the agent setup prompt on your desktop before continuing so Hermes sign-in and HTTPS are configured correctly.")
-        case .webUI:
-            String(localized: "Copy the agent setup prompt on your desktop before continuing so Hermes Web UI and Tailscale are configured correctly.")
-        }
-    }
-
-    var alternative: OnboardingSetupPrompt {
-        switch self {
-        case .hermes: .webUI
-        case .webUI: .hermes
+        case .tailscale:
+            OnboardingFlowPolicy.webappPrompt(
+                "Help me connect Hermex to the Hermes Webapp over Tailscale Serve. Check existing routes first.",
+                instructions: """
+                Check Tailscale on this computer, including `tailscale serve status` and `tailscale funnel status`. Keep the Webapp on loopback. If needed, start it with `hermes webapp --no-open`. If the HTTPS root on port 443 is taken, reuse it only if it already serves this Webapp, otherwise stop and explain. Explain certificate transparency before enabling HTTPS. Only if free, use `tailscale serve --bg <port>` with the actual Webapp port. Set webapp.public_url to the exact HTTPS origin. Preserve sign-in or help me configure it, using `hermes webapp password` only for private access.
+                """
+            )
+        case .wifi:
+            OnboardingFlowPolicy.webappPrompt(
+                "Help me connect Hermex to the Hermes Webapp over my home Wi-Fi. Check which address and port the gateway uses.",
+                instructions: """
+                Plain HTTP sends passwords and chats in clear text. Confirm I trust this network and explicitly approve LAN access first. Keep existing sign-in or have me run `hermes webapp password` privately. Identify this computer's specific LAN IPv4 address, then use it in `hermes webapp --host <LAN-IP> --no-open`. Never bind to all interfaces. Do not set up a tunnel or change an existing proxy. Check `hermes webapp --status` again. If still on localhost, ask before running `hermes gateway restart` when idle. If webapp.public_url conflicts, stop and explain. Report the LAN address with http:// and the actual port, never localhost.
+                """
+            )
+        case .https:
+            OnboardingFlowPolicy.webappPrompt(
+                "Help me check my existing HTTPS address for the Hermes Webapp. Verify the proxy, Webapp port and sign-in settings.",
+                instructions: """
+                Ask for my existing HTTPS address. Check that its tunnel or reverse proxy reaches the Webapp port and forwards WebSockets. Keep loopback for a proxy on this machine. Check webapp.public_url against the exact HTTPS origin. Never expose a password-only Webapp publicly. Check for an access gate in front of Hermes and explain any required connection headers without asking me to share secrets. Do not create another route.
+                """
+            )
+        case .webUI: OnboardingFlowPolicy.webUISetupPrompt
         }
     }
 }

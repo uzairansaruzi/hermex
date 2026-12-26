@@ -108,7 +108,7 @@ enum BotAddressError: LocalizedError, Equatable {
     case invalid
 
     var errorDescription: String? {
-        String(localized: "Enter the dashboard's HTTP or HTTPS address, like https://example.com:9119, without a username or password.")
+        String(localized: "Enter a Hermes HTTP or HTTPS address without a username or password.")
     }
 }
 

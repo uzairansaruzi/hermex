@@ -281,6 +281,27 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
         XCTAssertEqual(saved.hermesVersion, "0.21.5")
     }
 
+    func testWebappWithoutSignInOffersHelpAndDetectsNewPasswordOnRetry() async {
+        let (_, manager) = makeOpenWebui()
+        var signInEnabled = false
+        let form = makeHermesForm(entry: .addServer) { request in
+            switch request.url?.path {
+            case "/api/status": return .json(200, .object(["auth_required": .bool(signInEnabled), "version": .string("1.0.0")]))
+            case "/": return .body(200, Data(#"<script>window.__HERMES_AUTH_REQUIRED__=false;</script>"#.utf8))
+            default: return nil
+            }
+        }
+        form.serverURLString = "hermes.example"
+        await form.connect(authManager: manager)
+        await form.connect(authManager: manager)
+        XCTAssertTrue(form.needsWebappSignIn)
+
+        HermesHostFixture.script { signInEnabled = true }
+        await form.connect(authManager: manager)
+        XCTAssertTrue(form.showsHermesCredentials)
+        XCTAssertFalse(form.needsWebappSignIn)
+    }
+
     func testAnOpenHostIsAddedWithoutCredentials() async throws {
         let keychain = InMemoryKeychainStore()
         let gatekeeper = OnboardingGateKeeper()
@@ -345,9 +366,9 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
     func testAHostHeaderRefusalOrAnAccessSignInShowsItsAdviceWithoutFallingThrough() async {
         let rows: [(HermesHostFixture.Reply, String)] = [
             (.json(400, .object(["detail": .string("Invalid Host header. Dashboard requests must use the bound hostname or the configured public hostname.")])),
-             "Hermes doesn't accept hermes.example as its address. On the host, set dashboard.public_url to https://hermes.example, then restart the dashboard."),
+             BotConnectionAdvice.message(for: BotFailure.rejected(400), address: URL(string: "https://hermes.example")!)),
             (.json(401, .string("Sign in to Access")),
-             "Something in front of Hermes, such as Cloudflare Access, wants its own sign-in first. Add its service token under Connection Headers in the Hermes connection, or use an address that skips it, such as the dashboard's local network address.")
+             BotFailure.blocked.localizedDescription)
         ]
         for (reply, advice) in rows {
             let (gatekeeper, manager) = makeOpenWebui()
@@ -374,7 +395,7 @@ final class OnboardingViewModelIdentityTests: XCTestCase {
             ("/api/status", .json(200, oldStatus),
              "This Hermes host runs 0.20.0. Hermex needs Hermes 0.21.3 or later. Update Hermes on the host, then try again.", 0),
             ("/api/status", .json(200, browserOnly),
-             "This Hermes host only offers sign-in with a browser, which Hermex doesn't support yet. To connect now, add a dashboard username and password on the host.", 0)
+             BotFailure.browserSignIn.localizedDescription, 0)
         ]
         for (path, reply, copy, logins) in rows {
             HermesHostFixture.reset()
