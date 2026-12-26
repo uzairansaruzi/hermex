@@ -54,7 +54,7 @@ Lives in: `HermesMobile/Models/Kanban.swift`
 
 Archiving on a Hermes host reloads the Board at once, so Undo is usually offered during a refresh. Other Card writes wait for a fresh Board; Undo reads the Card itself first, so `KanbanFeatureState.canRestoreArchivedCard` lets it run during a refresh or after a failed one. Offline, read-only and Board-wide operations still block it, and a blocked or failed Undo stays on offer as Try Again until another Card is archived: only the newest archive has an offer, and an older Undo never changes it.
 
-A refresh already running when a Status write settles can answer with the Board from before it and hide the restored Card, so `refreshBoard` reads the Board again before showing it.
+A refresh already running when the host confirms a Card's Status can answer with the Board from before it and hide the restored Card, so `refreshBoard` reads the Board again before showing it.
 
 Lives in: `HermesMobile/Features/Kanban/KanbanFeatureState.swift`
 

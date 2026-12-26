@@ -439,7 +439,7 @@ final class KanbanFeatureState {
     private var settledDetailStatuses: [String: String] = [:]
     private var uncertainProtectedCards: [String: KanbanCard] = [:]
     private var pendingDependencyChanges: [String: KanbanPendingDependencyChange] = [:]
-    private var settledStatusWrites = 0
+    private var confirmedCardChanges = 0
     private var archiveUndoTask: Task<Void, Never>?
     private var archiveUndoInFlightID: UUID?
     private var selectedCardsByID: [String: KanbanCard] = [:]
@@ -933,7 +933,7 @@ final class KanbanFeatureState {
             try KanbanCardDetailValidator.validate(detail, requestedCardID: undo.cardID)
             guard let card = detail.card, card.status?.rawValue == "archived" else {
                 clearArchiveUndo(for: undo.cardID)
-                if let card = detail.card { replaceCardInSnapshot(card) }
+                if let card = detail.card { applyConfirmedCard(card) }
                 cardMutationStates[undo.cardID] = KanbanCardMutationState(kind: kind, phase: .failed)
                 detailRefreshRevision &+= 1
                 return
@@ -987,7 +987,7 @@ final class KanbanFeatureState {
             let previous = uncertainProtectedCards[cardID]?.status?.rawValue
             let landed = authoritative.status?.rawValue
             uncertainProtectedCards[cardID] = nil
-            replaceCardInSnapshot(authoritative)
+            applyConfirmedCard(authoritative)
             let succeeded: Bool?
             switch mutation.kind {
             case let .status(status), let .undoArchive(status):
@@ -1889,9 +1889,8 @@ final class KanbanFeatureState {
     ) {
         guard let cardID = authoritative.cardID?.nonEmpty,
               activeCardMutationIDs[cardID] == mutationID else { return }
-        settledStatusWrites &+= 1
         settledDetailStatuses[cardID] = authoritative.status?.rawValue
-        replaceCardInSnapshot(authoritative)
+        applyConfirmedCard(authoritative)
         finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
         if case let .archive(previousStatus) = kind, let restoreStatus = backend.restoreStatus(after: previousStatus) {
             offerArchiveUndo(
@@ -2109,6 +2108,11 @@ final class KanbanFeatureState {
 
     private func cardInSnapshot(_ cardID: String) -> KanbanCard? {
         allCards.first { $0.cardID?.nonEmpty == cardID }
+    }
+
+    private func applyConfirmedCard(_ card: KanbanCard) {
+        confirmedCardChanges &+= 1
+        replaceCardInSnapshot(card)
     }
 
     private func replaceCardInSnapshot(_ card: KanbanCard) {
@@ -2360,12 +2364,12 @@ final class KanbanFeatureState {
         let cursorAtRequest = liveCursor
         do {
             var response: KanbanBoardSnapshot
-            var writesAtRequest: Int
+            var changesAtRequest: Int
             repeat {
-                writesAtRequest = settledStatusWrites
+                changesAtRequest = confirmedCardChanges
                 response = try await client.kanbanBoard(request)
                 guard isCurrentBoardLoad(boardLoadID, board: board) else { return .failed }
-            } while writesAtRequest != settledStatusWrites
+            } while changesAtRequest != confirmedCardChanges
             let outcome: KanbanBoardRefreshOutcome
             if request.since != nil, response.changed == false {
                 outcome = .unchanged
