@@ -69,30 +69,35 @@ private extension MTMathList {
         atoms.map(\.spoken).joined().split(separator: " ").joined(separator: " ")
     }
 
-    var spokenGroup: String {
+    func spokenGroup(wrapsScripts: Bool = true) -> String {
         let text = spoken
-        return atoms.filter { $0.type != .style }.count > 1 || text.contains(" ") ? "(\(text))" : text
+        let isCompound = atoms.filter { $0.type != .style }.count > 1 || text.contains(" ")
+        return isCompound || wrapsScripts && atoms.contains(where: \.hasScripts) ? "(\(text))" : text
     }
 }
 
 private extension MTMathAtom {
+    var hasScripts: Bool { subScript != nil || superScript != nil }
+
     var spoken: String {
         var text = switch self {
         case let fraction as MTFraction:
-            fraction.leftDelimiter + (fraction.numerator?.spokenGroup ?? "") + (fraction.hasRule ? " / " : " ")
-                + (fraction.denominator?.spokenGroup ?? "") + fraction.rightDelimiter
+            fraction.leftDelimiter + (fraction.numerator?.spokenGroup(wrapsScripts: false) ?? "")
+                + (fraction.hasRule ? " / " : " ")
+                + (fraction.denominator?.spokenGroup(wrapsScripts: false) ?? "") + fraction.rightDelimiter
         case let root as MTRadical:
-            "√" + (root.degree.map { "[\($0.spoken)]" } ?? "") + (root.radicand?.spokenGroup ?? "")
+            "√" + (root.degree.map { "[\($0.spoken)]" } ?? "") + (root.radicand?.spokenGroup() ?? "")
         case let table as MTMathTable:
             table.cells.map { $0.map(\.spoken).joined(separator: " ") }.joined(separator: "; ")
         case let inner as MTInner:
             (inner.leftBoundary?.nucleus ?? "") + (inner.innerList?.spoken ?? "") + (inner.rightBoundary?.nucleus ?? "")
         default:
-            (nestedList?.spokenGroup ?? "") + ((self as? MTOverLine)?.mark ?? nucleus)
+            (nestedList?.spokenGroup() ?? "") + ((self as? MTOverLine)?.mark ?? nucleus)
         }
         if type == .space { text = " " }
-        if let subScript { text += "_" + subScript.spokenGroup }
-        if let superScript { text += "^" + superScript.spokenGroup }
+        if hasScripts, type == .fraction || type == .radical { text = "(\(text))" }
+        if let subScript { text += "_" + subScript.spokenGroup() }
+        if let superScript { text += "^" + superScript.spokenGroup() }
         return switch (self as? MTOverLine)?.atomClass ?? type {
         case .binaryOperator, .relation, .largeOperator, .fraction, .radical, .table: " \(text) "
         case .punctuation: text + " "

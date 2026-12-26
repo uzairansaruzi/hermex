@@ -134,9 +134,16 @@ final class MarkdownMathRendererTests: XCTestCase {
         ])
     }
 
-    func testSpokenTextKeepsRootDegreesAndOverlines() {
-        XCTAssertEqual(MathLaTeX.spokenText(for: #"\sqrt[3]{x} + 3\sqrt{x}"#), "√[3]x + 3 √x")
-        XCTAssertEqual(MathLaTeX.spokenText(for: #"z\overline{z}"#), "zz\u{304}")
+    func testSpokenTextKeepsSimilarFormulasApart() {
+        for (latex, spoken) in [
+            (#"\sqrt[3]{x} \ne 3\sqrt{x}"#, "√[3]x ≠ 3 √x"),
+            (#"\sqrt{x^2} \ne \sqrt{x}^2"#, "√(x^2) ≠ (√x)^2"),
+            (#"\frac{a}{b^2} \ne \frac{a}{b}^2"#, "a / b^2 ≠ (a / b)^2"),
+            (#"x_{i^2} \ne x_i^2"#, "x_(i^2) ≠ x_i^2"),
+            (#"\overline{z} \ne z"#, "z\u{304} ≠ z")
+        ] {
+            XCTAssertEqual(MathLaTeX.spokenText(for: latex), spoken)
+        }
     }
 
     func testMarkdownCodeHighlighterLeavesHugeUnlabeledAndStreamingBlocksPlain() async {
