@@ -4,7 +4,7 @@ Area: kanban
 
 ## Reread the Board after Hermes Card writes
 
-A Hermes host's write reports no `changed` and can move other Cards too: a promoted dependent, a gated one. A new prerequisite can send a Ready dependent back to To Do, and a removed one can promote it. So once a Card write settles, `KanbanFeatureState.reloadBoardAfterWrite` reads the Board again to show where the host put each Card (#1044). webui needs that read only when a Board refresh was already running as the write settled, because its answer can predate the write.
+A Hermes host's write reports no `changed` and can move other Cards too: a promoted dependent, a gated one. A new prerequisite can send a Ready dependent back to To Do, and a removed one can promote it. So once a Card write settles, `KanbanFeatureState.reloadBoardAfterHermesWrite` reads the Board again to show where the host put each Card (#1044).
 
 Lives in: `HermesMobile/Features/Kanban/KanbanFeatureState.swift`
 
@@ -52,12 +52,14 @@ Lives in: `HermesMobile/Models/Kanban.swift`
 
 ## Let Undo Archive run while the Board refreshes
 
-Archiving on a Hermes host reloads the Board at once, so Undo is usually offered during a refresh. Other Card writes wait for a fresh Board; Undo reads the Card itself first, so `KanbanFeatureState.canRestoreArchivedCard` lets it run during a refresh or after a failed one. Offline, read-only and Board-wide operations still block it, and a blocked or failed Undo stays on offer as Try Again. An Undo changes only its own Card's offer, never that of a Card archived since.
+Archiving on a Hermes host reloads the Board at once, so Undo is usually offered during a refresh. Other Card writes wait for a fresh Board; Undo reads the Card itself first, so `KanbanFeatureState.canRestoreArchivedCard` lets it run during a refresh or after a failed one. Offline, read-only and Board-wide operations still block it, and a blocked or failed Undo stays on offer as Try Again until another Card is archived: only the newest archive has an offer, and an older Undo never changes it.
+
+A refresh already running when a Status write settles can answer with the Board from before it and hide the restored Card, so `refreshBoard` reads the Board again before showing it.
 
 Lives in: `HermesMobile/Features/Kanban/KanbanFeatureState.swift`
 
 ## Undo Archive to Ready, never to Done, on a Hermes host
 
-`KanbanBackend.restoreStatus(after:)` gives the Status Undo Archive returns a Card to, or nil when Undo can't. A Hermes host restores only to an ordinary destination, so everything but Triage goes to Ready, except Done: the host refuses Done from Archived, and Ready would hand finished work back to the dispatcher. Such a Card is restored from the Archived filter.
+`KanbanBackend.restoreStatus(after:)` gives the Status Undo Archive returns a Card to, or nil when Undo can't. A Hermes host restores only to an ordinary destination, so everything but Triage goes to Ready, except Done: the host refuses Done from Archived, and Ready would hand finished work back to the dispatcher. Such a Card is restored from the Archived filter. webui refuses a move to Running, so a Card archived while running gets no Undo there either.
 
 Lives in: `HermesMobile/Models/Kanban.swift`

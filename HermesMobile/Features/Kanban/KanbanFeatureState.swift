@@ -439,6 +439,7 @@ final class KanbanFeatureState {
     private var settledDetailStatuses: [String: String] = [:]
     private var uncertainProtectedCards: [String: KanbanCard] = [:]
     private var pendingDependencyChanges: [String: KanbanPendingDependencyChange] = [:]
+    private var settledStatusWrites = 0
     private var archiveUndoTask: Task<Void, Never>?
     private var archiveUndoInFlightID: UUID?
     private var selectedCardsByID: [String: KanbanCard] = [:]
@@ -926,7 +927,7 @@ final class KanbanFeatureState {
             )
             guard selectedBoardSlug == board else { return }
             guard activeCardMutationIDs[undo.cardID] == nil else {
-                yieldArchiveUndoToActiveWrite(on: undo.cardID)
+                keepArchiveUndoForRetry(for: undo.cardID)
                 return
             }
             try KanbanCardDetailValidator.validate(detail, requestedCardID: undo.cardID)
@@ -945,7 +946,7 @@ final class KanbanFeatureState {
         } catch {
             guard selectedBoardSlug == board else { return }
             guard activeCardMutationIDs[undo.cardID] == nil else {
-                yieldArchiveUndoToActiveWrite(on: undo.cardID)
+                keepArchiveUndoForRetry(for: undo.cardID)
                 return
             }
             if error.isNotFound {
@@ -1832,7 +1833,7 @@ final class KanbanFeatureState {
                 )
             }
         }
-        await reloadBoardAfterWrite()
+        await reloadBoardAfterHermesWrite()
     }
 
     private func reconcileStatusMutation(
@@ -1888,6 +1889,7 @@ final class KanbanFeatureState {
     ) {
         guard let cardID = authoritative.cardID?.nonEmpty,
               activeCardMutationIDs[cardID] == mutationID else { return }
+        settledStatusWrites &+= 1
         settledDetailStatuses[cardID] = authoritative.status?.rawValue
         replaceCardInSnapshot(authoritative)
         finishMutation(cardID: cardID, kind: kind, phase: .succeeded)
@@ -1937,7 +1939,7 @@ final class KanbanFeatureState {
                 await checkUncertainMutation(for: card)
             }
         }
-        await reloadBoardAfterWrite()
+        await reloadBoardAfterHermesWrite()
     }
 
     private func mutatePrerequisite(_ prerequisiteID: String, card: KanbanCard, isAdding: Bool) async {
@@ -1994,7 +1996,7 @@ final class KanbanFeatureState {
                 )
             }
         }
-        await reloadBoardAfterWrite()
+        await reloadBoardAfterHermesWrite()
     }
 
     private func reconcileDependencyMutation(
@@ -2049,14 +2051,6 @@ final class KanbanFeatureState {
         archiveUndo = nil
     }
 
-    private func yieldArchiveUndoToActiveWrite(on cardID: String) {
-        if pendingOptimisticStatuses[cardID] == nil {
-            keepArchiveUndoForRetry(for: cardID)
-        } else {
-            clearArchiveUndo(for: cardID)
-        }
-    }
-
     private func keepArchiveUndoForRetry(for cardID: String) {
         guard let undo = archiveUndo, undo.cardID == cardID else { return }
         archiveUndo = KanbanArchiveUndo(
@@ -2088,21 +2082,19 @@ final class KanbanFeatureState {
         message: String? = nil
     ) {
         activeCardMutationIDs[cardID] = nil
-        pendingOptimisticStatuses[cardID] = nil
+        let changesStatus = pendingOptimisticStatuses.removeValue(forKey: cardID) != nil
         if phase != .outcomeUncertain { uncertainProtectedCards[cardID] = nil }
         cardMutationStates[cardID] = KanbanCardMutationState(kind: kind, phase: phase, message: message)
-        if case .undoArchive = kind {
-            if phase == .succeeded {
-                clearArchiveUndo(for: cardID)
-            } else {
-                keepArchiveUndoForRetry(for: cardID)
-            }
+        if changesStatus, phase == .succeeded {
+            clearArchiveUndo(for: cardID)
+        } else if case .undoArchive = kind {
+            keepArchiveUndoForRetry(for: cardID)
         }
         detailRefreshRevision &+= 1
     }
 
-    private func reloadBoardAfterWrite() async {
-        guard backend == .hermes || isRefreshing else { return }
+    private func reloadBoardAfterHermesWrite() async {
+        guard backend == .hermes else { return }
         _ = await refreshBoard(usingCursor: false)
     }
 
@@ -2367,8 +2359,13 @@ final class KanbanFeatureState {
         }
         let cursorAtRequest = liveCursor
         do {
-            let response = try await client.kanbanBoard(request)
-            guard isCurrentBoardLoad(boardLoadID, board: board) else { return .failed }
+            var response: KanbanBoardSnapshot
+            var writesAtRequest: Int
+            repeat {
+                writesAtRequest = settledStatusWrites
+                response = try await client.kanbanBoard(request)
+                guard isCurrentBoardLoad(boardLoadID, board: board) else { return .failed }
+            } while writesAtRequest != settledStatusWrites
             let outcome: KanbanBoardRefreshOutcome
             if request.since != nil, response.changed == false {
                 outcome = .unchanged
