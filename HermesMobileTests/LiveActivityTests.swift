@@ -375,7 +375,7 @@ final class LiveActivityTests: XCTestCase {
             notifiesOnCompletion: notifies,
             streamStatus: { result.checked.append($0); return status($0) },
             endOrphan: { orphan, _ in result.ended.append(orphan.streamID); return orphan.streamID != alreadyEnded },
-            notify: { result.notified[$0.sessionID] = $1 }
+            notify: { XCTAssertNil(result.notified.updateValue($1, forKey: $0.sessionID), "Notified twice") }
         )
         return result
     }
