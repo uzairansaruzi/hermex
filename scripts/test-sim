@@ -432,7 +432,12 @@ def main():
             work_fd = stack.enter_context(lock(locks_dir / (key + ".lock"), owner))
             stack.callback(prune_runs, runs, KEEP_RUNS, run_dir)
             device = select_device(devices(run_dir, (work_fd,)), args.device)
-            sim_fd = stack.enter_context(lock(locks_dir / (device["udid"] + ".lock"), owner))
+            sim_lock = locks_dir / (device["udid"] + ".lock")
+            # claimed_checkout reads this back, so name the device by UDID: names can hold parentheses.
+            sim_fd = stack.enter_context(
+                lock(sim_lock, "PID {}: {} ({})".format(os.getpid(), root, device["udid"])))
+            # The claim lasts from the end of the run, not its start.
+            stack.callback(os.utime, sim_lock)
             lock_fds = (work_fd, sim_fd)
             small = host_memory() <= SMALL_HOST_BYTES
             if small:
