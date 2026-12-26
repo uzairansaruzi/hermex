@@ -256,7 +256,7 @@ enum BotTitleFace {
 
     var accessibilityValue: String? {
         switch self {
-        case .waiting: return String(localized: "Needs attention")
+        case .waiting: return String(localized: "Needs Attention")
         case .failed: return String(localized: "Turn failed")
         case .resting, .working: return nil
         }

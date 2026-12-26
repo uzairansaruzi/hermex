@@ -182,7 +182,7 @@ struct ChatMatch: Identifiable, Equatable {
     var index: Int { visible.firstIndex { $0.id == selectedID } ?? 0 }
     var resultLabel: String {
         guard hasSearched else { return "" }
-        return visible.isEmpty ? String(localized: "No matches") : String(localized: "\(index + 1) of \(visible.count)")
+        return visible.isEmpty ? String(localized: "No Matches") : String(localized: "\(index + 1) of \(visible.count)")
     }
 
     func open(_ mode: Mode = .messages) {

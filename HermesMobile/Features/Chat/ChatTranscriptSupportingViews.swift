@@ -1323,7 +1323,7 @@ struct NotificationOfferRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Not now")
+            .accessibilityLabel("Not Now")
         }
         .padding(.leading, 16)
         .frame(minHeight: 44)

@@ -384,9 +384,9 @@ struct MessageBubbleView: View {
         } label: {
             HStack(spacing: 6) {
                 if userBubbleIsExpanded {
-                    Text("Show less")
+                    Text("Show Less")
                 } else {
-                    Text("Show more")
+                    Text("Show More")
                 }
                 Image(systemName: userBubbleIsExpanded ? "chevron.up" : "chevron.down")
                     .accessibilityHidden(true)

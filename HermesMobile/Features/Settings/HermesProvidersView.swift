@@ -129,7 +129,7 @@ struct HermesProvidersView: View {
                 }
                 ForEach(listing.endpoints) { endpoint in
                     Button { show { .endpoint(endpoint, profile: $0) } } label: {
-                        ProviderRow(providerID: nil, title: endpoint.name, detail: Text("Custom endpoint"))
+                        ProviderRow(providerID: nil, title: endpoint.name, detail: Text("Custom Endpoint"))
                     }
                     .tint(.primary)
                 }

@@ -147,7 +147,7 @@ struct CronJobEditorSheet: View {
                     CronJobPickerRow(
                         title: "Model",
                         value: modelSelection.map { ModelDisplayNames.displayLabel(for: $0.id, displayName: $0.displayName) }
-                            ?? String(localized: "Server default"),
+                            ?? String(localized: "Server Default"),
                         detail: modelSelection?.providerID,
                         hint: "Opens the task model picker.",
                         action: { isPresentingModelPicker = true }
@@ -204,7 +204,7 @@ struct CronJobEditorSheet: View {
                     },
                     loadStatus: modelLoadStatus,
                     clearAction: ModelPickerClearAction(
-                        title: "Server default",
+                        title: "Server Default",
                         isSelected: draft.trimmedModel == nil,
                         action: { draft.applyModelSelection(nil) }
                     ),
@@ -360,7 +360,7 @@ struct CronJobEditorSheet: View {
     }
 
     private var profileTitle: String {
-        guard let name = draft.trimmedProfile else { return String(localized: "Server default") }
+        guard let name = draft.trimmedProfile else { return String(localized: "Server Default") }
         return configuration.profiles.first { $0.normalizedName == name }?.displayName ?? name
     }
 

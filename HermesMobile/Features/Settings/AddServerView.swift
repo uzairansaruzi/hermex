@@ -39,7 +39,7 @@ struct AddServerView: View {
     private var isMoveSignIn: Bool { form.moveSource != nil }
 
     private var title: String {
-        if isMoveSignIn { return String(localized: "Sign In to Hermes") }
+        if isMoveSignIn { return String(localized: "Sign in to Hermes") }
         return isSigningInAgain ? String(localized: "Sign In") : String(localized: "Add Server")
     }
 

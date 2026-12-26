@@ -182,7 +182,7 @@ private struct ComposerCollapsedDraft: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(spokenDraft))
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint(Text("Edit message"))
+            .accessibilityHint(Text("Edit Message"))
             .accessibilityAction { onEdit() }
             .accessibilityActions {
                 ForEach(Set(tokens.compactMap(\.filePath)).sorted(), id: \.self) { path in

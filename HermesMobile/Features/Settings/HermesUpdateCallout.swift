@@ -159,11 +159,11 @@ import UIKit
     private func label(for action: Action) -> String {
         switch action {
         case .check: return model.isChecking ? String(localized: "Checking…") : String(localized: "Check")
-        case .lookAgain: return model.isChecking ? String(localized: "Checking…") : String(localized: "Check again")
+        case .lookAgain: return model.isChecking ? String(localized: "Checking…") : String(localized: "Check Again")
         case .update: return String(localized: "Update…")
         case .moveBack: return String(localized: "Move back…")
         case .retry: return String(localized: "Try again…")
-        case .checkAgain: return model.isWorking ? String(localized: "Checking…") : String(localized: "Check again")
+        case .checkAgain: return model.isWorking ? String(localized: "Checking…") : String(localized: "Check Again")
         case .showWork: return ""
         }
     }

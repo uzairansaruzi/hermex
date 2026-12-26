@@ -831,7 +831,7 @@ struct SessionSidebarUtilityRows: View {
         } else if viewModel.profileOptions.isEmpty {
             disclosureSubrow {
                 CompactStatusRow(
-                    title: viewModel.activeProfileErrorMessage == nil ? String(localized: "No profiles") : String(localized: "Could not load profiles"),
+                    title: viewModel.activeProfileErrorMessage == nil ? String(localized: "No profiles") : String(localized: "Could Not Load Profiles"),
                     systemImage: "exclamationmark.triangle"
                 )
             }
@@ -1018,7 +1018,7 @@ struct SessionSidebarUtilityRows: View {
             let projects = projectList.visibleProjects(viewModel.projects, selectedID: selectedProjectID)
             if projects.isEmpty {
                 disclosureSubrow {
-                    CompactStatusRow(title: String(localized: "No matches"), systemImage: "magnifyingglass")
+                    CompactStatusRow(title: String(localized: "No Matches"), systemImage: "magnifyingglass")
                 }
             }
             ForEach(projects) { project in
@@ -1035,7 +1035,7 @@ struct SessionSidebarUtilityRows: View {
                     } label: {
                         HStack(spacing: 6) {
                             if projectList.showsAll {
-                                Text("Show less")
+                                Text("Show Less")
                             } else {
                                 Text("Show All (\(viewModel.projects.count))")
                             }
@@ -2205,7 +2205,7 @@ struct ActiveProfilePickerRow: View {
     }
 
     private var accessibilityLabel: String {
-        let state = isSelected ? String(localized: "Active profile") : String(localized: "Profile")
+        let state = isSelected ? String(localized: "Active Profile") : String(localized: "Profile")
         let switchingState = isSwitching ? String(localized: ", switching in progress") : ""
         return String(localized: "\(state), \(profile.displayName), \(defaultModelTitle)\(switchingState)")
     }

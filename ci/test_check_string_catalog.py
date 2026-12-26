@@ -38,18 +38,25 @@ class CheckStringCatalogTests(unittest.TestCase):
 
     def run_check(self, catalog_keys):
         catalog = self.root / "Localizable.xcstrings"
-        catalog.write_text(json.dumps({"strings": {key: {} for key in catalog_keys}}))
+        catalog.write_text('{"strings": {%s}}' % ", ".join(f"{json.dumps(key)}: {{}}" for key in catalog_keys))
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--derived-data", str(self.root / "dd"), "--catalog", str(catalog)],
             capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"},
         )
 
-    def test_passes_when_catalog_covers_every_key_including_extra_stale_ones(self):
+    def test_passes_when_catalog_and_code_have_the_same_keys(self):
         self.every_target([("Send", 3)])
         self.stringsdata("HermesMobile", [("Send", 3)], arch="x86_64")
-        result = self.run_check(["Send", "Old stale key"])
+        result = self.run_check(["Send"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("covers all 1 extracted keys", result.stdout)
+        self.assertIn("matches all 1 extracted keys", result.stdout)
+
+    def test_unused_and_doubled_keys_fail(self):
+        self.every_target([("Send", 3)])
+        for catalog_keys, named in ((["Send", "Old key"], '"Old key"'), (["Send", "Send"], '"Send"')):
+            result = self.run_check(catalog_keys)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(named, result.stdout)
 
     def test_missing_key_fails_and_names_source_line_and_targets(self):
         self.every_target([("Send", 3), ("Retry %@", 9)])

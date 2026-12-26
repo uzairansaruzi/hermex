@@ -106,7 +106,7 @@ final class ResponseSelectionTests: XCTestCase {
         XCTAssertTrue(text.contains("Column\tValue\nRow\tCell\n\n"), text)
         XCTAssertFalse(text.contains("x^2"))
         XCTAssertFalse(text.contains("x²"))
-        XCTAssertFalse(text.contains("Copy code"))
+        XCTAssertFalse(text.contains("Copy Code"))
         XCTAssertTrue(controller.input.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
         XCTAssertFalse(controller.input.selectionRects(for: try XCTUnwrap(controller.input.selectedTextRange)).isEmpty)
     }

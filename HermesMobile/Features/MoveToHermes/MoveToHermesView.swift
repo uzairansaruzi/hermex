@@ -702,7 +702,7 @@ struct MoveToHermesStep: View {
         switch state {
         case .done: String(localized: "Done")
         case .waiting: String(localized: "Not started")
-        case .attention: String(localized: "Needs attention")
+        case .attention: String(localized: "Needs Attention")
         case .failed: String(localized: "Failed")
         case .current: String(localized: "In progress")
         }

@@ -263,7 +263,7 @@ private struct SessionListCardShell<Actions: View>: View {
                         VStack(alignment: .leading, spacing: 2) {
                             heading
                             HStack(spacing: 4) {
-                                Text("See what’s sent")
+                                Text("See What’s Sent")
                                     .font(AppFont.footnote(weight: .medium))
                                     .fixedSize(horizontal: false, vertical: true)
                                 Image(systemName: "chevron.forward")
@@ -362,6 +362,6 @@ private struct SessionListCardShell<Actions: View>: View {
         }
         .buttonStyle(.plain)
         .padding(.trailing, -8)
-        .accessibilityLabel("Not now")
+        .accessibilityLabel("Not Now")
     }
 }

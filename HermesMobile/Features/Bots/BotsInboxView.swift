@@ -331,7 +331,7 @@ import SwiftUI
                     Button("Reorder Sections…", systemImage: "arrow.up.arrow.down") { showingSectionOrder = true }
                 }
             }
-        } label: { Label("New chat", systemImage: home == nil ? "plus" : "square.and.pencil") }
+        } label: { Label("New Chat", systemImage: home == nil ? "plus" : "square.and.pencil") }
         .disabled(inbox.link != .live)
     }
 
