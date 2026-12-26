@@ -43,9 +43,11 @@ Do not use Cloudflare. Optimize for Tailscale on iOS and iPadOS.
 
         Propose the smallest changes and wait for my approval. Preserve unrelated settings and existing routes. Never disable sign-in, open router ports or enable Funnel. Never print config contents, passwords, tokens or one-use links. Have me enter any credentials privately. Ask before starting or restarting the gateway and wait for active chats to finish. Changing the bind address can restart the gateway.
 
+        Keep existing sign-in. For private access without sign-in, have me run `hermes webapp password` privately. If a new Webapp is needed, start it on loopback with `hermes webapp --no-open` after approval. Before publishing a route or binding to a LAN address, verify locally that /api/status reports auth_required as true and offers a sign-in method Hermex can use. If the check fails, stop before exposing the Webapp.
+
         \(instructions)
 
-        Verify /api/status locally and at the phone address where reachable. Confirm auth_required is true and a usable sign-in method is available. Give me the exact address to test in Safari and enter in Hermex, the sign-in method and any steps left on my phone. Do not claim phone access is working until I verify it.
+        Verify /api/status locally and at the phone address where reachable. Confirm auth_required is true and a usable sign-in method is available. Give me the exact address to enter in Hermex, the sign-in method and any steps left on my phone. For a service-token gate, tell me to enter the token privately in Connection Options and test from Hermex. Otherwise, have me check the sign-in page in Safari. Do not claim phone access is working until I verify it.
         """
     }
 }
@@ -75,7 +77,7 @@ enum OnboardingSetupPrompt: Hashable {
         switch self {
         case .tailscale: String(localized: "Sign in to the same Tailscale network on both devices. Send this prompt to Hermes on your computer.")
         case .wifi: String(localized: "Join the same Wi-Fi as your computer. Send this prompt to Hermes there.")
-        case .https: String(localized: "Open your address in Safari. If you see the Hermes sign-in page, add your server.")
+        case .https: String(localized: "Check the sign-in page in Safari. If you use a service token, enter it in Connection Options instead.")
         case .webUI: String(localized: "Send this prompt to your Hermes Agent. It audits existing state, keeps Hermes Web UI on localhost, and configures private HTTPS with Tailscale Serve.")
         }
     }
@@ -90,14 +92,14 @@ enum OnboardingSetupPrompt: Hashable {
             OnboardingFlowPolicy.webappPrompt(
                 "Help me connect Hermex to the Hermes Webapp over Tailscale Serve. Check existing routes first.",
                 instructions: """
-                Check Tailscale on this computer, including `tailscale serve status` and `tailscale funnel status`. Keep the Webapp on loopback. If needed, start it with `hermes webapp --no-open`. If the HTTPS root on port 443 is taken, reuse it only if it already serves this Webapp, otherwise stop and explain. Explain certificate transparency before enabling HTTPS. Only if free, use `tailscale serve --bg <port>` with the actual Webapp port. Set webapp.public_url to the exact HTTPS origin. Preserve sign-in or help me configure it, using `hermes webapp password` only for private access.
+                Check Tailscale on this computer, including `tailscale serve status` and `tailscale funnel status`. Keep the Webapp on loopback. If the HTTPS root on port 443 is taken, reuse it only if it already serves this Webapp, otherwise stop and explain. Explain certificate transparency before enabling HTTPS. Only if free, use `tailscale serve --bg <port>` with the actual Webapp port. Set webapp.public_url to the exact HTTPS origin.
                 """
             )
         case .wifi:
             OnboardingFlowPolicy.webappPrompt(
                 "Help me connect Hermex to the Hermes Webapp over my home Wi-Fi. Check which address and port the gateway uses.",
                 instructions: """
-                Plain HTTP sends passwords and chats in clear text. Confirm I trust this network and explicitly approve LAN access first. Keep existing sign-in or have me run `hermes webapp password` privately. Identify this computer's specific LAN IPv4 address, then use it in `hermes webapp --host <LAN-IP> --no-open`. Never bind to all interfaces. Do not set up a tunnel or change an existing proxy. Check `hermes webapp --status` again. If still on localhost, ask before running `hermes gateway restart` when idle. If webapp.public_url conflicts, stop and explain. Report the LAN address with http:// and the actual port, never localhost.
+                Plain HTTP sends passwords and chats in clear text. Confirm I trust this network and explicitly approve LAN access first. Identify this computer's specific LAN IPv4 address, then use it in `hermes webapp --host <LAN-IP> --no-open`. Never bind to all interfaces. Do not set up a tunnel or change an existing proxy. Check `hermes webapp --status` again. If still on localhost, ask before running `hermes gateway restart` when idle. If webapp.public_url conflicts, stop and explain. Report the LAN address with http:// and the actual port, never localhost.
                 """
             )
         case .https:

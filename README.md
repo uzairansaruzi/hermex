@@ -60,8 +60,8 @@ The [setup guide](https://hermexapp.com/setup) covers each step in detail.
 
 1. [Install Hermes Agent](https://hermes-agent.nousresearch.com/docs/getting-started/installation) on your computer. Keep any working dashboard. For new setups, start the Webapp with `hermes webapp --no-open` and keep the one-use link private.
 2. Run `hermes webapp --status` to find the actual address and port. If the Webapp only opens on localhost, [make it reachable](#make-the-server-reachable) from your phone.
-3. Open the phone address in Safari and check for the Hermes sign-in page. A one-use browser link won't sign Hermex in.
-4. In [Hermex](https://apps.apple.com/app/hermex/id6767006319), tap **Add your server**, enter the address and tap **Continue**. Sign in when prompted.
+3. Open the phone address in Safari and check for the Hermes sign-in page. A one-use browser link won't sign Hermex in. If Cloudflare Access requires a service token, skip Safari and use the [authenticated status check](#troubleshoot-the-connection).
+4. In [Hermex](https://apps.apple.com/app/hermex/id6767006319), tap **Add your server**, then enter the address. If you use a Cloudflare Access service token, enter its **Client ID** and **Client Secret** under **Connection Options → Cloudflare Access**. Tap **Continue** and sign in when prompted.
 
 For guided setup, tap **Set up Hermes**, choose your network and send the matching prompt to Hermes on your computer. You can also open the manual guide or go straight to Add Server.
 

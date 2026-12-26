@@ -571,7 +571,7 @@ extension BotHostStatus {
     }
 
     var prompt: String {
-        let webui = isServerSignIn ? "" : " Hermes Web UI is a separate connection. Do not reuse its address or credentials."
+        let webui = isServerSignIn ? "" : " Hermes Web UI is a separate connection. Do not reuse its address or credentials. Before making changes, confirm that the existing backend supports Bot chats and username/password sign-in. If it only supports browser sign-in, stop and explain that the separate Bots connection requires a password."
         return OnboardingFlowPolicy.webappPrompt(
             "Help me connect Hermex to my existing Hermes server for Bots and notifications.\(webui)",
             instructions: """
