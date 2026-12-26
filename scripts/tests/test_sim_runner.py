@@ -246,6 +246,58 @@ class SimulatorRunnerTests(unittest.TestCase):
             runner.select_device([self.device, second], "iPhone 17")
         self.assertEqual(runner.select_device([self.device, second], "SIM-B"), second)
 
+    def assigned(self, checkout, entries):
+        root = self.home / checkout
+        root.mkdir(exist_ok=True)
+        return runner.assign(entries, root, self.home / "locks", f"PID 1: {root} (--assign)")["udid"]
+
+    def simulator(self, udid, model, runtime, **changes):
+        prefix = "com.apple.CoreSimulator."
+        return dict(dict(name=model.replace("-", " "), udid=udid, state="Shutdown", isAvailable=True,
+                         deviceTypeIdentifier=prefix + "SimDeviceType." + model,
+                         runtime=prefix + "SimRuntime." + runtime), **changes)
+
+    def test_assign_gives_each_checkout_its_own_idle_iphone_on_the_preferred_runtime(self):
+        entries = [
+            self.simulator("OLD", "iPhone-17e", "iOS-27-2"),
+            self.simulator("NEWER", "iPhone-17e", "iOS-27-4"),
+            self.simulator("DUO", "iPhone-Duo", "iOS-27-3"),
+            self.simulator("IPAD", "iPad-A16", "iOS-27-3"),
+            self.simulator("CUSTOM", "iPhone-17", "iOS-27-3", name="Screenshots"),
+            self.simulator("BOOTED", "iPhone-18-Pro", "iOS-27-3", state="Booted"),
+            self.simulator("LOCKED", "iPhone-Air", "iOS-27-3"),
+            self.simulator("SAME-NAME", "iPhone-17e", "iOS-27-3"),
+        ]
+        with runner.lock(self.home / "locks/LOCKED.lock", "a run in progress"):
+            self.assertEqual(self.assigned("one", entries), "SAME-NAME")
+            self.assertEqual(self.assigned("two", entries), "NEWER", "Falls back to the newest other runtime")
+            self.assertEqual(self.assigned("one", entries), "SAME-NAME", "A checkout keeps its simulator")
+            self.assertEqual(self.assigned("three", entries), "OLD")
+            with self.assertRaises(runner.RunnerError):
+                self.assigned("four", entries)
+
+    def test_assign_respects_an_explicit_udid_until_its_checkout_goes_quiet(self):
+        entries = [self.simulator("SIM-A", "iPhone-17", "iOS-27-2"),
+                   self.simulator("SIM-B", "iPhone-17", "iOS-27-3")]
+        explicit = self.home / "one"
+        claim = self.home / "locks/SIM-B.lock"
+        explicit.mkdir()
+        with runner.lock(claim, f"PID 1: {explicit} (SIM-B)"):
+            pass
+        self.assertEqual(self.assigned("two", entries), "SIM-A")
+        ipad = self.simulator("IPAD", "iPad-A16", "iOS-27-3")
+        with runner.lock(self.home / "locks/IPAD.lock", f"PID 1: {explicit} (IPAD)"):
+            pass
+        self.assertEqual(self.assigned("one", [ipad, *entries]), "SIM-B", "An iPad run keeps the assigned iPhone")
+        with runner.lock(self.home / "locks/SIM-A.lock", f"PID 1: {explicit} (SIM-A)"):
+            pass
+        self.assertEqual(self.assigned("one", entries), "SIM-A", "The latest explicit iPhone wins")
+        self.assertEqual(self.assigned("three", entries), "SIM-B", "Switching devices frees the first")
+        claim = self.home / "locks/SIM-A.lock"
+        idle = runner.time.time() - runner.CLAIM_SECONDS - 60
+        os.utime(claim, (idle, idle))
+        self.assertEqual(self.assigned("four", entries), "SIM-A")
+
     def test_boot_failure_does_not_start_tests_or_retry(self):
         self.boot_failed = True
         self.assertEqual(self.invoke(), 2)
