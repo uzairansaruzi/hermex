@@ -48,8 +48,7 @@ actor SourceHighlighter {
 
     private func highlightr(isDark: Bool) -> Highlightr? {
         if let cached = highlightrsByAppearance[isDark] { return cached }
-        guard let highlightr = Highlightr() else { return nil }
-        highlightr.setTheme(to: isDark ? "github-dark" : "xcode")
+        let highlightr = Highlightr.themed(isDark: isDark)
         highlightrsByAppearance[isDark] = highlightr
         return highlightr
     }

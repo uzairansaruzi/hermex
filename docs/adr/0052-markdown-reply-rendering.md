@@ -42,6 +42,16 @@ Splash calls itself once for every character of a word, an operator or a run of 
 
 Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`
 
+## Give every code class a single color rule
+
+Highlightr applies a theme's rules in random order and splits nested selectors, so `.hljs-meta .hljs-keyword` colors plain keywords too. In `vs2015` (VS Code dark) they came out gray instead of blue in 10 of 24 launches, and attributes such as `@State` changed color between launches in light mode as well. Highlightr has no way to pass it a theme of our own.
+
+`Highlightr.themed(isDark:)` renames those classes in highlight.js's output to classes that only one rule colors: keywords to literals, attributes to strings (dark) or section titles (light). Dark regular expressions become strings too, since the theme's brown has a contrast of only 3.4:1 on a code block. Highlightr keeps its `hljs` object private, so the function reads it by reflection.
+
+A selector that joins two classes, such as `.hljs-variable.language_`, makes Highlightr skip everything before it in the list. `github-dark` lists keywords and types that way, which left them white.
+
+Lives in: `HermesMobile/Features/Chat/MarkdownRenderer.swift`
+
 ## Content-address the code highlight cache
 
 `MarkdownCodeHighlighter` keeps its highlights in an `NSCache` marked `nonisolated(unsafe)`: `NSCache` is thread-safe, which is what lets the main actor peek it synchronously through `cachedHighlight(for:)`. The cache is content-addressed, so a hit needs the code itself and entries never reveal one server's transcript under another.
