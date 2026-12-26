@@ -7,7 +7,7 @@ source_root="${1:-$repo_root}"
 benchmark_dir="$(mktemp -d "${TMPDIR:-/tmp}/hermex-math-benchmark.XXXXXX")"
 trap 'rm -f "$benchmark_dir/benchmark"; rmdir "$benchmark_dir"' EXIT
 xcrun swiftc -O -swift-version 5 \
-  "$source_root/HermesMobile/Features/Chat/MarkdownMathFormatter.swift" \
+  "$source_root"/HermesMobile/Features/Chat/MarkdownMathFormatter*.swift \
   "$source_root/HermesMobile/Features/Chat/MarkdownMathSegmenter.swift" \
   "$source_root/HermesMobile/Features/Chat/MemoCache.swift" \
   "$repo_root/scripts/benchmarks/MathFormatting.swift" \
