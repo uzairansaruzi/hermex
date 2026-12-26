@@ -223,7 +223,7 @@ enum KanbanCardMutationKind: Equatable, Sendable {
 
     var offersRetry: Bool {
         switch self {
-        case .reclaim, .terminateRun: false
+        case .undoArchive, .reclaim, .terminateRun: false
         default: true
         }
     }
@@ -926,7 +926,7 @@ final class KanbanFeatureState {
             )
             guard selectedBoardSlug == board else { return }
             guard activeCardMutationIDs[undo.cardID] == nil else {
-                clearArchiveUndo(for: undo.cardID)
+                yieldArchiveUndoToActiveWrite(on: undo.cardID)
                 return
             }
             try KanbanCardDetailValidator.validate(detail, requestedCardID: undo.cardID)
@@ -945,7 +945,7 @@ final class KanbanFeatureState {
         } catch {
             guard selectedBoardSlug == board else { return }
             guard activeCardMutationIDs[undo.cardID] == nil else {
-                clearArchiveUndo(for: undo.cardID)
+                yieldArchiveUndoToActiveWrite(on: undo.cardID)
                 return
             }
             if error.isNotFound {
@@ -2047,6 +2047,14 @@ final class KanbanFeatureState {
     private func clearArchiveUndo(for cardID: String) {
         guard archiveUndo?.cardID == cardID else { return }
         archiveUndo = nil
+    }
+
+    private func yieldArchiveUndoToActiveWrite(on cardID: String) {
+        if pendingOptimisticStatuses[cardID] == nil {
+            keepArchiveUndoForRetry(for: cardID)
+        } else {
+            clearArchiveUndo(for: cardID)
+        }
     }
 
     private func keepArchiveUndoForRetry(for cardID: String) {
