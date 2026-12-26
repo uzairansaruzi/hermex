@@ -234,6 +234,9 @@ struct AddServerView: View {
     private var statusLine: some View {
         if let errorMessage = form.errorMessage {
             warning(errorMessage)
+            if form.needsWebappSignIn {
+                Link("Webapp sign-in guide", destination: URL(staticString: "https://hermes-agent.nousresearch.com/docs/user-guide/features/webapp-auth"))
+            }
 
             if let attempt = form.failedAttempt {
                 ConnectionAttemptDetails(attempt: attempt)
@@ -294,7 +297,7 @@ struct AddServerView: View {
                             .frame(minWidth: 22)
                             .foregroundStyle(.appSecondary)
                             .accessibilityHidden(true)
-                        TextField("Username", text: $form.username, prompt: Text("Dashboard username"))
+                        TextField("Username", text: $form.username)
                             .textContentType(.username)
                             .focused($focusedField, equals: .username)
                             .submitLabel(.next)
@@ -314,7 +317,7 @@ struct AddServerView: View {
                     SecureField(
                         "Password",
                         text: $form.password,
-                        prompt: form.showsHermesCredentials ? Text("Dashboard password") : Text("Server password")
+                        prompt: form.showsHermesCredentials ? Text("Password") : Text("Server password")
                     )
                     .textContentType(.password)
                     .focused($focusedField, equals: .password)

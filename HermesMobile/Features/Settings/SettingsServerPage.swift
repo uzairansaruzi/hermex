@@ -154,7 +154,8 @@ struct SettingsServerPage: View {
                 LabeledContent(String(localized: "Version"), value: version)
             }
 
-            HermesUpdateCallout(model: HermesUpdateModel.for(server: server), version: account.serverVersion)
+            HermesUpdateCallout(model: HermesUpdateModel.for(server: server), version: account.serverVersion,
+                                gateway: account.hermesGateway)
         } header: {
             Text("Server")
         } appFooter: {

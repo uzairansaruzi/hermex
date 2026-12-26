@@ -58,33 +58,31 @@ Hermex is a client only. It doesn't ship, host, or provision a server. You run H
 
 The [setup guide](https://hermexapp.com/setup) covers each step in detail.
 
-1. Install Hermes Agent 0.21.3 or later. The [installation docs](https://hermes-agent.nousresearch.com/docs/getting-started/installation) cover Linux, macOS, WSL2, and native Windows. To update an existing install, run `hermes update`.
-2. Start the dashboard with `hermes dashboard`. It listens on `127.0.0.1:9119`, so only that machine can reach it.
-3. Make the dashboard reachable from your phone. [Make the server reachable](#make-the-server-reachable) lists the options.
-4. In `~/.hermes/config.yaml`, set `dashboard.public_url` to the address your phone uses. Then restart the dashboard with `hermes dashboard --no-open`. If you chose another private network or the same Wi-Fi, add the same `--host` flag. When it asks how to sign in, choose **Username & password**.
-5. Open [Hermex](https://apps.apple.com/app/hermex/id6767006319), enter the address, and tap **Connect**. Enter the dashboard's username and password, and tap **Connect** again.
+1. [Install Hermes Agent](https://hermes-agent.nousresearch.com/docs/getting-started/installation) on your computer. Keep any working dashboard. For new setups, start the Webapp with `hermes webapp --no-open` and keep the one-use link private.
+2. Run `hermes webapp --status` to find the actual address and port. If the Webapp only opens on localhost, [make it reachable](#make-the-server-reachable) from your phone.
+3. Open the phone address in Safari and check for the Hermes sign-in page. A one-use browser link won't sign Hermex in. If Cloudflare Access requires a service token, skip Safari and use the [authenticated status check](#troubleshoot-the-connection).
+4. In [Hermex](https://apps.apple.com/app/hermex/id6767006319), tap **Add your server**, then enter the address. If you use a Cloudflare Access service token, enter its **Client ID** and **Client Secret** under **Connection Options → Cloudflare Access**. Tap **Continue** and sign in when prompted.
 
-To have your agent do steps 3 and 4 for you, send it the setup prompt from Hermex's onboarding. The agent asks before it adds a route, and it tells you before it restarts the dashboard. Hermex also signs in to dashboards that use browser sign-in.
+For guided setup, tap **Set up Hermes**, choose your network and send the matching prompt to Hermes on your computer. You can also open the manual guide or go straight to Add Server.
 
 ### Make the server reachable
 
-Pick one of these routes. Each one gives you the address you enter in Hermex.
+On a phone, localhost points to the phone itself. Choose a route in the [network setup guide](https://hermexapp.com/setup#expose). Keep your existing sign-in. For private access without sign-in configured, run `hermes webapp password` on the computer first. Wait for active chats to finish before changing the Webapp address or restarting the gateway.
 
-- **Tailscale Serve (recommended).** Install Tailscale on the server machine and on your iPhone, and sign both in to the same tailnet. Leave the dashboard on `127.0.0.1` and run `tailscale serve --bg 9119`. Serve takes HTTPS port 443 at the root path. If the machine already serves something there, run `tailscale serve status` first so you don't replace it. Your address is the `https://<machine>.<tailnet>.ts.net` URL that `tailscale serve status` prints.
-- **Cloudflare Tunnel behind Cloudflare Access.** A tunnel gives the dashboard a public HTTPS hostname without an open port. The dashboard's password sign-in isn't meant for the open internet, so put Cloudflare Access with a service token in front of it. When you connect in Hermex, choose **Cloudflare Tunnel** and paste the token's Client ID and Client Secret.
-- **Another private network, such as NetBird.** Install its app on the iPhone and keep it connected. Start the dashboard with `--host` set to the machine's address on that network, and use that address.
-- **Same Wi-Fi.** Start the dashboard with `--host 0.0.0.0` and use `http://<machine-ip>:9119`. The password then crosses your network unencrypted, so do this only on a network you trust.
-- **Simulator only.** Use `http://localhost:9119` when the dashboard runs on the same Mac.
+- **Tailscale Serve (recommended).** Join the same Tailscale network on both devices. Keep the Webapp on loopback. Check existing Serve and Funnel routes before using the private HTTPS address.
+- **Same Wi-Fi.** Only on a trusted network, run `hermes webapp --host 192.168.1.50 --no-open`, substituting your computer's Wi-Fi address. Check `hermes webapp --status` and use the reported address, such as `http://192.168.1.50:9120`. HTTP sends passwords and chats in plain text. Never forward the port on your router.
+- **Existing HTTPS address.** Point your tunnel or reverse proxy at the Webapp port and forward WebSockets. For a proxy, including Tailscale Serve, set `webapp.public_url` to the exact HTTPS origin in `~/.hermes/config.yaml`. Never expose a password-only Webapp to the public internet.
+- **Simulator only.** Use `http://localhost:9120` for a Webapp on the same Mac with the default port and sign-in enabled.
 
 ### Troubleshoot the connection
 
 If Hermex can't connect, check these in order:
 
-1. The server machine is awake, and the dashboard is running.
+1. The server machine is awake, and Hermes is running.
 2. The tunnel, proxy, or Tailscale route is connected.
 3. From another device, `curl https://<your-host>/api/status` returns `"auth_required": true`. Behind Cloudflare Access, add the service token's `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers.
-4. The address in Hermex matches the scheme and host in `dashboard.public_url`.
-5. The username and password are correct.
+4. For a proxy, the address in Hermex matches `webapp.public_url`. Older dashboards use `dashboard.public_url`.
+5. The host offers password sign-in or a supported browser sign-in method. Hermex sends service-token headers with its API requests, but the browser sign-in window opens without them. If Cloudflare Access accepts only service tokens, use Hermes password sign-in. If Hermes only offers browser sign-in, the Access policy must also allow an interactive login.
 
 If sign-in works but chats fail, check that your proxy forwards WebSocket connections.
 

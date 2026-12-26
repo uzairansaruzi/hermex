@@ -76,12 +76,12 @@ server is #707's; a copy gets a fresh UUID.
 
 First launch and Settings → Add Server open one sheet, `AddServerView` over
 `OnboardingViewModel` (#900, #1540): onboarding is a welcome page whose "Add your server"
-opens it (the setup prompt and private-network pages sit behind "I don't have one yet"),
+opens it ("Set up Hermes" offers Tailscale, same Wi-Fi, existing HTTPS and a separate legacy Web UI prompt),
 and a webui server signing in again opens it with its address filled in. The address comes
 first: its first tap, Continue, reads the public
 `/api/status` there, parsed by `BotConnection.address(_:)` and sent with the form's
 headers on a `HermesConnection` of its own. A JSON object carrying the `auth_required` flag is a
-Hermes dashboard, and `HermesSignInMethod.offered(by:)` reads how it offers to sign in: a
+Hermes host, and `HermesSignInMethod.offered(by:)` reads how it offers to sign in: a
 password, the browser (below), both, or none (below). For a password, username and password appear, and the next Connect signs in once
 (`HermesConnection.signIn()`, so the version gate, install check and #880's copy apply),
 then calls `addHermesServer`; the status line under the address shows "Hermes <version>".
@@ -184,11 +184,11 @@ single-label names through `NSAllowsLocalNetworking`, private/local and Tailscal
 through CIDR exceptions, and explicit `http://` Tailscale names through the `ts.net`
 subdomain exception. Public hosts still require HTTPS.
 A failed sign-in names what to check (`BotConnectionAdvice`): the unreachable host,
-a Host-header 400 (`dashboard.public_url`), a webui address, a proxy or Cloudflare
+a Host-header 400 (`webapp.public_url` or legacy `dashboard.public_url`), a webui address, a proxy or Cloudflare
 status, an access proxy's own sign-in (`.blocked`: a redirect to another host or a
 non-JSON 401 on `/api/status`), a host with no sign-in Hermex can use (`.browserSignIn`),
 a refused gateway upgrade (`.upgradeRefused`), and an open gateway Webapp
-(`.gatewayListener`). The inbox and chat use the same copy for the messages they show, and
+(`.gatewayListener`). For the latter, Add Server links to the Webapp sign-in guide and checks the sign-in methods again on retry. The inbox and chat use the same copy for the messages they show, and
 none of these retries on its own. Adding a server opens the gateway socket once after the
 sign-in, so a refused upgrade or a handshake Hermex can't read stops the form and nothing is
 saved. For an open Webapp the inbox and the Sessions list offer Add Server (a Bot

@@ -37,7 +37,7 @@ struct OnboardingWelcomePage: View {
                 .font(AppFont.largeTitle(weight: .bold))
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Connect to your self-hosted server over a private network, such as Tailscale or NetBird.")
+            Text("Connect to your own Hermes server over Tailscale, Wi-Fi or HTTPS.")
                 .font(AppFont.callout())
                 .foregroundStyle(Color(.appText).opacity(0.70))
         }
