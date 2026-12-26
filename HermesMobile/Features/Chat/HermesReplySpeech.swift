@@ -21,8 +21,12 @@ import AVFoundation
         self.makePlayer = makePlayer
     }
 
-    isolated deinit {
-        stop()
+    deinit {
+        playback?.cancel()
+        Task { @MainActor [streams, player] in
+            streams.forEach { $0.stream.stop() }
+            player?.stop()
+        }
     }
 
     func feed(_ text: String, messageID: String) {

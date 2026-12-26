@@ -28,6 +28,12 @@ Automatic playback uses `.soloAmbient` so the Ring/Silent switch can silence it.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Features/Chat/HermesReplySpeech.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
+## Release reply speech without an isolated deinit
+
+On iOS 18, an `isolated deinit` closes the app with "pointer being freed was not allocated" when the object goes away outside a task while a task-local value is set. The bug is in the Swift runtime that comes with iOS ([report](https://forums.swift.org/t/pointer-being-freed-was-not-allocated-unless-i-have-an-empty-deinit/84034), [fix](https://github.com/swiftlang/swift/commit/29245e4ef29d7cd039c31918993f7d25aae8382b)), so building with a newer Xcode doesn't help. `HermesReplySpeech` therefore has a plain `deinit` that hands its streams and its player to a main-actor task to stop them.
+
+Lives in: `HermesMobile/Features/Chat/HermesReplySpeech.swift`
+
 ## Assemble a seekable WAV before playing a tapped Listen
 
 The single-clip endpoint could lose everything after the first provider chunk when the host lacked ffmpeg ([#1072](https://github.com/uzairansaruzi/hermex/issues/1072)). The streaming endpoint supplies mono 16-bit PCM at the rate in its start frame. Frame boundaries can split a sample. `HermesSpeechStream` carries the odd byte forward and requires audio followed by `end` on a sample boundary. If the transport fails or the audio is malformed, Listen can render the full text on device before anything plays.
