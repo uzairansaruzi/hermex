@@ -23,7 +23,7 @@ Hermex is a native SwiftUI iPhone and iPad client for a self-hosted **Hermes** h
 - Decode every server `Codable` tolerantly (optionals for added, omitted, or renamed fields; never crash on unknown keys).
 - Gate `hermex-push` companion features on `/capabilities`, never versions; route changes on already-mounted plugins (`hermex-push`, Kanban) need a host restart (`docs/agents/hermes-server.md`).
 - Pin-advance and fixture-capture runbooks live in `docs/agents/hermes-server.md` (`HERMES_AGENT_TESTED_SHA`) and `DEVELOPMENT.md` (`UPSTREAM_TESTED_SHA`).
-- **No new third-party dependencies without approval.** Locked direct packages: `LDSwiftEventSource`, `swift-markdown-ui`, `Splash`, `Highlightr`, `KeychainAccess`, `SwiftMath` (resolved in `Package.resolved`), plus bundled Pele (`HermesMobile/Resources/pele.global.js`).
+- **No new third-party dependencies without approval.** Locked direct packages: `LDSwiftEventSource`, `swift-markdown-ui`, `Highlightr`, `KeychainAccess`, `SwiftMath` (resolved in `Package.resolved`), plus bundled Pele (`HermesMobile/Resources/pele.global.js`).
 
 ## Hit every surface
 

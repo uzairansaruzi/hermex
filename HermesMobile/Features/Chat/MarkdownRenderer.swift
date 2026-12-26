@@ -2,7 +2,6 @@ import Highlightr
 import JavaScriptCore
 import MarkdownUI
 import OSLog
-import Splash
 import SwiftUI
 import UIKit
 
@@ -663,9 +662,7 @@ enum MarkdownHighlightPolicy {
     static let maxHighlightedCodeCharacterCount = 80_000
     static let maxHighlightedCodeLineCount = 2_000
     static let maxHighlightedCodeLineLength = 4_000
-    static let maxSplashLineLength = 200
 
-    private static let splashSwiftLanguages: Set<String> = ["swift"]
     static let highlightrLanguages: Set<String> = [
         "bash",
         "c",
@@ -684,6 +681,7 @@ enum MarkdownHighlightPolicy {
         "rust",
         "scss",
         "sql",
+        "swift",
         "toml",
         "typescript",
         "xml",
@@ -719,7 +717,7 @@ enum MarkdownHighlightPolicy {
 
     static func canHighlight(language: String?) -> Bool {
         guard let normalized = normalizedLanguage(from: language) else { return false }
-        return splashSwiftLanguages.contains(normalized) || highlightrLanguages.contains(normalized)
+        return highlightrLanguages.contains(normalized)
     }
 
     static func normalizedLanguage(from language: String?) -> String? {
@@ -782,15 +780,10 @@ actor MarkdownCodeHighlighter {
         guard !request.isStreaming, !request.code.isEmpty, !Task.isCancelled,
               let language = MarkdownHighlightPolicy.normalizedLanguage(from: request.language),
               MarkdownHighlightPolicy.canHighlight(language: language),
-              MarkdownHighlightPolicy.fitsSizeLimits(request.code)
+              MarkdownHighlightPolicy.fitsSizeLimits(request.code),
+              let highlighted = highlightr(for: request.colorScheme)?
+                .highlight(request.code, as: language, fastRender: true)
         else { return nil }
-
-        let usesSplash = language == "swift"
-            && MarkdownHighlightPolicy.lineMetrics(of: request.code).longest <= MarkdownHighlightPolicy.maxSplashLineLength
-        let result = usesSplash
-            ? SplashSwiftCodeHighlighter.highlightedAttributedString(for: request.code, colorScheme: request.colorScheme)
-            : highlightr(for: request.colorScheme)?.highlight(request.code, as: language, fastRender: true)
-        guard let highlighted = result else { return nil }
 
         let frozen = Self.removingAbsoluteFonts(from: highlighted)
         let key = Self.cacheKey(for: request)
@@ -848,19 +841,6 @@ extension Highlightr {
         }})
         """).call(withArguments: [singleRuleClasses])
         return highlightr
-    }
-}
-
-private enum SplashSwiftCodeHighlighter {
-    static func highlightedAttributedString(for code: String, colorScheme: ColorScheme) -> NSAttributedString {
-        let font = Splash.Font(size: 13)
-        let theme = colorScheme == .dark
-            ? Splash.Theme.wwdc17(withFont: font)
-            : Splash.Theme.presentation(withFont: font)
-        let highlighter = SyntaxHighlighter(
-            format: AttributedStringOutputFormat(theme: theme)
-        )
-        return highlighter.highlight(code)
     }
 }
 
