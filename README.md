@@ -82,7 +82,7 @@ If Hermex can't connect, check these in order:
 2. The tunnel, proxy, or Tailscale route is connected.
 3. From another device, `curl https://<your-host>/api/status` returns `"auth_required": true`. Behind Cloudflare Access, add the service token's `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers.
 4. For a proxy, the address in Hermex matches `webapp.public_url`. Older dashboards use `dashboard.public_url`.
-5. The host offers password sign-in or a supported browser sign-in method.
+5. The host offers password sign-in or a supported browser sign-in method. Hermex sends service-token headers with its API requests, but the browser sign-in window opens without them. If Cloudflare Access accepts only service tokens, use Hermes password sign-in. If Hermes only offers browser sign-in, the Access policy must also allow an interactive login.
 
 If sign-in works but chats fail, check that your proxy forwards WebSocket connections.
 

@@ -47,7 +47,7 @@ Do not use Cloudflare. Optimize for Tailscale on iOS and iPadOS.
 
         \(instructions)
 
-        Verify /api/status locally and at the phone address where reachable. Confirm auth_required is true and a usable sign-in method is available. Give me the exact address to enter in Hermex, the sign-in method and any steps left on my phone. For a service-token gate, tell me to enter the token privately in Connection Options and test from Hermex. Otherwise, have me check the sign-in page in Safari. Do not claim phone access is working until I verify it.
+        Verify /api/status locally and at the phone address where reachable. Confirm auth_required is true and a usable sign-in method is available. Give me the exact address to enter in Hermex, the sign-in method and any steps left on my phone. For a service-token gate, tell me to enter the token privately in Connection Options and test from Hermex. Browser sign-in cannot send service-token headers, so it requires interactive access through the gate. If the gate accepts only tokens, check for Hermes password sign-in. Without a service-token gate, have me check the sign-in page in Safari. Do not claim phone access is working until I verify it.
         """
     }
 }
@@ -92,14 +92,16 @@ enum OnboardingSetupPrompt: Hashable {
             OnboardingFlowPolicy.webappPrompt(
                 "Help me connect Hermex to the Hermes Webapp over Tailscale Serve. Check existing routes first.",
                 instructions: """
-                Check Tailscale on this computer, including `tailscale serve status` and `tailscale funnel status`. Keep the Webapp on loopback. If the HTTPS root on port 443 is taken, reuse it only if it already serves this Webapp, otherwise stop and explain. Explain certificate transparency before enabling HTTPS. Only if free, use `tailscale serve --bg <port>` with the actual Webapp port. Set webapp.public_url to the exact HTTPS origin.
+                Check Tailscale on this computer, including `tailscale serve status` and `tailscale funnel status`. Keep the Webapp on loopback. If the HTTPS root on port 443 is taken, reuse it only if it already serves this Webapp, otherwise stop and explain. Explain certificate transparency before enabling HTTPS. Only if free, use `tailscale serve --bg <port>` with the actual Webapp port. Set webapp.public_url to the exact HTTPS origin. Agree on rollback before publishing. If verification fails, restore the prior public URL and remove only the route created during this setup.
                 """
             )
         case .wifi:
             OnboardingFlowPolicy.webappPrompt(
                 "Help me connect Hermex to the Hermes Webapp over my home Wi-Fi. Check which address and port the gateway uses.",
                 instructions: """
-                Plain HTTP sends passwords and chats in clear text. Confirm I trust this network and explicitly approve LAN access first. Identify this computer's specific LAN IPv4 address, then use it in `hermes webapp --host <LAN-IP> --no-open`. Never bind to all interfaces. Do not set up a tunnel or change an existing proxy. Check `hermes webapp --status` again. If still on localhost, ask before running `hermes gateway restart` when idle. If webapp.public_url conflicts, stop and explain. Report the LAN address with http:// and the actual port, never localhost.
+                Plain HTTP sends passwords and chats in clear text. Confirm I trust this network and explicitly approve LAN access first. Identify this computer's specific LAN IPv4 address and port. Before changing the listener, record the previous bind and check webapp.public_url against the intended LAN origin. If it conflicts, stop and explain. Never bind to all interfaces, set up a tunnel or change an existing proxy.
+
+                Agree on rollback with me before changing the bind. Use `hermes webapp --host <LAN-IP> --no-open`, then check `hermes webapp --status`. If still on localhost, ask before running `hermes gateway restart` when idle. If setup stops or verification fails after the change, restore the previous bind and verify it. On success, report the LAN address with http:// and the actual port, never localhost.
                 """
             )
         case .https:

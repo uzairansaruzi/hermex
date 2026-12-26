@@ -571,13 +571,18 @@ extension BotHostStatus {
     }
 
     var prompt: String {
-        let webui = isServerSignIn ? "" : " Hermes Web UI is a separate connection. Do not reuse its address or credentials. Before making changes, confirm that the existing backend supports Bot chats and username/password sign-in. If it only supports browser sign-in, stop and explain that the separate Bots connection requires a password."
-        return OnboardingFlowPolicy.webappPrompt(
-            "Help me connect Hermex to my existing Hermes server for Bots and notifications.\(webui)",
-            instructions: """
-            Reuse the backend and Profile storage my bots use. Check for an existing phone-accessible address first. Ask which private network or existing HTTPS proxy I use. Prefer Tailscale Serve on loopback and check Serve and Funnel routes before proposing changes. For a Webapp behind a proxy, check webapp.public_url and WebSocket forwarding. Never expose password-only access publicly. For a trusted LAN, explain HTTP risks and ask before binding a specific LAN IP.
-            """
-        )
+        let signIn = isServerSignIn
+            ? "Check which sign-in methods this host offers. Browser sign-in needs interactive access through any proxy."
+            : "Hermes Web UI is separate. Do not reuse its address or credentials. This Bots connection needs Hermes username/password sign-in. Stop and explain if the host only offers browser sign-in."
+        return """
+        Help me connect Hermex to my existing Hermes server for Bots and notifications. \(signIn)
+
+        Identify the backend and Profile storage used by my bots. Check Bot chat support, sign-in and the address reachable from my phone. Reuse a working Webapp or dashboard, even on older installations without the Webapp CLI. Do not migrate, reinstall, reset credentials or start another backend against the same storage.
+
+        If no address works, ask which private network or existing HTTPS proxy I use. Check existing routes and WebSocket forwarding. Explain any HTTP risks. Verify sign-in locally before proposing network access. Ask for approval before making changes or restarting services. Never disable sign-in, enable Funnel, open router ports or expose password-only access publicly.
+
+        Give me the exact address, sign-in method and any remaining checks. For Cloudflare Access, tell me to enter CF-Access-Client-Id and CF-Access-Client-Secret privately under Connection Headers. A service-token-only gate requires Hermes password sign-in. Never request or print passwords, tokens, one-use links or configuration contents.
+        """
     }
 }
 
