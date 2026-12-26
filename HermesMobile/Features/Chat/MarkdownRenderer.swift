@@ -1,4 +1,5 @@
 import Highlightr
+import JavaScriptCore
 import MarkdownUI
 import OSLog
 import Splash
@@ -802,11 +803,7 @@ actor MarkdownCodeHighlighter {
             return highlightr
         }
 
-        guard let highlightr = Highlightr() else {
-            return nil
-        }
-
-        highlightr.setTheme(to: colorScheme == .dark ? "github-dark" : "xcode")
+        let highlightr = Highlightr.themed(isDark: colorScheme == .dark)
         highlightrsByAppearance[colorScheme] = highlightr
         return highlightr
     }
@@ -832,6 +829,25 @@ actor MarkdownCodeHighlighter {
         let scheme = request.colorScheme == .dark ? "dark" : "light"
         let language = request.language ?? ""
         return "\(scheme)|\(language.utf16.count):\(language)|\(request.code)" as NSString
+    }
+}
+
+extension Highlightr {
+    static func themed(isDark: Bool) -> Highlightr? {
+        guard let highlightr = Highlightr() else { return nil }
+        highlightr.setTheme(to: isDark ? "vs2015" : "xcode")
+        let singleRuleClasses = isDark
+            ? ["keyword": "literal", "meta": "string", "regexp": "string"]
+            : ["meta": "section"]
+        let hljs = Mirror(reflecting: highlightr).descendant("hljs") as? JSValue
+        hljs?.context.evaluateScript("""
+        renames => hljs.addPlugin({ "after:highlight": result => {
+            for (const name in renames) {
+                result.value = result.value.replaceAll(`class="hljs-${name}"`, `class="hljs-${renames[name]}"`)
+            }
+        }})
+        """).call(withArguments: [singleRuleClasses])
+        return highlightr
     }
 }
 

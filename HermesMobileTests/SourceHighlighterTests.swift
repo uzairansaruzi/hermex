@@ -29,6 +29,14 @@ final class SourceHighlighterTests: XCTestCase {
         XCTAssertEqual(runs[3], [SourceHighlightRun(range: NSRange(location: 0, length: 1), color: blue)])
     }
 
+    func testDarkKeywordsAreColouredLikeLiterals() async throws {
+        let result = await SourceHighlighter().highlight(lines: ["return None"], language: "python", isDark: true)
+        let colors = try XCTUnwrap(result?.first).map(\.color)
+
+        XCTAssertEqual(colors.first, colors.last)
+        XCTAssertEqual(Set(colors).count, 2)
+    }
+
     func testHighlightReturnsColourForJSONAndBlanksOverLongLines() async throws {
         let long = String(repeating: "x", count: SourceHighlighter.maxLineLength + 1)
         let lines = ["{\"key\": 1,", long, "\"flag\": true}"]
