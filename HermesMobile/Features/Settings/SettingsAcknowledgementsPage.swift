@@ -23,6 +23,7 @@ struct AcknowledgementNotice: Hashable {
         case "Lucide icons": URL(staticString: "https://github.com/lucide-icons/lucide")
         case "Open Bot Avatar": URL(staticString: "https://github.com/DominikScholz/open-bot-avatar")
         case "Pele": URL(staticString: "https://github.com/obsidianmd/pele")
+        case "Pierre": URL(staticString: "https://github.com/pierrecomputer/pierre")
         case "MarkdownUI": URL(staticString: "https://github.com/gonzalezreal/swift-markdown-ui")
         case "NetworkImage": URL(staticString: "https://github.com/gonzalezreal/NetworkImage")
         case "swift-cmark": URL(staticString: "https://github.com/swiftlang/swift-cmark")
