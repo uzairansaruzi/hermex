@@ -5300,6 +5300,10 @@
     "Pull Request #%@" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull Request #%@" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull request #%@" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "درخواست ادغام #%@" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull request #%@" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull request #%@" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull request #%@" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull request #%@" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull request #%@" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Pull request #%@" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Пул-реквест #%@" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "プルリクエスト #%@" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "拉取请求 #%@" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "풀 리퀘스트 #%@" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "طلب السحب #%@" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "בקשת משיכה #%@" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "پل ریکویسٹ #%@" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "拉取請求 #%@" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "拉取請求 #%@" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Запит на злиття #%@" } } } },
     "Copy Link" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Link kopieren" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar enlace" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "کپی پیوند" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Copier le lien" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Copia link" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kopiuj link" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Copiar link" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Link kopiëren" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Bağlantıyı kopyala" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопировать ссылку" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "リンクをコピー" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "拷贝链接" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "링크 복사" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "نسخ الرابط" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "העתק קישור" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "لنک کاپی کریں" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "複製連結" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "複製連結" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Скопіювати посилання" } } } },
     "Open" : { "comment" : "A pull request's state", "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Offen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Abierta" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "باز" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ouverte" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Aperta" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Otwarty" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Aberto" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Open" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Açık" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Открыт" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "オープン" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "开放" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "열림" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "مفتوح" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "פתוח" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "کھلا" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "開放" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "開放" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відкрито" } } } },
+    "Open diff" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Diff öffnen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir diff" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "باز کردن تغییرات" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ouvrir le diff" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Apri diff" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Otwórz diff" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Abrir diff" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Diff openen" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Diff’i aç" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Открыть diff" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "差分を開く" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "打开差异" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "diff 열기" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "فتح الفرق" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "פתיחת ההבדלים" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "فرق کھولیں" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "開啟差異" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "開啟差異" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відкрити порівняння" } } } },
+    "Could not access Hermex storage." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Auf den Speicher von Hermex konnte nicht zugegriffen werden." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No se pudo acceder al almacenamiento de Hermex." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "دسترسی به فضای ذخیره‌سازی Hermex ممکن نشد." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossible d’accéder au stockage de Hermex." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossibile accedere allo spazio di archiviazione di Hermex." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nie udało się uzyskać dostępu do pamięci Hermex." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Não foi possível acessar o armazenamento do Hermex." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Geen toegang tot de opslag van Hermex." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermex depolama alanına erişilemedi." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Не удалось получить доступ к хранилищу Hermex." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermex のストレージにアクセスできませんでした。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "无法访问 Hermex 的存储空间。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermex 저장 공간에 접근할 수 없습니다." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تعذّر الوصول إلى مساحة تخزين Hermex." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "לא ניתן לגשת לאחסון של Hermex." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "Hermex کے اسٹوریج تک رسائی نہیں ہو سکی۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法存取 Hermex 的儲存空間。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "無法存取 Hermex 的儲存空間。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Не вдалося отримати доступ до сховища Hermex." } } } },
+    "Could not save shared content." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Der geteilte Inhalt konnte nicht gespeichert werden." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "No se pudo guardar el contenido compartido." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ذخیره محتوای هم‌رسانی‌شده ممکن نشد." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossible d’enregistrer le contenu partagé." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossibile salvare il contenuto condiviso." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Nie udało się zapisać udostępnionej treści." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Não foi possível salvar o conteúdo compartilhado." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Kon de gedeelde inhoud niet bewaren." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Paylaşılan içerik kaydedilemedi." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Не удалось сохранить отправленные материалы." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "共有されたコンテンツを保存できませんでした。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "无法保存共享内容。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공유한 콘텐츠를 저장할 수 없습니다." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تعذّر حفظ المحتوى المُشارك." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "לא ניתן לשמור את התוכן ששותף." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "شیئر کردہ مواد محفوظ نہیں ہو سکا۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法儲存分享的內容。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "無法儲存分享的內容。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Не вдалося зберегти поширений вміст." } } } },
+    "Shared content saved. Open Hermex manually." : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Geteilter Inhalt gespeichert. Öffne Hermex manuell." } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Contenido compartido guardado. Abre Hermex manualmente." } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "محتوای هم‌رسانی‌شده ذخیره شد. Hermex را خودتان باز کنید." } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Contenu partagé enregistré. Ouvrez Hermex manuellement." } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Contenuto condiviso salvato. Apri Hermex manualmente." } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Udostępniona treść została zapisana. Otwórz Hermex ręcznie." } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Conteúdo compartilhado salvo. Abra o Hermex manualmente." } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Gedeelde inhoud bewaard. Open Hermex handmatig." } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Paylaşılan içerik kaydedildi. Hermex’i elle açın." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Отправленные материалы сохранены. Откройте Hermex вручную." } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "共有されたコンテンツを保存しました。Hermex を手動で開いてください。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "共享内容已保存。请手动打开 Hermex。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "공유한 콘텐츠를 저장했습니다. Hermex를 직접 여세요." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "تم حفظ المحتوى المُشارك. افتح Hermex يدويًا." } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "התוכן ששותף נשמר. יש לפתוח את Hermex ידנית." } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "شیئر کردہ مواد محفوظ ہو گیا۔ Hermex خود کھولیں۔" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "已儲存分享的內容。請手動開啟 Hermex。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "已儲存分享的內容。請手動開啟 Hermex。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Поширений вміст збережено. Відкрийте Hermex вручну." } } } },
     "Merged" : { "comment" : "A pull request's state", "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Zusammengeführt" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Fusionada" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ادغام‌شده" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Fusionnée" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Unita" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Scalony" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Mesclado" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Samengevoegd" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Birleştirildi" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Слит" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "マージ済み" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "已合并" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "병합됨" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "مدموج" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "מוזג" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "ضم شدہ" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "已合併" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "已合併" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Злито" } } } },
     "Closed" : { "comment" : "A pull request's state", "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Geschlossen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Cerrada" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "بسته‌شده" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Fermée" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Chiusa" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Zamknięty" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Fechado" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Gesloten" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kapalı" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Закрыт" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "クローズ" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "已关闭" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "닫힘" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "مغلق" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "סגור" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "بند" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "已關閉" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "已關閉" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Закрито" } } } },
     "No answer" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Keine Antwort" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Sin respuesta" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "بدون پاسخ" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Aucune réponse" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Nessuna risposta" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Brak odpowiedzi" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Sem resposta" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Geen antwoord" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Yanıt yok" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Нет ответа" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "回答なし" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "未回答" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "답변 없음" } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "لا توجد إجابة" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "אין תשובה" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "کوئی جواب نہیں" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "未回答" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "未回答" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Немає відповіді" } } } },
@@ -43801,13 +43805,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Zweig"
+            "value" : "Branch"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Sucursal"
+            "value" : "Rama"
           }
         },
         "fa" : {
@@ -43825,55 +43829,55 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ramo"
+            "value" : "Branch"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Oddział"
+            "value" : "Gałąź"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filial"
+            "value" : "Branch"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tak"
+            "value" : "Branch"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Şube"
+            "value" : "Dal"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Филиал"
+            "value" : "Ветка"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "支店"
+            "value" : "ブランチ"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "分公司"
+            "value" : "分支"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "지점"
+            "value" : "브랜치"
           }
         },
         "ar" : {
@@ -43885,25 +43889,25 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניף"
+            "value" : "ענף"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "شاخ"
+            "value" : "برانچ"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "分公司"
+            "value" : "分支"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "分公司"
+            "value" : "分支"
           }
         },
         "uk" : {
@@ -43919,13 +43923,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Zweige"
+            "value" : "Branches"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Sucursales"
+            "value" : "Ramas"
           }
         },
         "fa" : {
@@ -43937,13 +43941,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Succursales"
+            "value" : "Branches"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Rami"
+            "value" : "Branch"
           }
         },
         "pl" : {
@@ -43955,43 +43959,43 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filiais"
+            "value" : "Branches"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Takken"
+            "value" : "Branches"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Şubeler"
+            "value" : "Dallar"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Филиалы"
+            "value" : "Ветки"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "支店"
+            "value" : "ブランチ"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "分支机构"
+            "value" : "分支"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "지점"
+            "value" : "브랜치"
           }
         },
         "ar" : {
@@ -44003,25 +44007,25 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניפים"
+            "value" : "ענפים"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "شاخیں"
+            "value" : "برانچیں"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "分公司"
+            "value" : "分支"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "分公司"
+            "value" : "分支"
           }
         },
         "uk" : {
@@ -64664,7 +64668,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Erstellen Sie den Zweig vom aktuellen HEAD und wechseln Sie zu diesem."
+            "value" : "Erstelle den Branch vom aktuellen HEAD und wechsle zu ihm."
           }
         },
         "es" : {
@@ -64688,7 +64692,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Crea il ramo dall'HEAD corrente e passa ad esso."
+            "value" : "Crea il branch dall’HEAD corrente e passa a esso."
           }
         },
         "pl" : {
@@ -64700,19 +64704,19 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Crie a ramificação do HEAD atual e mude para ela."
+            "value" : "Crie o branch a partir do HEAD atual e mude para ele."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Maak de vertakking van de huidige HEAD en schakel ernaar over."
+            "value" : "Maak de branch vanaf de huidige HEAD en schakel ernaar over."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Mevcut HEAD'den şubeyi oluşturun ve ona geçin."
+            "value" : "Mevcut HEAD’den dalı oluşturun ve ona geçin."
           }
         },
         "ru" : {
@@ -64736,7 +64740,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "현재 HEAD에서 분기를 생성하고 해당 분기로 전환합니다."
+            "value" : "현재 HEAD에서 브랜치를 만들고 해당 브랜치로 전환합니다."
           }
         },
         "ar" : {
@@ -65432,7 +65436,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Aktueller Git-Zweig"
+            "value" : "Aktueller Git-Branch"
           }
         },
         "es" : {
@@ -65456,7 +65460,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ramo Git attuale"
+            "value" : "Branch Git attuale"
           }
         },
         "pl" : {
@@ -65468,7 +65472,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ramo atual do Git"
+            "value" : "Branch atual do Git"
           }
         },
         "nl" : {
@@ -65480,7 +65484,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Mevcut Git şubesi"
+            "value" : "Mevcut Git dalı"
           }
         },
         "ru" : {
@@ -65516,7 +65520,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניף Git נוכחי"
+            "value" : "ענף Git נוכחי"
           }
         },
         "ur" : {
@@ -75494,7 +75498,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "buscar"
+            "value" : "Recuperar"
           }
         },
         "fa" : {
@@ -94928,13 +94932,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Lokale und entfernte Niederlassungen gingen auseinander"
+            "value" : "Lokaler Branch und Remote-Branch sind auseinandergelaufen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Las sucursales locales y remotas divergieron"
+            "value" : "Las ramas local y remota han divergido"
           }
         },
         "fa" : {
@@ -94946,49 +94950,49 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Les succursales locales et distantes ont divergé"
+            "value" : "Les branches locale et distante ont divergé"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Le filiali locali e remote divergevano"
+            "value" : "Il branch locale e quello remoto sono divergenti"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Oddziały lokalne i zdalne rozeszły się"
+            "value" : "Gałąź lokalna i zdalna się rozeszły"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filiais locais e remotas divergiram"
+            "value" : "Os branches local e remoto divergiram"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Lokale en afgelegen takken liepen uiteen"
+            "value" : "Lokale en remote branch lopen uiteen"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yerel ve uzak şubeler birbirinden ayrıldı"
+            "value" : "Yerel ve uzak dallar birbirinden ayrıldı"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Локальные и удаленные филиалы разошлись"
+            "value" : "Локальная и удалённая ветки разошлись"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "ローカル支店とリモート支店が分岐"
+            "value" : "ローカルブランチとリモートブランチが分岐しています"
           }
         },
         "zh-Hans" : {
@@ -95000,25 +95004,25 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "로컬 및 원격 지점이 분기됨"
+            "value" : "로컬 브랜치와 원격 브랜치가 갈라짐"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "وتباعدت الفروع المحلية والبعيدة"
+            "value" : "تباعد الفرعان المحلي والبعيد"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניפים מקומיים ומרוחקים התפצלו"
+            "value" : "הענף המקומי והענף המרוחק התפצלו"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "مقامی اور دور دراز کی شاخیں الگ ہو گئیں۔"
+            "value" : "مقامی اور ریموٹ برانچیں الگ ہو گئی ہیں"
           }
         },
         "zh-Hant" : {
@@ -95046,13 +95050,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Lokale Niederlassung vor entfernter Niederlassung"
+            "value" : "Lokaler Branch ist dem Remote-Branch voraus"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Sucursal local por delante de la remota"
+            "value" : "Rama local por delante de la remota"
           }
         },
         "fa" : {
@@ -95064,49 +95068,49 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Branche locale avant la succursale distante"
+            "value" : "Branche locale en avance sur la branche distante"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filiale locale prima che remota"
+            "value" : "Branch locale più avanti di quello remoto"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Oddział lokalny przed zdalnym"
+            "value" : "Gałąź lokalna wyprzedza zdalną"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filial local à frente da remota"
+            "value" : "Branch local à frente do remoto"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Lokale vestiging vóór op afstand"
+            "value" : "Lokale branch loopt voor op remote"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yerel şube uzaktan kumandanın önünde"
+            "value" : "Yerel dal uzak dalın ilerisinde"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Местное отделение опережает удаленное"
+            "value" : "Локальная ветка опережает удалённую"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "リモートよりも先にローカルブランチ"
+            "value" : "ローカルブランチがリモートより進んでいます"
           }
         },
         "zh-Hans" : {
@@ -95118,25 +95122,25 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "원격보다 로컬 지점이 앞서다"
+            "value" : "로컬 브랜치가 원격보다 앞섬"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "الفرع المحلي قبل البعيد"
+            "value" : "الفرع المحلي متقدم على البعيد"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניף מקומי לפני מרחוק"
+            "value" : "הענף המקומי מקדים את המרוחק"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "ریموٹ سے آگے مقامی شاخ"
+            "value" : "مقامی برانچ ریموٹ سے آگے ہے"
           }
         },
         "zh-Hant" : {
@@ -95164,13 +95168,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Es liegen lokale Änderungen vor und der Remote-Zweig wurde vorangetrieben"
+            "value" : "Es gibt lokale Änderungen und der Remote-Branch ist voraus"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Existen cambios locales y la sucursal remota avanzó"
+            "value" : "Hay cambios locales y la rama remota ha avanzado"
           }
         },
         "fa" : {
@@ -95182,49 +95186,49 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Des changements locaux existent et la succursale distante a progressé"
+            "value" : "Il y a des modifications locales et la branche distante a avancé"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Esistono cambiamenti locali e la filiale remota è andata avanti"
+            "value" : "Ci sono modifiche locali e il branch remoto è andato avanti"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Istnieją zmiany lokalne i oddział zdalny został przesunięty do przodu"
+            "value" : "Są lokalne zmiany, a gałąź zdalna poszła naprzód"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Existem mudanças locais e a filial remota avançou"
+            "value" : "Há alterações locais e o branch remoto avançou"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Er zijn lokale veranderingen en externe vestigingen zijn vooruit gegaan"
+            "value" : "Er zijn lokale wijzigingen en de remote branch loopt voor"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yerel değişiklikler mevcut ve uzak şube ileriye taşındı"
+            "value" : "Yerel değişiklikler var ve uzak dal ilerledi"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Локальные изменения существуют, и удаленный филиал продвигается вперед"
+            "value" : "Есть локальные изменения, а удалённая ветка ушла вперёд"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "ローカルの変更が存在し、リモート ブランチが先に移動されました"
+            "value" : "ローカルの変更があり、リモートブランチが先に進んでいます"
           }
         },
         "zh-Hans" : {
@@ -95236,25 +95240,25 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "로컬 변경 사항이 존재하고 원격 분기가 앞으로 이동되었습니다."
+            "value" : "로컬 변경 사항이 있고 원격 브랜치가 앞서 있음"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "توجد تغييرات محلية وتم المضي قدمًا في الفرع البعيد"
+            "value" : "توجد تغييرات محلية والفرع البعيد متقدم"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "קיימים שינויים מקומיים והסניף המרוחק התקדם"
+            "value" : "קיימים שינויים מקומיים והענף המרוחק התקדם"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "مقامی تبدیلیاں موجود ہیں اور دور دراز کی شاخ آگے بڑھ گئی۔"
+            "value" : "مقامی تبدیلیاں موجود ہیں اور ریموٹ برانچ آگے بڑھ گئی ہے"
           }
         },
         "zh-Hant" : {
@@ -95306,7 +95310,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Il repository locale presenta modifiche non salvate"
+            "value" : "Il repository locale contiene modifiche senza commit"
           }
         },
         "pl" : {
@@ -95330,7 +95334,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yerel depoda taahhüt edilmemiş değişiklikler var"
+            "value" : "Yerel depoda commit edilmemiş değişiklikler var"
           }
         },
         "ru" : {
@@ -95360,7 +95364,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "يحتوي المستودع المحلي على تغييرات متاحة"
+            "value" : "يحتوي المستودع المحلي على تغييرات غير ملتزم بها"
           }
         },
         "he" : {
@@ -95372,7 +95376,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "مقامی ریپوزٹری میں غیر ارتکاب تبدیلیاں ہیں۔"
+            "value" : "مقامی ریپوزٹری میں غیر کمٹ شدہ تبدیلیاں ہیں"
           }
         },
         "zh-Hant" : {
@@ -102224,13 +102228,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Neue Filiale"
+            "value" : "Neuer Branch"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nueva sucursal"
+            "value" : "Nueva rama"
           }
         },
         "fa" : {
@@ -102242,61 +102246,61 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nouvelle succursale"
+            "value" : "Nouvelle branche"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nuova filiale"
+            "value" : "Nuovo branch"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nowy oddział"
+            "value" : "Nowa gałąź"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nova Filial"
+            "value" : "Novo branch"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nieuwe vestiging"
+            "value" : "Nieuwe branch"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yeni Şube"
+            "value" : "Yeni Dal"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Новый филиал"
+            "value" : "Новая ветка"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新しい支店"
+            "value" : "新しいブランチ"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新分行"
+            "value" : "新建分支"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "새로운 지점"
+            "value" : "새 브랜치"
           }
         },
         "ar" : {
@@ -102308,7 +102312,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניף חדש"
+            "value" : "ענף חדש"
           }
         },
         "ur" : {
@@ -102320,13 +102324,13 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新分行"
+            "value" : "新增分支"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新分行"
+            "value" : "新增分支"
           }
         },
         "uk" : {
@@ -102969,13 +102973,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Neue Filiale..."
+            "value" : "Neuer Branch..."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nueva sucursal..."
+            "value" : "Nueva rama..."
           }
         },
         "fa" : {
@@ -102987,61 +102991,61 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nouvelle succursale..."
+            "value" : "Nouvelle branche..."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nuova filiale..."
+            "value" : "Nuovo branch..."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nowy oddział..."
+            "value" : "Nowa gałąź..."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nova filial..."
+            "value" : "Novo branch..."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Nieuwe vestiging..."
+            "value" : "Nieuwe branch..."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yeni şube..."
+            "value" : "Yeni dal..."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Новый филиал..."
+            "value" : "Новая ветка..."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新しい支店..."
+            "value" : "新しいブランチ..."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新分行..."
+            "value" : "新建分支..."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "새로운 지점..."
+            "value" : "새 브랜치..."
           }
         },
         "ar" : {
@@ -103053,25 +103057,25 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניף חדש..."
+            "value" : "ענף חדש..."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "نئی شاخ..."
+            "value" : "نئی برانچ..."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新分行..."
+            "value" : "新增分支..."
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新分行..."
+            "value" : "新增分支..."
           }
         },
         "uk" : {
@@ -118144,13 +118148,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ziehen"
+            "value" : "Pullen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "tirar"
+            "value" : "Hacer pull"
           }
         },
         "fa" : {
@@ -118168,55 +118172,55 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tirare"
+            "value" : "Pull"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pociągnij"
+            "value" : "Ściągnij"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Puxar"
+            "value" : "Fazer pull"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Trek"
+            "value" : "Pullen"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Çekme"
+            "value" : "Pull Et"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Потянуть"
+            "value" : "Подтянуть"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "引く"
+            "value" : "プル"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "拉动"
+            "value" : "拉取"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "당기기"
+            "value" : "풀"
           }
         },
         "ar" : {
@@ -118228,25 +118232,25 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "משוך"
+            "value" : "משיכה"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "کھینچنا"
+            "value" : "پل کریں"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "拉動"
+            "value" : "拉取"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "拉動"
+            "value" : "拉取"
           }
         },
         "uk" : {
@@ -118262,13 +118266,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Remote-Änderungen abrufen?"
+            "value" : "Remote-Änderungen pullen?"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "¿Hacer cambios remotos?"
+            "value" : "¿Hacer pull de los cambios remotos?"
           }
         },
         "fa" : {
@@ -118280,43 +118284,43 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Extraire les modifications à distance ?"
+            "value" : "Tirer les modifications distantes ?"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Eseguire modifiche remote?"
+            "value" : "Eseguire il pull delle modifiche remote?"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Wyciągnąć zdalne zmiany?"
+            "value" : "Ściągnąć zdalne zmiany?"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Extrair alterações remotas?"
+            "value" : "Fazer pull das alterações remotas?"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Wijzigingen op afstand intrekken?"
+            "value" : "Remote wijzigingen pullen?"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Uzaktan Değişiklikler Çekilsin mi?"
+            "value" : "Uzak Değişiklikler Pull Edilsin mi?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Получить удаленные изменения?"
+            "value" : "Подтянуть изменения из удалённого репозитория?"
           }
         },
         "ja" : {
@@ -118334,25 +118338,25 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "원격 변경 사항을 가져오시겠습니까?"
+            "value" : "원격 변경 사항을 풀할까요?"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "سحب التغييرات عن بعد؟"
+            "value" : "سحب التغييرات من المستودع البعيد؟"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "למשוך שינויים מרחוק?"
+            "value" : "למשוך שינויים מהמאגר המרוחק?"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "ریموٹ تبدیلیاں ھیںچو؟"
+            "value" : "ریموٹ تبدیلیاں پل کریں؟"
           }
         },
         "zh-Hant" : {
@@ -118380,13 +118384,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Komplett ziehen"
+            "value" : "Pull abgeschlossen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tirar completo"
+            "value" : "Pull completado"
           }
         },
         "fa" : {
@@ -118398,43 +118402,43 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tirer terminé"
+            "value" : "Pull terminé"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tirare completo"
+            "value" : "Pull completato"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pociągnij w całości"
+            "value" : "Ściąganie zakończone"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Puxar concluído"
+            "value" : "Pull concluído"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Trek compleet"
+            "value" : "Pull voltooid"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Çekme tamamlandı"
+            "value" : "Pull tamamlandı"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Вытащить завершено"
+            "value" : "Подтягивание завершено"
           }
         },
         "ja" : {
@@ -118464,13 +118468,13 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "משוך שלם"
+            "value" : "המשיכה הושלמה"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "کھینچنا مکمل"
+            "value" : "پل مکمل"
           }
         },
         "zh-Hant" : {
@@ -118498,13 +118502,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull verwendet nur den schnellen Vorlauf und erstellt keinen Zusammenführungs-Commit."
+            "value" : "Pull verwendet nur Fast-Forward und erstellt keinen Merge-Commit."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull utiliza solo avance rápido y no creará una confirmación de fusión."
+            "value" : "El pull usa solo fast-forward y no creará un commit de fusión."
           }
         },
         "fa" : {
@@ -118516,73 +118520,73 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull utilise uniquement l'avance rapide et ne créera pas de validation de fusion."
+            "value" : "Le pull utilise uniquement le fast-forward et ne créera pas de commit de fusion."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull utilizza solo l'avanzamento veloce e non creerà un commit di unione."
+            "value" : "Il pull usa solo il fast-forward e non creerà un commit di merge."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull używa tylko szybkiego przewijania do przodu i nie tworzy zatwierdzenia scalającego."
+            "value" : "Ściąganie używa tylko trybu fast-forward i nie utworzy commita scalającego."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull usa apenas avanço rápido e não criará um commit de mesclagem."
+            "value" : "O pull usa apenas fast-forward e não criará um commit de merge."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull gebruikt alleen fast forward en zal geen merge commit creëren."
+            "value" : "Pull gebruikt alleen fast-forward en maakt geen mergecommit."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Çekme yalnızca hızlı ileri sarmayı kullanır ve birleştirme taahhüdü oluşturmaz."
+            "value" : "Pull yalnızca fast-forward kullanır ve birleştirme commit’i oluşturmaz."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull использует только перемотку вперед и не создает коммит слияния."
+            "value" : "Подтягивание выполняется только в режиме fast-forward и не создаёт коммит слияния."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "プルでは早送りのみが使用され、マージ コミットは作成されません。"
+            "value" : "プルは fast-forward のみを使用し、マージコミットは作成しません。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull 仅使用快进，不会创建合并提交。"
+            "value" : "拉取仅使用快进，不会创建合并提交。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull은 빨리 감기만 사용하며 병합 커밋을 생성하지 않습니다."
+            "value" : "풀은 fast-forward만 사용하며 병합 커밋을 만들지 않습니다."
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "يستخدم السحب التقديم السريع فقط ولن يؤدي إلى إنشاء التزام دمج."
+            "value" : "يستخدم السحب أسلوب fast-forward فقط ولن ينشئ التزام دمج."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull משתמש בהילוך מהיר בלבד ולא תיצור התחייבות למיזוג."
+            "value" : "המשיכה משתמשת ב-fast-forward בלבד ולא תיצור התחייבות מיזוג."
           }
         },
         "ur" : {
@@ -118594,13 +118598,13 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull 僅使用快轉，不會建立合併提交。"
+            "value" : "拉取僅使用快轉，不會建立合併提交。"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pull 僅使用快轉，不會建立合併提交。"
+            "value" : "拉取僅使用快轉，不會建立合併提交。"
           }
         },
         "uk" : {
@@ -118616,13 +118620,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ziehen..."
+            "value" : "Wird gepullt..."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tirando..."
+            "value" : "Haciendo pull..."
           }
         },
         "fa" : {
@@ -118634,67 +118638,67 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tirer..."
+            "value" : "Pull en cours..."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tirando..."
+            "value" : "Pull in corso..."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ciągnięcie..."
+            "value" : "Ściąganie..."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Puxando..."
+            "value" : "Fazendo pull..."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Trekken..."
+            "value" : "Pullen..."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Çekiliyor..."
+            "value" : "Pull ediliyor..."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Тяну..."
+            "value" : "Подтягивание..."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "引っ張っている..."
+            "value" : "プル中..."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "拉..."
+            "value" : "正在拉取..."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "당기는 중..."
+            "value" : "풀 중..."
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "سحب..."
+            "value" : "جارٍ السحب..."
           }
         },
         "he" : {
@@ -118706,19 +118710,19 @@
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "کھینچ رہا ہے..."
+            "value" : "پل ہو رہا ہے..."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "拉..."
+            "value" : "正在拉取..."
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "拉..."
+            "value" : "正在拉取..."
           }
         },
         "uk" : {
@@ -118970,13 +118974,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Drücken"
+            "value" : "Pushen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "empujar"
+            "value" : "Hacer push"
           }
         },
         "fa" : {
@@ -118994,37 +118998,37 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Spingi"
+            "value" : "Push"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pchnij"
+            "value" : "Wypchnij"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Empurrar"
+            "value" : "Fazer push"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Duwen"
+            "value" : "Pushen"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "İt"
+            "value" : "Push Et"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Нажмите"
+            "value" : "Отправить"
           }
         },
         "ja" : {
@@ -119036,7 +119040,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "推"
+            "value" : "推送"
           }
         },
         "ko" : {
@@ -119048,31 +119052,31 @@
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "ادفع"
+            "value" : "دفع"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "לדחוף"
+            "value" : "דחיפה"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "دھکا"
+            "value" : "پش کریں"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "推"
+            "value" : "推送"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "推"
+            "value" : "推送"
           }
         },
         "uk" : {
@@ -119083,7 +119087,7 @@
         }
       }
     },
-    "Push %@ to its upstream remote, or to origin as a new upstream branch if it has none?" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ auf die Upstream-Remote pushen oder, falls keine vorhanden ist, als neuen Upstream-Zweig auf origin?" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "¿Enviar %@ a su remoto upstream o, si no tiene uno, a origin como nueva rama upstream?" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ارسال %@ به مخزن بالادست، یا در صورت نداشتن آن، به origin به‌عنوان شاخه بالادست جدید؟" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Pousser %@ vers son dépôt distant en amont, ou vers origin comme nouvelle branche en amont s’il n’en a pas ?" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Eseguire il push di %@ sul remoto upstream o, se non ne ha uno, su origin come nuovo ramo upstream?" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wypchnąć %@ do zdalnego repozytorium nadrzędnego, a jeśli go nie ma, do origin jako nową gałąź nadrzędną?" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Enviar %@ para o remoto upstream ou, se não houver um, para origin como nova ramificação upstream?" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ naar de upstream-remote pushen, of naar origin als nieuwe upstream-tak als die er niet is?" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ yukarı akış uzak deposuna gönderilsin mi? Yukarı akışı yoksa origin’e yeni bir yukarı akış dalı olarak gönderilir." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Отправить %@ в вышестоящий удалённый репозиторий или, если его нет, в origin как новую вышестоящую ветку?" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ を上流のリモートにプッシュしますか？上流がない場合は、新しい上流ブランチとして origin にプッシュします。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "将 %@ 推送到其上游远程？如果没有上游，则作为新的上游分支推送到 origin。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "%@을(를) 업스트림 원격으로 푸시할까요? 업스트림이 없으면 새 업스트림 브랜치로 origin에 푸시합니다." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "هل تريد دفع %@ إلى المستودع البعيد الأصلي، أو إلى origin كفرع أصلي جديد إن لم يكن له واحد؟" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "לדחוף את %@ למאגר המרוחק במעלה הזרם, או ל‑origin כענף חדש במעלה הזרם אם אין לו כזה?" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ کو اس کے اپ اسٹریم ریموٹ پر پش کریں، یا اگر کوئی نہیں ہے تو نئی اپ اسٹریم برانچ کے طور پر origin پر؟" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "將 %@ 推送到其上游遠端？如果沒有上游，則作為新的上游分支推送到 origin。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "將 %@ 推送到其上游遠端？如果沒有上游，則作為新的上游分支推送到 origin。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Надіслати %@ у його віддалену upstream-гілку або, якщо її немає, в origin як нову upstream-гілку?" } } } },
+    "Push %@ to its upstream remote, or to origin as a new upstream branch if it has none?" : { "localizations" : { "de" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ auf die Upstream-Remote pushen oder, falls keine vorhanden ist, als neuen Upstream-Branch auf origin?" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "¿Enviar %@ a su remoto upstream o, si no tiene uno, a origin como nueva rama upstream?" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "ارسال %@ به مخزن بالادست، یا در صورت نداشتن آن، به origin به‌عنوان شاخه بالادست جدید؟" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Pousser %@ vers son dépôt distant en amont, ou vers origin comme nouvelle branche en amont s’il n’en a pas ?" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Eseguire il push di %@ sul remoto upstream o, se non ne ha uno, su origin come nuovo branch upstream?" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Wypchnąć %@ do zdalnego repozytorium nadrzędnego, a jeśli go nie ma, do origin jako nową gałąź nadrzędną?" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Fazer push de %@ para o remoto upstream ou, se não houver um, para origin como novo branch upstream?" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ naar de upstream-remote pushen, of naar origin als nieuwe upstream-branch als die er niet is?" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ yukarı akış uzak deposuna gönderilsin mi? Yukarı akışı yoksa origin’e yeni bir yukarı akış dalı olarak gönderilir." } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Отправить %@ в вышестоящий удалённый репозиторий или, если его нет, в origin как новую вышестоящую ветку?" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ を上流のリモートにプッシュしますか？上流がない場合は、新しい上流ブランチとして origin にプッシュします。" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "将 %@ 推送到其上游远程？如果没有上游，则作为新的上游分支推送到 origin。" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "%@을(를) 업스트림 원격으로 푸시할까요? 업스트림이 없으면 새 업스트림 브랜치로 origin에 푸시합니다." } }, "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "هل تريد دفع %@ إلى المستودع البعيد الأصلي، أو إلى origin كفرع أصلي جديد إن لم يكن له واحد؟" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "לדחוף את %@ למאגר המרוחק במעלה הזרם, או ל‑origin כענף חדש במעלה הזרם אם אין לו כזה?" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ کو اس کے اپ اسٹریم ریموٹ پر پش کریں، یا اگر کوئی نہیں ہے تو نئی اپ اسٹریم برانچ کے طور پر origin پر؟" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "將 %@ 推送到其上游遠端？如果沒有上游，則作為新的上游分支推送到 origin。" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "將 %@ 推送到其上游遠端？如果沒有上游，則作為新的上游分支推送到 origin。" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Надіслати %@ у його віддалену upstream-гілку або, якщо її немає, в origin як нову upstream-гілку?" } } } },
     "Push Local Commits?" : {
       "localizations" : {
         "de" : {
@@ -119095,7 +119099,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "¿Impulsar compromisos locales?"
+            "value" : "¿Hacer push de los commits locales?"
           }
         },
         "fa" : {
@@ -119113,19 +119117,19 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Spingere i commit locali?"
+            "value" : "Eseguire il push dei commit locali?"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Wcisnąć lokalne zatwierdzenie?"
+            "value" : "Wypchnąć lokalne commity?"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Enviar commits locais?"
+            "value" : "Fazer push dos commits locais?"
           }
         },
         "nl" : {
@@ -119137,13 +119141,13 @@
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yerel Taahhütler Zorlansın mı?"
+            "value" : "Yerel Commit’ler Push Edilsin mi?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Нажимать локальные коммиты?"
+            "value" : "Отправить локальные коммиты?"
           }
         },
         "ja" : {
@@ -119179,7 +119183,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "مقامی وعدوں کو آگے بڑھانا؟"
+            "value" : "مقامی کمٹس پش کریں؟"
           }
         },
         "zh-Hant" : {
@@ -119214,7 +119218,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Empuje completo"
+            "value" : "Push completado"
           }
         },
         "fa" : {
@@ -119226,19 +119230,19 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pousser terminé"
+            "value" : "Push terminé"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Premere per completare"
+            "value" : "Push completato"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Wciśnięcie zakończone"
+            "value" : "Wypychanie zakończone"
           }
         },
         "pt-BR" : {
@@ -119250,19 +119254,19 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Druk compleet"
+            "value" : "Push voltooid"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tamamlandı"
+            "value" : "Push tamamlandı"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Нажать завершить"
+            "value" : "Отправка завершена"
           }
         },
         "ja" : {
@@ -119292,7 +119296,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "דחיפה השלמה"
+            "value" : "הדחיפה הושלמה"
           }
         },
         "ur" : {
@@ -119329,13 +119333,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Schieben..."
+            "value" : "Wird gepusht..."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Empujando..."
+            "value" : "Haciendo push..."
           }
         },
         "fa" : {
@@ -119347,67 +119351,67 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pousser..."
+            "value" : "Push en cours..."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Spingendo..."
+            "value" : "Push in corso..."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pchanie..."
+            "value" : "Wypychanie..."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Empurrando..."
+            "value" : "Fazendo push..."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Duwen..."
+            "value" : "Pushen..."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "İtiyorum..."
+            "value" : "Push ediliyor..."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Толкаю..."
+            "value" : "Отправка..."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "押しています..."
+            "value" : "プッシュ中..."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "推..."
+            "value" : "正在推送..."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "밀고 있는 중..."
+            "value" : "푸시 중..."
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "دفع..."
+            "value" : "جارٍ الدفع..."
           }
         },
         "he" : {
@@ -119419,19 +119423,19 @@
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "دھکیل رہا ہے..."
+            "value" : "پش ہو رہا ہے..."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "推..."
+            "value" : "正在推送..."
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "推..."
+            "value" : "正在推送..."
           }
         },
         "uk" : {
@@ -124885,13 +124889,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filialliste neu laden"
+            "value" : "Branch-Liste neu laden"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Recargar lista de sucursales"
+            "value" : "Recargar lista de ramas"
           }
         },
         "fa" : {
@@ -124903,43 +124907,43 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Recharger la liste des succursales"
+            "value" : "Recharger la liste des branches"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ricarica l'elenco delle filiali"
+            "value" : "Ricarica l’elenco dei branch"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Załaduj ponownie listę oddziałów"
+            "value" : "Załaduj ponownie listę gałęzi"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Recarregar lista de filiais"
+            "value" : "Recarregar lista de branches"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Vertakkingslijst opnieuw laden"
+            "value" : "Branchlijst opnieuw laden"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Şube listesini yeniden yükle"
+            "value" : "Dal listesini yeniden yükle"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Обновить список филиалов"
+            "value" : "Обновить список веток"
           }
         },
         "ja" : {
@@ -124957,7 +124961,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "지점 목록 새로고침"
+            "value" : "브랜치 목록 새로고침"
           }
         },
         "ar" : {
@@ -124969,7 +124973,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "טען מחדש את רשימת הסניפים"
+            "value" : "טעינה מחדש של רשימת הענפים"
           }
         },
         "ur" : {
@@ -125003,7 +125007,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Fernbedienung"
+            "value" : "Remote"
           }
         },
         "es" : {
@@ -125021,7 +125025,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "À distance"
+            "value" : "Distant"
           }
         },
         "it" : {
@@ -125045,13 +125049,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Op afstand"
+            "value" : "Remote"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Uzaktan"
+            "value" : "Uzak"
           }
         },
         "ru" : {
@@ -125087,7 +125091,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "מרחוק"
+            "value" : "מרוחק"
           }
         },
         "ur" : {
@@ -125121,13 +125125,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Remote-Zweig vor lokalem Zweig"
+            "value" : "Remote-Branch ist dem lokalen Branch voraus"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Sucursal remota por delante de la sucursal local"
+            "value" : "Rama remota por delante de la rama local"
           }
         },
         "fa" : {
@@ -125139,49 +125143,49 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Branche distante avant la succursale locale"
+            "value" : "Branche distante en avance sur la branche locale"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filiale remota prima della filiale locale"
+            "value" : "Branch remoto più avanti di quello locale"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Oddział zdalny przed oddziałem lokalnym"
+            "value" : "Gałąź zdalna wyprzedza lokalną"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filial remota à frente da filial local"
+            "value" : "Branch remoto à frente do branch local"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filiaal op afstand vóór lokaal filiaal"
+            "value" : "Remote branch loopt voor op lokale branch"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Yerel şubenin önünde uzak şube"
+            "value" : "Uzak dal yerel dalın ilerisinde"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Удаленная ветка перед локальной веткой"
+            "value" : "Удалённая ветка опережает локальную"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "リモートブランチがローカルブランチよりも先にある"
+            "value" : "リモートブランチがローカルブランチより進んでいます"
           }
         },
         "zh-Hans" : {
@@ -125193,25 +125197,25 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "로컬 지점보다 원격 지점이 먼저"
+            "value" : "원격 브랜치가 로컬 브랜치보다 앞섬"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "فرع بعيد قبل الفرع المحلي"
+            "value" : "الفرع البعيد متقدم على الفرع المحلي"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "סניף מרוחק לפני סניף מקומי"
+            "value" : "הענף המרוחק מקדים את הענף המקומי"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "مقامی شاخ سے آگے دور دراز کی شاخ"
+            "value" : "ریموٹ برانچ مقامی برانچ سے آگے ہے"
           }
         },
         "zh-Hant" : {
@@ -133948,61 +133952,61 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Filialen durchsuchen"
+            "value" : "Branches durchsuchen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Buscar sucursales"
+            "value" : "Buscar ramas"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "جستجوی انشعاب‌ها"
+            "value" : "جستجوی شاخه‌ها"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Rechercher des succursales"
+            "value" : "Rechercher des branches"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Cerca filiali"
+            "value" : "Cerca branch"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Szukaj oddziałów"
+            "value" : "Szukaj gałęzi"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Pesquisar filiais"
+            "value" : "Pesquisar branches"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Zoek takken"
+            "value" : "Branches zoeken"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Şube ara"
+            "value" : "Dal ara"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Поиск филиалов"
+            "value" : "Поиск веток"
           }
         },
         "ja" : {
@@ -134014,13 +134018,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "搜寻分行"
+            "value" : "搜索分支"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "지점 검색"
+            "value" : "브랜치 검색"
           }
         },
         "ar" : {
@@ -134032,25 +134036,25 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "חפש סניפים"
+            "value" : "חיפוש ענפים"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "شاخیں تلاش کریں۔"
+            "value" : "برانچیں تلاش کریں"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "搜尋分行"
+            "value" : "搜尋分支"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "搜尋分行"
+            "value" : "搜尋分支"
           }
         },
         "uk" : {
@@ -145070,7 +145074,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Verstecken und wechseln"
+            "value" : "Stashen und wechseln"
           }
         },
         "es" : {
@@ -145088,7 +145092,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Cachette et changement"
+            "value" : "Remiser et changer"
           }
         },
         "it" : {
@@ -145106,13 +145110,13 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Esconder e trocar"
+            "value" : "Guardar e trocar"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Opbergen en schakelaar"
+            "value" : "Stashen en wisselen"
           }
         },
         "tr" : {
@@ -145124,37 +145128,37 @@
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Тайник и переключатель"
+            "value" : "Спрятать и переключиться"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "スタッシュ＆スイッチ"
+            "value" : "スタッシュして切り替え"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "储藏室和开关"
+            "value" : "贮藏并切换"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "보관함 및 스위치"
+            "value" : "스태시 후 전환"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "خبأ والتبديل"
+            "value" : "تخزين مؤقت وتبديل"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Stash & Switch"
+            "value" : "שמירה זמנית ומעבר"
           }
         },
         "ur" : {
@@ -145166,13 +145170,13 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "儲藏室和開關"
+            "value" : "儲藏並切換"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "儲藏室和開關"
+            "value" : "儲藏並切換"
           }
         },
         "uk" : {
@@ -149849,7 +149853,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Der Zweig wurde geändert, die gespeicherten Änderungen konnten jedoch nicht wiederhergestellt werden."
+            "value" : "Der Branch wurde gewechselt, aber die gespeicherten Änderungen konnten nicht wiederhergestellt werden."
           }
         },
         "es" : {
@@ -149873,25 +149877,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Il ramo è cambiato, ma non è stato possibile ripristinare le modifiche salvate."
+            "value" : "Il branch è cambiato, ma non è stato possibile ripristinare le modifiche salvate."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Oddział został zmieniony, ale zapisanych zmian nie można było przywrócić."
+            "value" : "Gałąź została zmieniona, ale zapisanych zmian nie można było przywrócić."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "A ramificação foi alterada, mas as alterações salvas não puderam ser restauradas."
+            "value" : "O branch mudou, mas as alterações salvas não puderam ser restauradas."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "De vertakking is gewijzigd, maar de opgeslagen wijzigingen kunnen niet worden hersteld."
+            "value" : "De branch is gewijzigd, maar de opgeslagen wijzigingen konden niet worden hersteld."
           }
         },
         "tr" : {
@@ -149921,7 +149925,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "분기가 변경되었지만 저장된 변경 사항을 복원할 수 없습니다."
+            "value" : "브랜치가 변경되었지만 저장된 변경 사항을 복원할 수 없습니다."
           }
         },
         "ar" : {
@@ -149933,7 +149937,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "הסניף השתנה, אך לא ניתן היה לשחזר את השינויים השמורים."
+            "value" : "הענף השתנה, אך לא ניתן היה לשחזר את השינויים השמורים."
           }
         },
         "ur" : {
@@ -160207,7 +160211,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Dieser Arbeitsbereich enthält nicht festgeschriebene Änderungen. Speichern Sie sie vorübergehend, wechseln Sie die Zweige und stellen Sie dann alle gespeicherten Änderungen für den Zielzweig wieder her."
+            "value" : "Dieser Arbeitsbereich enthält nicht committete Änderungen. Speichere sie vorübergehend, wechsle den Branch und stelle dann alle gespeicherten Änderungen für den Ziel-Branch wieder her."
           }
         },
         "es" : {
@@ -160231,7 +160235,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Quest'area di lavoro presenta modifiche non confermate. Salvali temporaneamente, cambia ramo, quindi ripristina eventuali modifiche salvate per il ramo di destinazione."
+            "value" : "Quest’area di lavoro contiene modifiche senza commit. Salvale temporaneamente, cambia branch, quindi ripristina eventuali modifiche salvate per il branch di destinazione."
           }
         },
         "pl" : {
@@ -160243,19 +160247,19 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Este espaço de trabalho tem alterações não confirmadas. Salve-os temporariamente, troque de ramificação e restaure as alterações salvas na ramificação de destino."
+            "value" : "Este espaço de trabalho tem alterações sem commit. Salve-as temporariamente, troque de branch e depois restaure as alterações salvas do branch de destino."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Deze werkruimte bevat niet-vastgelegde wijzigingen. Sla ze tijdelijk op, wissel van vertakking en herstel vervolgens alle opgeslagen wijzigingen voor de doelvertakking."
+            "value" : "Deze werkruimte bevat niet-gecommitte wijzigingen. Sla ze tijdelijk op, wissel van branch en herstel daarna eventuele opgeslagen wijzigingen voor de doelbranch."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Bu çalışma alanında kaydedilmemiş değişiklikler var. Bunları geçici olarak kaydedin, dalları değiştirin ve ardından hedef dal için kaydedilen değişiklikleri geri yükleyin."
+            "value" : "Bu çalışma alanında commit edilmemiş değişiklikler var. Bunları geçici olarak kaydedin, dal değiştirin ve ardından hedef dal için kaydedilen değişiklikleri geri yükleyin."
           }
         },
         "ru" : {
@@ -160279,25 +160283,25 @@
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "이 작업공간에는 커밋되지 않은 변경사항이 있습니다. 임시로 저장하고 분기를 전환한 다음 대상 분기에 대해 저장된 변경 사항을 복원합니다."
+            "value" : "이 작업공간에는 커밋되지 않은 변경 사항이 있습니다. 임시로 저장하고 브랜치를 전환한 다음 대상 브랜치에 저장된 변경 사항을 복원합니다."
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "تحتوي مساحة العمل هذه على تغييرات متاحة. احفظها مؤقتًا، وقم بتبديل الفروع، ثم قم باستعادة أي تغييرات محفوظة للفرع الوجهة."
+            "value" : "تحتوي مساحة العمل هذه على تغييرات غير ملتزم بها. احفظها مؤقتًا، وبدّل الفرع، ثم استعد أي تغييرات محفوظة للفرع الوجهة."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "בסביבת העבודה הזו יש שינויים לא מחויבים. שמור אותם באופן זמני, החלף סניפים ואז שחזר את כל השינויים השמורים עבור סניף היעד."
+            "value" : "בסביבת העבודה הזו יש שינויים לא מחויבים. שמור אותם באופן זמני, החלף ענף ואז שחזר את השינויים השמורים עבור ענף היעד."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "اس ورک اسپیس میں غیر منظم تبدیلیاں ہیں۔ انہیں عارضی طور پر محفوظ کریں، شاخوں کو تبدیل کریں، پھر منزل کی شاخ کے لیے کسی بھی محفوظ شدہ تبدیلی کو بحال کریں۔"
+            "value" : "اس ورک اسپیس میں غیر کمٹ شدہ تبدیلیاں ہیں۔ انہیں عارضی طور پر محفوظ کریں، برانچ تبدیل کریں، پھر منزل کی برانچ کے لیے محفوظ شدہ تبدیلیاں بحال کریں۔"
           }
         },
         "zh-Hant" : {
@@ -163101,7 +163105,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Modifiche non vincolate"
+            "value" : "Modifiche senza commit"
           }
         },
         "pl" : {
@@ -163125,7 +163129,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Taahhüt Edilmemiş Değişiklikler"
+            "value" : "Commit Edilmemiş Değişiklikler"
           }
         },
         "ru" : {
@@ -163167,7 +163171,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "غیر منظم تبدیلیاں"
+            "value" : "غیر کمٹ شدہ تبدیلیاں"
           }
         },
         "zh-Hant" : {

@@ -55,7 +55,7 @@ struct GitTurnChangesCard: View {
             Spacer(minLength: 8)
 
             if !summary.diffFiles.isEmpty {
-                headerButton(systemImage: "arrow.up.right", accessibility: "Open diff") {
+                headerButton(systemImage: "arrow.up.right", accessibility: String(localized: "Open diff")) {
                     AppHaptics.play(.light)
                     onOpenAll()
                 }

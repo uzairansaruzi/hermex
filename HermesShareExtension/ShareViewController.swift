@@ -64,7 +64,7 @@ final class ShareViewController: UIViewController {
         }
 
         guard let directory = HermesShareDraft.containerURL() else {
-            showStatus("Could not access Hermex storage.")
+            showStatus(String(localized: "Could not access Hermex storage."))
             completeRequest(after: 0.8)
             return
         }
@@ -77,7 +77,7 @@ final class ShareViewController: UIViewController {
                 in: directory
             )
         } catch {
-            showStatus("Could not save shared content.")
+            showStatus(String(localized: "Could not save shared content."))
             completeRequest(after: 0.8)
             return
         }
@@ -145,7 +145,7 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        showStatus("Shared content saved. Open Hermex manually.")
+        showStatus(String(localized: "Shared content saved. Open Hermex manually."))
         completeRequest(after: 1.5)
     }
 
