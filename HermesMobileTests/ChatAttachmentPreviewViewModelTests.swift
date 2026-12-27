@@ -39,6 +39,20 @@ final class ChatAttachmentPreviewViewModelTests: APIClientTestCase {
         XCTAssertEqual(data, audio)
     }
 
+    func testTransportStreamDecodedAsTextByTheServerShowsNoPreview() async throws {
+        let client = makeClient { request in
+            XCTAssertEqual(request.url?.path, "/api/file")
+            return apiTestJSONResponse(#"{"content": "G@\u0011\u0010\u0000B\ufffd%"}"#, for: request)
+        }
+        let viewModel = try makeViewModel(name: "clip.ts", client: client)
+
+        await viewModel.load()
+
+        guard case .unavailable = viewModel.preview else {
+            return XCTFail("A binary .ts shows No Preview, got \(String(describing: viewModel.preview))")
+        }
+    }
+
     func testZipAttachmentStaysUnavailableWithoutARequest() async throws {
         let client = makeClient { request in
             XCTFail("A zip must not download: \(request.url?.path ?? "")")

@@ -118,6 +118,7 @@ final class FilePreviewViewModel {
                 }
                 guard generation == loadGeneration, !Task.isCancelled else { return }
                 if file.isBinary {
+                    exportData = nil
                     preview = .unavailable(String(localized: "Preview is not available for this file type."))
                 } else {
                     exportData = file.isPreviewOnly ? nil : Data((file.content ?? "").utf8)

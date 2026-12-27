@@ -41,7 +41,8 @@ import UniformTypeIdentifiers
             export = Export(file: written)
             fileURL = written.url
             if decodesHTML { html = String(decoding: data, as: UTF8.self) }
-            if Self.typeScriptExtensions.contains(written.url.pathExtension.lowercased()), !data.contains(0) {
+            if Self.typeScriptExtensions.contains(written.url.pathExtension.lowercased()),
+               data.count <= Self.maximumSourceBytes, !data.contains(0) {
                 sourceText = String(data: data, encoding: .utf8)
             }
         } catch {
@@ -59,6 +60,7 @@ import UniformTypeIdentifiers
     }
 
     private static let typeScriptExtensions: Set<String> = ["cts", "mts", "ts"]
+    private static let maximumSourceBytes = 5 * 1024 * 1024
 }
 
 struct BotArtifactPreview: View {
