@@ -57,7 +57,8 @@ the agent or use App Store Connect directly.
      submission, so a refresh lands before step 6.
    - Phased release: on or off, with a recommendation.
 3. **Changelog PR**, titled `chore(release): Hermex <version> changelog`,
-   writes the `## [<version>.0] - Unreleased` entry:
+   writes the `## [<version>.0]` entry. Leave the date out: the release tag
+   keeps this heading for good, and step 9 adds the date on `master`.
    - When the release has a headline change, open with a short paragraph
      about it.
    - Use Added / Changed / Fixed / Security, user-visible changes only. Leave
@@ -104,9 +105,9 @@ the agent or use App Store Connect directly.
 9. **Close-out**, run right after the release:
    - Publish the draft release, or create it at the RC commit if there is
      none. This creates the `v<version>.0` tag.
-   - In one PR, date the changelog entry and bump every `MARKETING_VERSION`
-     to the next open milestone. If there is none, stop and ask. Merge the
-     PR once it is green.
+   - In one PR, date the changelog heading (`## [<version>.0] - YYYY-MM-DD`)
+     and bump every `MARKETING_VERSION` to the next open milestone. If there
+     is none, stop and ask. Merge the PR once it is green.
    - Open a uzairansar-site PR that sets `hermex.release` in `src/lib/site.ts`
      to the new version and a few words from the changelog's headline, or
      from its top Added items when there is none.
