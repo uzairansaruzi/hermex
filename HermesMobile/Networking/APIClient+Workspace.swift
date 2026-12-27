@@ -126,7 +126,9 @@ extension APIClient {
     }
 
     func file(sessionID: String, path: String) async throws -> FileResponse {
-        try await send(endpoint: .file(sessionID: sessionID, path: path), method: "GET")
+        var file: FileResponse = try await send(endpoint: .file(sessionID: sessionID, path: path), method: "GET")
+        file.isBinary = file.content?.utf8.contains(0) == true
+        return file
     }
 
     func rawFileData(sessionID: String, path: String) async throws -> Data {

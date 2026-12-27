@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
     private(set) var export: Export?
     private(set) var fileURL: URL?
     private(set) var html: String?
+    private(set) var sourceText: String?
     private(set) var errorMessage: String?
     private var generation = 0
 
@@ -40,6 +41,9 @@ import UniformTypeIdentifiers
             export = Export(file: written)
             fileURL = written.url
             if decodesHTML { html = String(decoding: data, as: UTF8.self) }
+            if Self.typeScriptExtensions.contains(written.url.pathExtension.lowercased()), !data.contains(0) {
+                sourceText = String(data: data, encoding: .utf8)
+            }
         } catch {
             guard !Task.isCancelled, owner == generation else { return }
             errorMessage = error.localizedDescription
@@ -51,8 +55,10 @@ import UniformTypeIdentifiers
         fileURL = nil
         export = nil
         html = nil
+        sourceText = nil
     }
 
+    private static let typeScriptExtensions: Set<String> = ["cts", "mts", "ts"]
 }
 
 struct BotArtifactPreview: View {
@@ -76,6 +82,8 @@ struct BotArtifactPreview: View {
             Group {
                 if let html = model.html {
                     HTMLReportSheetPage(html: html)
+                } else if let sourceText = model.sourceText {
+                    SourceFileSurface(content: sourceText, path: name, serverLanguage: nil, onRefresh: { attempt += 1 })
                 } else if let url = model.fileURL {
                     QuickLookFileView(url: url)
                 } else if let error = model.errorMessage {
