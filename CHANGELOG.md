@@ -7,7 +7,7 @@ Security sections per release.
 
 ## [Unreleased]
 
-## [2.7.0] - Unreleased
+## [2.7.0] - 2026-12-27
 
 Hermex has a refreshed look, from first launch through chat, Bots, Tasks,
 Kanban and Settings. Find a message in the chat you're in, jump back to an
