@@ -35,7 +35,8 @@ struct SettingsView: View {
                 || String(localized: "Servers").localizedStandardContains(query)
         }
         let addServer = query.isEmpty || String(localized: "Add Server").localizedStandardContains(query)
-        let matches = SettingsSearchResult.matches(query, pages: preferences, includesHermes: authManager.activeServer?.kind == .hermes)
+        let matches = SettingsSearchResult.matches(query, pages: preferences, includesHermes: authManager.activeServer?.kind == .hermes,
+                                                   includesResponseAlerts: servers.contains { $0.kind == .webui })
         AppList {
             if addServer || !visibleServers.isEmpty {
                 Section(String(localized: "Servers")) {
@@ -262,7 +263,8 @@ private struct SettingsSearchResult: Identifiable, Hashable {
 
     var id: Self { self }
 
-    @MainActor static func matches(_ query: String, pages: [SettingsPage], includesHermes: Bool) -> [Self] {
+    @MainActor static func matches(_ query: String, pages: [SettingsPage], includesHermes: Bool,
+                                   includesResponseAlerts: Bool) -> [Self] {
         guard !query.isEmpty else { return [] }
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
@@ -307,7 +309,8 @@ private struct SettingsSearchResult: Identifiable, Hashable {
             String(localized: "Subagent Notifications"), String(localized: "Show Previews"),
             String(localized: "Quiet the Open Chat"), String(localized: "Tasks and Kanban")
         ])
-        index(.notifications, .alerts, "Response Complete Alerts", "Live Activity Excerpts")
+        if includesResponseAlerts { index(.notifications, .alerts, "Response Complete Alerts") }
+        index(.notifications, .alerts, "Live Activity Excerpts")
         index(.general, .haptics, "Haptic Feedback")
         if UserDefaults.standard.object(forKey: AppHaptics.isEnabledKey) as? Bool ?? true {
             index(.general, .haptics, "Pulse While Streaming")
