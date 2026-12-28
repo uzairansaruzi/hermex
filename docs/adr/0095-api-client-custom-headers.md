@@ -40,6 +40,12 @@ Lives in: `HermesMobile/Networking/APIClient.swift`
 
 Lives in: `HermesMobile/Networking/APIClient.swift`, `HermesMobileTests/CustomHeaderInjectionTests.swift`
 
+## Refuse every redirect on a Hermes socket
+
+The app connects a Hermes socket only to the address the user saved, so no socket follows a redirect, same-origin ones included. `HermesConnection.socketTask` attaches the delegate that refuses them; open new sockets through it, not through the sessions directly.
+
+Lives in: `HermesMobile/Networking/Hermes/HermesConnection.swift`, `HermesMobileTests/BotClientTests.swift`
+
 ## Give the Move to Hermes copy client its own cookie jar
 
 `APIClient.moveCopyClient` builds a client with a cookie jar of its own, seeded with the source server's sign-in. A Profile switch sets a Profile cookie, so the copy's switches never reach the shared jar the app's screens use, and no screen's switch reaches the copy's jar. `URLProtocol` fixtures never see cookies, so the tests check the jar directly.

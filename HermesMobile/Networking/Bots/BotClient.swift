@@ -161,8 +161,7 @@ import Foundation
         try Task.checkCancellation()
         guard !http.isRetired else { throw BotFailure.stale }
         if let speechSocketFactory { return speechSocketFactory(upgrade) }
-        let task = http.transferSession.webSocketTask(with: upgrade)
-        task.delegate = BotArtifactRedirectGuard()
+        let task = http.socketTask(with: upgrade, deadline: .transfer)
         task.maximumMessageSize = 16 * 1024 * 1024
         task.resume()
         return NativeBotSocket(task: task, label: "c\(http.serial) speech")

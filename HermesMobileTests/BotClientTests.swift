@@ -269,6 +269,22 @@ import XCTest
         }
     }
 
+    func testAHostSocketRefusesARedirect() async throws {
+        let other = try await BotHandshakeListener { _ in "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+        defer { other.cancel() }
+        let otherPort = other.port
+        let host = try await BotHandshakeListener { _ in
+            "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:\(otherPort)/api/ws\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        }
+        defer { host.cancel() }
+        let http = HermesConnection(connection: connection())
+        let task = http.socketTask(with: URLRequest(url: try XCTUnwrap(URL(string: "ws://127.0.0.1:\(host.port)/api/ws"))))
+        defer { task.cancel() }
+        task.resume()
+        do { _ = try await task.receive(); XCTFail("Expected a refused redirect") }
+        catch { XCTAssertEqual((task.response as? HTTPURLResponse)?.statusCode, 307) }
+    }
+
     func testExpiredIdentityStopsBeforeTicket() async {
         await assertConnectFails(.rejected(401), stoppingAfter: ["/api/status", "/auth/password-login", "/api/auth/me"]) {
             $0.url?.path == "/api/auth/me" ? .json(401, .object([:])) : nil
@@ -425,7 +441,7 @@ final class BotScriptedSocket: BotSocket, @unchecked Sendable {
 
 final class BotHandshakeListener: @unchecked Sendable {
     private let listener: NWListener
-    private let port: UInt16
+    let port: UInt16
 
     init(reply: @escaping @Sendable (String) -> String) async throws {
         let parameters = NWParameters.tcp
