@@ -678,7 +678,7 @@ struct HermexScreenRelease: Equatable, Sendable {
 
     private func makeSocket(_ upgrade: URLRequest) -> any RFBSocket {
         if let socketFactory = options.socketFactory { return socketFactory(upgrade) }
-        let task = client.http.session.webSocketTask(with: upgrade)
+        let task = client.http.socketTask(with: upgrade)
         task.maximumMessageSize = 16 * 1024 * 1024
         task.resume()
         return NativeRFBSocket(task: task)

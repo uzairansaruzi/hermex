@@ -33,8 +33,7 @@ enum HermesTranscription {
     }
 
     @MainActor static func nativeSocket(_ upgrade: URLRequest, on http: HermesConnection) -> any BotSocket {
-        let task = http.transferSession.webSocketTask(with: upgrade)
-        task.delegate = BotArtifactRedirectGuard()
+        let task = http.socketTask(with: upgrade, deadline: .transfer)
         task.resume()
         return NativeBotSocket(task: task, label: "c\(http.serial) dictation")
     }

@@ -442,6 +442,12 @@ import OSLog
         }
     }
 
+    func socketTask(with upgrade: URLRequest, deadline: Deadline = .standard) -> URLSessionWebSocketTask {
+        let task = session(for: deadline).webSocketTask(with: upgrade)
+        task.delegate = BotArtifactRedirectGuard()
+        return task
+    }
+
     func screenUpgrade(ticket: String) throws -> URLRequest {
         prepared(try HermesREST.screenUpgrade(base: connection.address, ticket: ticket))
     }

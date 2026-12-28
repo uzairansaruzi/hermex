@@ -299,7 +299,7 @@ import OSLog
         let socket: any BotSocket
         if let socketFactory = options.socketFactory { socket = socketFactory(upgrade) }
         else {
-            let task = http.session.webSocketTask(with: upgrade)
+            let task = http.socketTask(with: upgrade)
             task.maximumMessageSize = 16 * 1024 * 1024
             task.resume()
             socket = NativeBotSocket(task: task, label: label)
