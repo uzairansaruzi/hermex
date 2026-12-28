@@ -27,6 +27,8 @@ with the iOS app.
   See Bloub-LICENSE.txt.
 - T3 Code (diff canvas, ported from T3ReviewDiffView.swift; some file icons)
   See T3Code-LICENSE.txt.
+- Pierre / @pierre/trees (file icons, modified)
+  See Pierre-LICENSE.txt.
 - DM Sans (font, unmodified)
   See DMSans-LICENSE.txt.
 - Lora (font, unmodified)
