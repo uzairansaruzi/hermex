@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
 ## Draw the newest rows first
 
-A row in the transcript's eager `VStack` costs time even off screen. Opening a chat drew its newest 100 messages, which took up to 2.3 s when they held a lot of code on the iPhone 17e simulator, and each streamed update passed over all of them again. `TranscriptWindow` opens a chat with its newest 20 rows drawn. `EarlierRows` adds two at a time as the reader nears the first one: within six screens of it at rest, within two while the chat moves. A row stays once it is drawn. A row that shows nothing, such as a tool step in a folded turn, isn't counted.
+A row in the transcript's eager `VStack` costs time even off screen. Opening a chat drew its newest 100 messages, which took up to 2.3 s when they held a lot of code on the iPhone 17e simulator, and each streamed update passed over all of them again. `TranscriptWindow` opens a chat with its newest 20 rows drawn. `EarlierRows` adds two at a time as the reader nears the first one: within six screens of it at rest, within two while the chat moves. A row stays once it is drawn. A row that shows nothing, such as a tool step in a folded turn, isn't counted. It also stays out of the stack, which would otherwise add its spacing around the empty row: 10 pt for every step a folded turn hid (#2109).
 
 Rows that aren't drawn are still loaded, so Find searches them. Before the chat scrolls to a match, `reveal` draws it with 20 rows above it, so the match can sit part-way down the screen. A history page opened from Jump to Prompt draws all its rows.
 
