@@ -697,7 +697,10 @@ final class ChatAttachmentPreviewViewModel {
             return .unavailable(String(localized: "Preview is not available for this file type."))
         case nil:
             if case let .server(sessionID, path) = source {
-                return .text(try await apiClient.file(sessionID: sessionID, path: path))
+                let file = try await apiClient.file(sessionID: sessionID, path: path)
+                return file.isBinary
+                    ? .unavailable(String(localized: "Preview is not available for this file type."))
+                    : .text(file)
             }
             let data = try await data(from: source)
             return textPreview(await Task.detached { StagedPasteText(data: data) }.value, byteCount: data.count)

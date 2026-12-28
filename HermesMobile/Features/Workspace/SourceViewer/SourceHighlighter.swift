@@ -11,10 +11,12 @@ enum SourceHighlightLanguage {
         "bash": "bash",
         "cc": "cpp",
         "cjs": "javascript",
+        "cts": "typescript",
         "cxx": "cpp",
         "h": "c",
         "hpp": "cpp",
         "mjs": "javascript",
+        "mts": "typescript",
         "plist": "xml"
     ]
 

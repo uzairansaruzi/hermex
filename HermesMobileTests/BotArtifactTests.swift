@@ -92,6 +92,18 @@ import UniformTypeIdentifiers
         XCTAssertEqual(model.export?.contentType, .data)
     }
 
+    func testTypeScriptOpensAsTextWhileATransportStreamKeepsQuickLook() async {
+        let model = BotArtifactPreviewModel()
+        let source = "export const greeting: string = 'héllo'"
+        await model.load(name: "greet.ts") { Data(source.utf8) }
+        XCTAssertEqual(model.sourceText, source)
+
+        let transportStream = Data([0x47, 0x40, 0x11, 0x10, 0x00, 0x42, 0xF0, 0x25])
+        await model.load(name: "clip.ts") { transportStream }
+        XCTAssertNil(model.sourceText)
+        XCTAssertNotNil(model.fileURL)
+    }
+
     func testFailedPreviewDropsThePreviousFilesExport() async throws {
         let model = BotArtifactPreviewModel()
         await model.load(name: "report.pdf") { Data("%PDF-fixture".utf8) }
