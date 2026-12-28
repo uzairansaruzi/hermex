@@ -12,18 +12,20 @@ struct SettingsNotificationsPage: View {
     var body: some View {
         HermexPushSettingsPage(server: server, offersPluginUpdate: offersPluginUpdate) {
             Section {
-                Toggle(isOn: responseCompletionNotificationBinding) {
-                    SettingsLabel(
-                        title: String(localized: "Response Complete Alerts"),
-                        systemImage: "bell"
-                    )
+                if offersResponseAlerts {
+                    Toggle(isOn: responseCompletionNotificationBinding) {
+                        SettingsLabel(
+                            title: String(localized: "Response Complete Alerts"),
+                            systemImage: "bell"
+                        )
+                    }
                 }
 
                 SettingsToggle(AgentRunLiveActivityPrivacy.showsResponseExcerptsKey, default: false, "Live Activity Excerpts", systemImage: "lock")
             } header: {
                 Text("On this iPhone · All servers")
             } appFooter: {
-                if notificationPermissionStatus == .denied {
+                if offersResponseAlerts, notificationPermissionStatus == .denied {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("iOS notifications disabled.")
                         if let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
@@ -37,6 +39,10 @@ struct SettingsNotificationsPage: View {
         .task(id: scenePhase) {
             if scenePhase == .active { await refreshNotificationPermissionStatus() }
         }
+    }
+
+    private var offersResponseAlerts: Bool {
+        ServerRegistry.shared.servers.contains { $0.kind == .webui }
     }
 
     private var responseCompletionNotificationBinding: Binding<Bool> {

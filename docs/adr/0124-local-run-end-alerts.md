@@ -8,6 +8,12 @@ Area: push
 
 Lives in: `HermesMobile/Config/AppTheme.swift`
 
+## Offer response alerts only with a webui server
+
+Settings shows Response Complete Alerts, and finds it in search, only while a webui server is configured. A Hermes chat drops its socket the moment the app is backgrounded (ADR 0086), so the app can't see that run end until it is reopened, when an alert is no longer needed; push covers Hermes servers. A webui chat keeps streaming for the background time iOS allows, about 30 seconds, and alerts if the run ends within it.
+
+Lives in: `HermesMobile/Features/Settings/SettingsNotificationsPage.swift`, `HermesMobile/Features/Settings/SettingsView.swift`
+
 ## Recheck run-end alert currency after awaiting permission
 
 `scheduleRunEndedIfAllowed` reads `isCurrent` and `isPushPaired` only after awaiting the authorization status, because a newer run end or a pairing can arrive while it is suspended. A newer run end schedules under the same identifier and the older alert must not replace it, and a paired server's relay alerts for it instead of the local alert.
