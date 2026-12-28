@@ -19,6 +19,18 @@ always turned "Hel" + "lo" into "Helo".
 
 Lives in: `HermesMobile/Features/Chat/ChatStreamCoordinator.swift`
 
+## Keep retrying a webui reconnect after a longer outage
+
+A dropped webui stream gets a quick round of status probes over about 7 seconds. When that round
+fails because the server can't be reached, a network change may never follow: the server or
+its tunnel restarted, not the phone's connection. `ChatStreamCoordinator` keeps the failure time and
+the open chat's once-a-second watchdog starts another round 5 seconds later, until one gets an
+answer. Only the first failed round shows the error, so later ones can't replace a newer composer
+message. Suspending on purpose (background, navigation) clears the failure time, and other failures
+such as a refused sign-in are not retried.
+
+Lives in: `HermesMobile/Features/Chat/ChatStreamCoordinator.swift`, `HermesMobile/Features/Chat/ChatView.swift`
+
 ## Drop the old stream's resume cursor when adopting a new stream
 
 `ChatStreamCoordinator.restoreLoadedStreamSnapshot` restores a stream's snapshot while a

@@ -6221,6 +6221,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         )
     }
 
+    func retryFailedReconnectIfNeeded(modelContext: ModelContext? = nil) async {
+        await streamCoordinator.retryFailedReconnectIfNeeded(modelContext: modelContext)
+    }
+
     func recoverStaleActiveStreamIfNeeded(
         now: Date = Date(),
         modelContext: ModelContext? = nil

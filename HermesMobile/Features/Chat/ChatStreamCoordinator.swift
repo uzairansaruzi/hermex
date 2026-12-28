@@ -14,6 +14,7 @@ struct ChatStreamCoordinatorTiming: Equatable {
     let runningToolReconnectInterval: TimeInterval
     let statusPollCooldown: TimeInterval
     let transportFreshInterval: TimeInterval
+    var failedReconnectInterval: TimeInterval = 5
 
     static let standard = ChatStreamCoordinatorTiming(
         checkingInterval: 5,
@@ -166,6 +167,7 @@ final class ChatStreamCoordinator {
     @ObservationIgnored private(set) var lastTransportActivityDate: Date?
     private(set) var liveTokensPerSecond: Double?
     @ObservationIgnored private var lastRecoveryStatusCheckDate: Date?
+    @ObservationIgnored private var reconnectFailedAt: Date?
     @ObservationIgnored private var hasInMemorySnapshotForActiveStream = false
     private(set) var isReplayConnection = false
     @ObservationIgnored private var isTranscriptAheadOfLastEvent = false
@@ -236,6 +238,7 @@ final class ChatStreamCoordinator {
         setLiveTokensPerSecondIfChanged(nil)
         runGeneration &+= 1
         invalidateReconnectTask()
+        reconnectFailedAt = nil
         activeStreamID = streamID
         seedActiveRunStart(runStartedAt)
         hasInMemorySnapshotForActiveStream = false
@@ -277,6 +280,7 @@ final class ChatStreamCoordinator {
     }
 
     func suspendActiveStreamConnection() {
+        reconnectFailedAt = nil
         guard activeStreamID != nil, !hasCompletedCurrentResponse, !isConnectionSuspended else { return }
 
         lastEventID = streamClient.lastEventID ?? lastEventID
@@ -412,6 +416,12 @@ final class ChatStreamCoordinator {
         await task.value
     }
 
+    func retryFailedReconnectIfNeeded(now: Date = Date(), modelContext: ModelContext? = nil) async {
+        guard let reconnectFailedAt,
+              now.timeIntervalSince(reconnectFailedAt) >= timing.failedReconnectInterval else { return }
+        await reconnectIfNeeded(modelContext: modelContext)
+    }
+
     func networkPathDidChange(modelContext: ModelContext? = nil) async {
         if isConnectionSuspended {
             await reconnectIfNeeded(modelContext: modelContext)
@@ -534,7 +544,10 @@ final class ChatStreamCoordinator {
                         streamID: streamID,
                         runGeneration: runGeneration
                     ) else { return }
-                    delegate?.streamCoordinatorDidReceiveRecoveryError(error)
+                    if reconnectFailedAt == nil || !isTransientFailure {
+                        delegate?.streamCoordinatorDidReceiveRecoveryError(error)
+                    }
+                    reconnectFailedAt = isTransientFailure ? Date() : nil
                     return
                 }
 
@@ -553,7 +566,7 @@ final class ChatStreamCoordinator {
             return isTransientReconnectURLError(underlying)
         case APIError.http(let statusCode, _):
             switch statusCode {
-            case 502, 503, 504:
+            case 502, 503, 504, 520...530:
                 return true
             default:
                 return false
@@ -1131,6 +1144,7 @@ final class ChatStreamCoordinator {
         lastProgressDate = nil
         lastTransportActivityDate = nil
         lastRecoveryStatusCheckDate = nil
+        reconnectFailedAt = nil
         clearReplayConnection()
         delegate?.streamCoordinatorDidResetRecoveryState()
     }

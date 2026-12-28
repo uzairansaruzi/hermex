@@ -357,6 +357,30 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
+    func testReconnectKeepsRetryingAfterAnOutageOutlastsTheFirstRound() async {
+        let isTunnelDown = LockedBox(true)
+        let streamClient = SpySSEStreamingClient()
+        let delegate = CoordinatorDelegateSpy()
+        let coordinator = makeCoordinator(streamClient: streamClient, delegate: delegate) { request in
+            isTunnelDown.value
+                ? apiTestJSONResponse("{}", for: request, status: 530)
+                : apiTestJSONResponse(#"{"active": true, "stream_id": "stream-123"}"#, for: request)
+        }
+
+        coordinator.start(streamID: "stream-123")
+        coordinator.suspendActiveStreamConnection()
+        await coordinator.reconnectIfNeeded()
+        await coordinator.retryFailedReconnectIfNeeded(now: Date().addingTimeInterval(6))
+        XCTAssertTrue(coordinator.isConnectionSuspended)
+        XCTAssertEqual(delegate.recoveryErrors.count, 1)
+
+        isTunnelDown.mutate { $0 = false }
+        await coordinator.retryFailedReconnectIfNeeded(now: Date().addingTimeInterval(12))
+        XCTAssertFalse(coordinator.isConnectionSuspended)
+        XCTAssertEqual(streamClient.startedURLs.count, 2)
+    }
+
+    @MainActor
     func testReconnectSurfacesNonTransientFailuresAfterOneProbe() async {
         let cases: [(String, (URLRequest) throws -> (HTTPURLResponse, Data))] = [
             ("unauthorized", { request in
