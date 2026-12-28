@@ -533,10 +533,12 @@ struct ChatTranscriptView: View {
                 )
             } render: { row in
                 let transcriptMessage = row.content.transcriptMessage
-                ChatTranscriptMessageBlock(row: row)
-                    .reportsReflowFrame(transcriptMessage.renderID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
-                    .transition(rowEntryTransition(for: transcriptMessage.message, now: now))
-                    .id(transcriptMessage.renderID)
+                if row.content.isVisible(handlers) {
+                    ChatTranscriptMessageBlock(row: row)
+                        .reportsReflowFrame(transcriptMessage.renderID, to: scrollPositionController, layout: layout, isFollowing: isFollowing)
+                        .transition(row.content.foldState == nil ? rowEntryTransition(for: transcriptMessage.message, now: now) : .opacity)
+                        .id(transcriptMessage.renderID)
+                }
 
                 if let compressionReferenceCard,
                    compressionReferenceCard.afterRenderID == transcriptMessage.renderID {
@@ -1096,72 +1098,69 @@ private struct TranscriptRowContent: Equatable {
     let turnHeading: String?
 
     @MainActor
-    @ViewBuilder
     func view(actions: TranscriptRowActions) -> some View {
         let showsBubble = self.showsBubble(actions.handlers)
         let foldedQuestions = self.foldedQuestions
-        if isVisible(actions.handlers) {
-            VStack(alignment: .leading, spacing: transcriptSpacing) {
-                if let fold = foldState?.fold {
-                    TranscriptTurnFoldRowView(
-                        fold: fold,
-                        isExpanded: foldState?.isExpanded == true,
-                        onToggle: { actions.handlers.onToggleTurnFold(fold.turnKey) }
-                    )
-                }
-
-                let showsPreface = showsBubble && showsThinkingAndToolCards && hasActiveStream
-                    && !liveToolCalls.isEmpty && liveActivitySegments.last?.precedesReply == false
-                if showsPreface {
-                    messageRow(actions: actions, isPreface: true)
-                }
-
-                if showsActivity {
-                    Group {
-                        if showsThinkingAndToolCards {
-                            TranscriptActivityCards(
-                                activities: archivedActivity.isEmpty
-                                    ? TranscriptActivity.ordered(reasoning: reasoningGroups, tools: toolCallGroups) : archivedActivity,
-                                turnExpanded: foldState?.isExpanded == true
-                            )
-                            LiveTranscriptActivityCards(segments: liveActivitySegments, reasoning: liveReasoningText,
-                                                        tools: liveToolCalls, streamID: hasActiveStream ? liveReasoningStreamID : nil,
-                                                        isLive: hasActiveStream && toolCallAnchorMessageID != nil,
-                                                        isReplaying: isReplayingLiveToolCalls,
-                                                        progress: activityProgress)
-                        }
-                    }
-                    .transition(foldTransition)
-                } else if !foldedQuestions.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(foldedQuestions) { line in
-                            ClarifyAnswerLineView(line: line)
-                        }
-                    }
-                    .transition(foldTransition)
-                }
-
-                if showsBubble && !showsPreface {
-                    messageRow(actions: actions)
-                        .transition(foldTransition)
-                }
+        return VStack(alignment: .leading, spacing: transcriptSpacing) {
+            if let fold = foldState?.fold {
+                TranscriptTurnFoldRowView(
+                    fold: fold,
+                    isExpanded: foldState?.isExpanded == true,
+                    onToggle: { actions.handlers.onToggleTurnFold(fold.turnKey) }
+                )
             }
-            .overlay(alignment: .top) {
-                if let turnHeading {
-                    Color.clear
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 1)
-                        .allowsHitTesting(false)
-                        .accessibilityElement()
-                        .accessibilityLabel(turnHeading)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilitySortPriority(1)
-                }
+
+            let showsPreface = showsBubble && showsThinkingAndToolCards && hasActiveStream
+                && !liveToolCalls.isEmpty && liveActivitySegments.last?.precedesReply == false
+            if showsPreface {
+                messageRow(actions: actions, isPreface: true)
             }
-            .accessibilityElement(children: .contain)
-            .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID,
-                                       speaker: transcriptMessage.message.role == "user" ? .user : .assistant))
+
+            if showsActivity {
+                Group {
+                    if showsThinkingAndToolCards {
+                        TranscriptActivityCards(
+                            activities: archivedActivity.isEmpty
+                                ? TranscriptActivity.ordered(reasoning: reasoningGroups, tools: toolCallGroups) : archivedActivity,
+                            turnExpanded: foldState?.isExpanded == true
+                        )
+                        LiveTranscriptActivityCards(segments: liveActivitySegments, reasoning: liveReasoningText,
+                                                    tools: liveToolCalls, streamID: hasActiveStream ? liveReasoningStreamID : nil,
+                                                    isLive: hasActiveStream && toolCallAnchorMessageID != nil,
+                                                    isReplaying: isReplayingLiveToolCalls,
+                                                    progress: activityProgress)
+                    }
+                }
+                .transition(foldTransition)
+            } else if !foldedQuestions.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(foldedQuestions) { line in
+                        ClarifyAnswerLineView(line: line)
+                    }
+                }
+                .transition(foldTransition)
+            }
+
+            if showsBubble && !showsPreface {
+                messageRow(actions: actions)
+                    .transition(foldTransition)
+            }
         }
+        .overlay(alignment: .top) {
+            if let turnHeading {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel(turnHeading)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilitySortPriority(1)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .modifier(ChatFindHighlight(renderID: transcriptMessage.renderID,
+                                   speaker: transcriptMessage.message.role == "user" ? .user : .assistant))
     }
 
     @MainActor
