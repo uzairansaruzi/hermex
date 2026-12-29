@@ -359,10 +359,11 @@ extension HermesConversationOwner {
             let lookup = try await request(.sessionList(profile: profile), attempt: attempt)
             guard let rows = lookup["sessions"].list else { throw BotFailure.unsupported }
             guard rows.count == 1 else { throw BotFailure.missingChat }
+            let ownerKey = wire.speaksCanonicalProtocol ? rows[0]["session_id"].text : nil
             guard let foundRoot = rows[0]["id"].text, !foundRoot.isEmpty,
-                  let foundTip = rows[0]["resolved_id"].text, !foundTip.isEmpty else { throw BotFailure.unsupported }
+                  let resumeKey = ownerKey ?? rows[0]["resolved_id"].text, !resumeKey.isEmpty else { throw BotFailure.unsupported }
             if let root, root != foundRoot { owner?.conversationDidFollowReplacedChat() }
-            root = foundRoot; storedKey = foundTip
+            root = foundRoot; storedKey = resumeKey
             owner?.conversationDidIdentify(root: foundRoot)
         case .session(_, let key):
             root = key; storedKey = key

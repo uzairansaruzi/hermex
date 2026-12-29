@@ -14,6 +14,12 @@ Each session has two ids. The stored key names it and goes in drafts and caches;
 
 Lives in: `HermesMobile/Features/Hermes/HermesConversation.swift`
 
+## Resume a gateway Bot Chat by its owner, not its newest segment
+
+A gateway's titled `session.list` row names the chat's owner as `session_id`, and its `session.resume` always answers with that owner as `stored_session_id`. `resolved_id` was the owner too until hermes-agent 1.0.8, where it became the newest transcript segment, a different id once the chat is compressed or reset. `HermesConversation.identify` therefore keeps `session_id` on a canonical socket; keeping `resolved_id` there fails `attachedKey` on every open of such a chat. The in-process protocol has no owner id, so it still resumes `resolved_id`.
+
+Lives in: `HermesMobile/Features/Hermes/HermesConversation.swift`
+
 ## Retry `session.resume` 4007 and 4009 refusals for the reconnect window
 
 `HermesConversation.resume` reads the session's live state, never its transcript. The host answers 4007 while it swaps in a replacement runtime and 4009 while a client-gone interrupt settles; both clear on their own, so they come back as `ResumeRefusal` and the conversation reconnects on its backoff for `resumeRefusalWindow` before showing advice. They are matched by code alone: a real "session not found" also says 4007, and only the host's wording, which can change, differs.

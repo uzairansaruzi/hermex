@@ -115,6 +115,21 @@ import Observation
         conversation.suspend()
     }
 
+    func testACanonicalBotChatResumesItsOwnerWhenTheLookupNamesALaterSegment() async {
+        let host = BotSocketHost()
+        host.always("session.resume", .init(result: canonicalSnapshot()))
+        host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 0, epoch: "session-epoch")))
+        addTeardownBlock { HermesHostFixture.reset() }
+        host.always("session.list", .init(result: .object(["sessions": .array([.object([
+            "id": .string("tip"), "session_id": .string("tip"), "resolved_id": .string("compacted")
+        ])])])))
+        let (conversation, _) = attach(BotClient(http: host.connection(record, canonical: true)), .canonicalChat(profile: profile))
+        await conversation.activate()
+        XCTAssertEqual(conversation.connectionState, .connected)
+        XCTAssertEqual(conversation.storedKey, "tip")
+        conversation.suspend()
+    }
+
     func testABotChatFollowsANewTipAndARootTheHostReplaced() async {
         let wire = BotFixtureWire()
         let (conversation, owner) = attach(wire, .canonicalChat(profile: profile))
