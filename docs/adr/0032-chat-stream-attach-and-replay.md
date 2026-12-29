@@ -26,8 +26,9 @@ fails because the server can't be reached, a network change may never follow: th
 its tunnel restarted, not the phone's connection. `ChatStreamCoordinator` keeps the failure time and
 the open chat's once-a-second watchdog starts another round 5 seconds later, until one gets an
 answer. Only the first failed round shows the error, so later ones can't replace a newer composer
-message. Suspending on purpose (background, navigation) clears the failure time, and other failures
-such as a refused sign-in are not retried.
+message. Suspending on purpose (background, navigation) clears the failure time and stops a round
+already under way, so a chat you left can't reopen its stream. Other failures such as a refused
+sign-in are not retried.
 
 Lives in: `HermesMobile/Features/Chat/ChatStreamCoordinator.swift`, `HermesMobile/Features/Chat/ChatView.swift`
 

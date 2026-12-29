@@ -281,6 +281,9 @@ final class ChatStreamCoordinator {
 
     func suspendActiveStreamConnection() {
         reconnectFailedAt = nil
+        if activeStreamID != nil, isConnectionSuspended {
+            invalidateReconnectTask()
+        }
         guard activeStreamID != nil, !hasCompletedCurrentResponse, !isConnectionSuspended else { return }
 
         lastEventID = streamClient.lastEventID ?? lastEventID
@@ -511,6 +514,7 @@ final class ChatStreamCoordinator {
                        streamID: streamID,
                        runGeneration: runGeneration
                    ) {
+                    delegate?.streamCoordinatorDidConfirmRecovery()
                     let completedLoad = await loadMessagesForReconnect(reconnectTaskID: reconnectTaskID)
                     guard completedLoad,
                           reconnectTaskOwnsFinalization(

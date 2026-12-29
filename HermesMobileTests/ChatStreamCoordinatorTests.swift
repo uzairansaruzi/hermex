@@ -381,6 +381,31 @@ final class ChatStreamCoordinatorTests: APIClientTestCase {
     }
 
     @MainActor
+    func testLeavingTheChatDuringAReconnectRoundStopsIt() async {
+        let statusRequestCount = LockedBox(0)
+        let streamClient = SpySSEStreamingClient()
+        var leaveChat: () -> Void = {}
+        let coordinator = makeCoordinator(
+            streamClient: streamClient,
+            reconnectDelay: { _ in await MainActor.run { leaveChat() } }
+        ) { request in
+            statusRequestCount.increment() == 1
+                ? apiTestJSONResponse("{}", for: request, status: 530)
+                : apiTestJSONResponse(#"{"active": true, "stream_id": "stream-123"}"#, for: request)
+        }
+        leaveChat = { [weak coordinator] in coordinator?.suspendActiveStreamConnection() }
+
+        coordinator.start(streamID: "stream-123")
+        coordinator.suspendActiveStreamConnection()
+        await coordinator.reconnectIfNeeded()
+        XCTAssertTrue(coordinator.isConnectionSuspended)
+        XCTAssertEqual(streamClient.startedURLs.count, 1)
+
+        await coordinator.reconnectIfNeeded()
+        XCTAssertFalse(coordinator.isConnectionSuspended)
+    }
+
+    @MainActor
     func testReconnectSurfacesNonTransientFailuresAfterOneProbe() async {
         let cases: [(String, (URLRequest) throws -> (HTTPURLResponse, Data))] = [
             ("unauthorized", { request in
