@@ -3993,7 +3993,7 @@ struct ChatView: View {
                 guard viewModel.activeStreamID == streamID else { return }
 
                 if viewModel.isActiveStreamConnectionSuspended {
-                    await viewModel.retryFailedReconnectIfNeeded(modelContext: modelContext)
+                    await viewModel.retryFailedReconnectIfNeeded()
                     continue
                 }
 

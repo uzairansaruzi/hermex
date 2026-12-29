@@ -30,6 +30,10 @@ message. Suspending on purpose (background, navigation) clears the failure time 
 already under way, so a chat you left can't reopen its stream. Other failures such as a refused
 sign-in are not retried.
 
+These rounds load the transcript without the offline cache, like the first round. If the server
+answers the probe but drops the transcript request, falling back to cached messages would clear the
+active stream and end the retries.
+
 Lives in: `HermesMobile/Features/Chat/ChatStreamCoordinator.swift`, `HermesMobile/Features/Chat/ChatView.swift`
 
 ## Drop the old stream's resume cursor when adopting a new stream

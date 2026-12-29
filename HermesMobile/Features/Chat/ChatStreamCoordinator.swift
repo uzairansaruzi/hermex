@@ -419,10 +419,10 @@ final class ChatStreamCoordinator {
         await task.value
     }
 
-    func retryFailedReconnectIfNeeded(now: Date = Date(), modelContext: ModelContext? = nil) async {
+    func retryFailedReconnectIfNeeded(now: Date = Date()) async {
         guard let reconnectFailedAt,
               now.timeIntervalSince(reconnectFailedAt) >= timing.failedReconnectInterval else { return }
-        await reconnectIfNeeded(modelContext: modelContext)
+        await reconnectIfNeeded()
     }
 
     func networkPathDidChange(modelContext: ModelContext? = nil) async {
