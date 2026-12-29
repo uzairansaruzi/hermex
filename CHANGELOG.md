@@ -7,7 +7,15 @@ Security sections per release.
 
 ## [Unreleased]
 
-## [2.7.0] - Unreleased
+## [2.7.1]
+
+### Fixed
+- Bots whose chat had moved to a new session open again on newer Hermes hosts,
+  instead of showing "The conversation identity changed." ([#2115])
+
+[#2115]: https://github.com/uzairansaruzi/hermex/pull/2115
+
+## [2.7.0] - 2026-12-27
 
 Hermex has a refreshed look, from first launch through chat, Bots, Tasks,
 Kanban and Settings. Find a message in the chat you're in, jump back to an
