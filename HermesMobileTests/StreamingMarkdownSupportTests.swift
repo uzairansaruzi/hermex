@@ -21,7 +21,8 @@ final class StreamingMarkdownBlockSplitterTests: XCTestCase {
             let complete = prose + candidate + "-"
             XCTAssertEqual(StreamingMarkdownBlockSplitter.split(complete).streamingMarkdown(releasedTableStart: nil), complete)
         }
-        let table = prose + header + "--- |\n" + String(repeating: "| Pier | 5 min | 10 min |\n", count: 24)
+        let table = prose + "| Walking directions from the ferry landing | Walk | Stay |\n| --- | --- | --- |\n"
+            + String(repeating: "| Pier | 5 min | 10 min |\n", count: 24)
         let marker = StreamingMarkdownBlockSplitter.split(table + "| ")
         XCTAssertEqual(marker.streamingMarkdown(releasedTableStart: nil), table)
         let row = StreamingMarkdownBlockSplitter.split(table + "| Ferry")

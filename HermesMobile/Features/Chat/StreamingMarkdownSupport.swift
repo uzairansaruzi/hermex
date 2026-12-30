@@ -73,14 +73,15 @@ enum StreamingMarkdownBlockSplitter {
         let canHoldHeader = block.utf8.count <= 512
         guard block == "|" || block.hasPrefix("| "), canHoldHeader || rowStart != nil else { return nil }
         let lines = block.split(maxSplits: 2, omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
-        guard lines.count == 3 ? rowStart != nil : canHoldHeader else { return nil }
+        let hasBody = lines.count == 3
+        guard hasBody ? rowStart != nil : canHoldHeader else { return nil }
         let header = trimmed(lines[0]).dropFirst()
         var escaped = false
         var cells = header.split(omittingEmptySubsequences: false) { character in
             defer { escaped = !escaped && character == "\\" }
             return !escaped && character == "|"
         }
-        guard let first = cells.first, first.utf8.count <= 32 else { return nil }
+        guard let first = cells.first, hasBody || first.utf8.count <= 32 else { return nil }
         if lines.count == 1 { return block.startIndex }
         if cells.last?.isEmpty == true { cells.removeLast() }
         guard !cells.isEmpty else { return nil }
@@ -89,7 +90,7 @@ enum StreamingMarkdownBlockSplitter {
         if separator.first == "|" { separator.removeFirst() }
         if separator.last == "|" { separator.removeLast() }
         let markers = separator.split(separator: "|", omittingEmptySubsequences: false)
-        if lines.count == 3 {
+        if hasBody {
             guard markers.count == cells.count, markers.allSatisfy({ trimmed($0).wholeMatch(of: /:?-+:?/) != nil })
             else { return nil }
             return rowStart
