@@ -27,12 +27,16 @@
 		E1582000000000000000A015 /* PluginDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A016 /* PluginDetailView.swift */; };
 		E1582000000000000000A001 /* HermesPluginsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A002 /* HermesPluginsClient.swift */; };
 		E1736000000000000000A001 /* HermesMCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1736000000000000000A002 /* HermesMCPServer.swift */; };
+		E1738000000000000000A001 /* HermesMessagingAccessClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1738000000000000000A002 /* HermesMessagingAccessClient.swift */; };
 		E1582000000000000000A003 /* PluginsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A004 /* PluginsModel.swift */; };
 		E1736000000000000000A003 /* HermesMCPHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1736000000000000000A004 /* HermesMCPHealth.swift */; };
+		E1738000000000000000A003 /* MessagingAccessModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1738000000000000000A004 /* MessagingAccessModel.swift */; };
 		E1582000000000000000A005 /* PluginsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A006 /* PluginsView.swift */; };
 		E1736000000000000000A005 /* MCPServersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1736000000000000000A006 /* MCPServersView.swift */; };
+		E1738000000000000000A005 /* MessagingAccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1738000000000000000A006 /* MessagingAccessView.swift */; };
 		E1582000000000000000A007 /* PluginsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A008 /* PluginsModelTests.swift */; };
 		E1736000000000000000A007 /* HermesMCPHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1736000000000000000A008 /* HermesMCPHealthTests.swift */; };
+		E1738000000000000000A007 /* MessagingAccessModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1738000000000000000A008 /* MessagingAccessModelTests.swift */; };
 		E1629000000000000000A007 /* ConnectedAppsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1629000000000000000A008 /* ConnectedAppsModelTests.swift */; };
 		E1739000000000000000A009 /* HermesProvidersModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1739000000000000000A010 /* HermesProvidersModelTests.swift */; };
 		E2016000000000000000A013 /* DeviceAccessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2016000000000000000A014 /* DeviceAccessTests.swift */; };
@@ -852,12 +856,16 @@
 		E1582000000000000000A016 /* PluginDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginDetailView.swift; sourceTree = "<group>"; };
 		E1582000000000000000A002 /* HermesPluginsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesPluginsClient.swift"; sourceTree = "<group>"; };
 		E1736000000000000000A002 /* HermesMCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesMCPServer.swift"; sourceTree = "<group>"; };
+		E1738000000000000000A002 /* HermesMessagingAccessClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesMessagingAccessClient.swift"; sourceTree = "<group>"; };
 		E1582000000000000000A004 /* PluginsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsModel.swift; sourceTree = "<group>"; };
 		E1736000000000000000A004 /* HermesMCPHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesMCPHealth.swift; sourceTree = "<group>"; };
+		E1738000000000000000A004 /* MessagingAccessModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingAccessModel.swift; sourceTree = "<group>"; };
 		E1582000000000000000A006 /* PluginsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsView.swift; sourceTree = "<group>"; };
 		E1736000000000000000A006 /* MCPServersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServersView.swift; sourceTree = "<group>"; };
+		E1738000000000000000A006 /* MessagingAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingAccessView.swift; sourceTree = "<group>"; };
 		E1582000000000000000A008 /* PluginsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsModelTests.swift; sourceTree = "<group>"; };
 		E1736000000000000000A008 /* HermesMCPHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesMCPHealthTests.swift; sourceTree = "<group>"; };
+		E1738000000000000000A008 /* MessagingAccessModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingAccessModelTests.swift; sourceTree = "<group>"; };
 		E1629000000000000000A008 /* ConnectedAppsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectedAppsModelTests.swift; sourceTree = "<group>"; };
 		E1739000000000000000A010 /* HermesProvidersModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesProvidersModelTests.swift; sourceTree = "<group>"; };
 		E2016000000000000000A014 /* DeviceAccessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAccessTests.swift; sourceTree = "<group>"; };
@@ -1748,6 +1756,7 @@
 				E1611000000000000000A008 /* ServeEveryProfileTests.swift */,
 				E1582000000000000000A008 /* PluginsModelTests.swift */,
 				E1736000000000000000A008 /* HermesMCPHealthTests.swift */,
+				E1738000000000000000A008 /* MessagingAccessModelTests.swift */,
 				E1629000000000000000A008 /* ConnectedAppsModelTests.swift */,
 				E1739000000000000000A010 /* HermesProvidersModelTests.swift */,
 				E2016000000000000000A014 /* DeviceAccessTests.swift */,
@@ -2029,6 +2038,7 @@
 				E2016000000000000000A002 /* HermesDeviceAccessClient.swift */,
 				E1582000000000000000A002 /* HermesPluginsClient.swift */,
 				E1736000000000000000A002 /* HermesMCPServer.swift */,
+				E1738000000000000000A002 /* HermesMessagingAccessClient.swift */,
 				E1582000000000000000A010 /* HermesPluginCatalog.swift */,
 				E1112000000000000000A002 /* HermesWorkspaceFileClient.swift */,
 				F1917000000000000000C002 /* HermesFileDownload.swift */,
@@ -2516,8 +2526,10 @@
 				E2016000000000000000A004 /* DeviceAccess.swift */,
 				E1582000000000000000A004 /* PluginsModel.swift */,
 				E1736000000000000000A004 /* HermesMCPHealth.swift */,
+				E1738000000000000000A004 /* MessagingAccessModel.swift */,
 				E1582000000000000000A006 /* PluginsView.swift */,
 				E1736000000000000000A006 /* MCPServersView.swift */,
+				E1738000000000000000A006 /* MessagingAccessView.swift */,
 				E1582000000000000000A012 /* PluginInstallSheet.swift */,
 				E1582000000000000000A016 /* PluginDetailView.swift */,
 				E1582000000000000000A014 /* PluginDiscoverView.swift */,
@@ -2965,6 +2977,7 @@
 				E2016000000000000000A001 /* HermesDeviceAccessClient.swift in Sources */,
 				E1582000000000000000A001 /* HermesPluginsClient.swift in Sources */,
 				E1736000000000000000A001 /* HermesMCPServer.swift in Sources */,
+				E1738000000000000000A001 /* HermesMessagingAccessClient.swift in Sources */,
 				E1582000000000000000A009 /* HermesPluginCatalog.swift in Sources */,
 				E1112000000000000000A001 /* HermesWorkspaceFileClient.swift in Sources */,
 				F1917000000000000000B002 /* HermesFileDownload.swift in Sources */,
@@ -3188,8 +3201,10 @@
 				E2016000000000000000A003 /* DeviceAccess.swift in Sources */,
 				E1582000000000000000A003 /* PluginsModel.swift in Sources */,
 				E1736000000000000000A003 /* HermesMCPHealth.swift in Sources */,
+				E1738000000000000000A003 /* MessagingAccessModel.swift in Sources */,
 				E1582000000000000000A005 /* PluginsView.swift in Sources */,
 				E1736000000000000000A005 /* MCPServersView.swift in Sources */,
+				E1738000000000000000A005 /* MessagingAccessView.swift in Sources */,
 				E1582000000000000000A011 /* PluginInstallSheet.swift in Sources */,
 				E1582000000000000000A015 /* PluginDetailView.swift in Sources */,
 				E1582000000000000000A013 /* PluginDiscoverView.swift in Sources */,
@@ -3439,6 +3454,7 @@
 				E1611000000000000000A007 /* ServeEveryProfileTests.swift in Sources */,
 				E1582000000000000000A007 /* PluginsModelTests.swift in Sources */,
 				E1736000000000000000A007 /* HermesMCPHealthTests.swift in Sources */,
+				E1738000000000000000A007 /* MessagingAccessModelTests.swift in Sources */,
 				E1629000000000000000A007 /* ConnectedAppsModelTests.swift in Sources */,
 				E1739000000000000000A009 /* HermesProvidersModelTests.swift in Sources */,
 				E2016000000000000000A013 /* DeviceAccessTests.swift in Sources */,

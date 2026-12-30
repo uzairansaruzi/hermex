@@ -60,6 +60,9 @@ enum HermesREST: Equatable, Sendable {
     case setPlugin(name: String, enabled: Bool)
     case restartGateway(profile: String? = nil)
     case messagingPlatforms(profile: String)
+    case messagingAccess(profile: String)
+    case approveMessagingAccess(platform: String, requestID: String, profile: String)
+    case revokeMessagingAccess(platform: String, userID: String, profile: String)
     case memoryStatus(profile: String)
     case pluginCatalog
     case pushPairing
@@ -278,6 +281,15 @@ enum HermesREST: Equatable, Sendable {
         case .restartGateway(let profile):
             return .send("POST", "api/gateway/restart", query: ["profile": present(profile)], body: [:])
         case .messagingPlatforms(let profile): return .get("api/messaging/platforms", query: ["profile": present(profile)])
+        case .messagingAccess(let profile): return .get("api/pairing", query: ["profile": profile], when: !profile.isEmpty)
+        case .approveMessagingAccess(let platform, let requestID, let profile):
+            return .send("POST", "api/pairing/approve",
+                         body: ["platform": .string(platform), "request_id": .string(requestID), "profile": .string(profile)],
+                         when: !platform.isEmpty && !requestID.isEmpty && !profile.isEmpty)
+        case .revokeMessagingAccess(let platform, let userID, let profile):
+            return .send("POST", "api/pairing/revoke",
+                         body: ["platform": .string(platform), "user_id": .string(userID), "profile": .string(profile)],
+                         when: !platform.isEmpty && !userID.isEmpty && !profile.isEmpty)
         case .memoryStatus(let profile): return .get("api/memory", query: ["profile": present(profile)])
         case .pluginCatalog: return .get("api/dashboard/plugins/catalog")
         case .pushPairing: return .get("api/plugins/hermex-push/pairing")

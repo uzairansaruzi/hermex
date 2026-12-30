@@ -20,6 +20,10 @@ _Avoid_: Advanced, connection mode, network type
 The apps a Hermes server's Profile reaches through its Nous account, such as Notion or Slack, and the Settings page that connects and disconnects them. An app has one or more **accounts**; signing in happens on Nous Portal.
 _Avoid_: Connections, Connectors (upstream's name for the same thing), integrations
 
+**Messaging Access**:
+Who may message a Hermes server's Profile through Telegram, Discord or another messaging platform, and the Settings page that approves and revokes them. A person is **Waiting** until approved, then **Approved**. Host settings can let in people it doesn't list.
+_Avoid_: pairing (upstream's name for it; in Hermex that is push pairing), Has access
+
 **Move to Hermes**:
 Copying a webui server's chats to a Hermes server and routing its old links, Shortcuts and notifications there. The webui server stays configured and usable, marked **Moved**, until the user removes it.
 _Avoid_: migration (in UI copy), import

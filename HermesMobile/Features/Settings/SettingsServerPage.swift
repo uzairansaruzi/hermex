@@ -214,6 +214,12 @@ struct SettingsServerPage: View {
                 }
 
                 NavigationLink {
+                    MessagingAccessView(connection: hermesConnection, server: server)
+                } label: {
+                    SettingsLabel(title: String(localized: "Messaging Access"), systemImage: "person.2")
+                }
+
+                NavigationLink {
                     DeviceAccessView(connection: hermesConnection, server: server)
                 } label: {
                     SettingsLabel(title: String(localized: "Device Access"), systemImage: "iphone")

@@ -312,17 +312,17 @@ connection form and dev auto-login probe on their own connection, so their own s
 
 ### Change events (#1756)
 
-The gateway's change watcher broadcasts four events Hermex follows to every connected
+The gateway's change watcher broadcasts five events Hermex follows to every connected
 client (`tui_gateway/change_watcher.py`): `sessions.changed` and `projects.changed` reach
 the session list, which re-reads its rows or, for one shown Profile, only its lanes
 (`projects.tree`). Payloads are empty, except that from 1.0.0 `sessions.changed` names the
 Profiles that moved in `profiles`, and the list skips one that names only known Profiles it
-isn't showing (ADR 0093). `cron.changed` reaches Tasks and
-`skills.changed` Skills, through a `HermesChangeFeed` each screen holds on its server's
+isn't showing (ADR 0093). `cron.changed` reaches Tasks,
+`skills.changed` Skills and `pairing.changed` Messaging Access, through a `HermesChangeFeed` each screen holds on its server's
 connection while it is on screen and the app is in the foreground. Each waits one second
 of quiet, keeps one read in flight and at most one more, and acts only on events from its
 own current client. `cron.changed` also moves on scheduler ticks, so that coalescing
-matters. A feed starting on foreground reads once for what it missed. Tasks and Skills
+matters. A feed starting on foreground reads once for what it missed. All three
 re-read without a spinner and keep their rows on a failed read. Hermex doesn't read
 `gateway.ready`'s `change_events`: a host that never sends these behaves as before.
 
@@ -765,6 +765,25 @@ connects until that is added). The rules the app follows are in ADR 0186.
   (30 s unless set). `{ok: false, error}` carries the reason, which can be empty.
 - **Never send `reload.mcp`.** It rebuilds every live session's tools and voids their prompt cache,
   and a gateway's Webapp refuses it.
+
+## Messaging access
+
+The Messaging Access screen (Settings → Server → Messaging Access, #1738) lists who asked to message
+one Profile's agent through a messaging platform and who is approved, over `GET /api/pairing?profile=`,
+`POST /api/pairing/approve {platform, request_id, profile}` and
+`POST /api/pairing/revoke {platform, user_id, profile}`. This is not push pairing (`push.md`). Nothing is
+cached, logged or polled. Verified on `scripts/local-hermes` 1.0.0 in both modes; the rules the app
+follows are in ADR 0187.
+
+- **The list is not everyone who gets in.** Host allowlists, allow-all settings and Discord roles
+  admit people it doesn't return, so the page says Approved, never "has access". Approve and Revoke
+  also edit the platform's allowlist when the host has one.
+- **A request expires after an hour**, and its approval is then a 404. A platform holds three requests
+  at most.
+- **`pairing.changed`** arrives about 2 s after any Profile's list changes, names no Profile, and also
+  follows Hermex's own writes. The page reads its own Profile again.
+- **To try it,** call the host's own `PairingStore(profile=…).generate_code(platform, user_id, name)`
+  with `HERMES_HOME` set to the local host's home. Never on a live host.
 
 ## Connected Apps
 
