@@ -78,10 +78,9 @@ enum StreamingMarkdownBlockSplitter {
         if lines.count == 1 { return true }
 
         let cells = header.split(separator: "|")
-        guard lines.count == 2, header.last == "|", cells.count >= 2 else { return false }
+        guard lines.count == 2, !cells.isEmpty else { return false }
         let separator = trimmed(lines[1])
-        guard separator.isEmpty || separator.first == "|",
-              separator.allSatisfy({ "|-: \t".contains($0) }) else { return false }
+        guard separator.allSatisfy({ "|-: \t".contains($0) }) else { return false }
         return separator.split(separator: "|").count(where: { $0.contains("-") }) < cells.count
     }
 

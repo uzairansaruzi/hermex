@@ -9,10 +9,12 @@ final class StreamingMarkdownBlockSplitterTests: XCTestCase {
         let prose = "Lunch\n\n"
         let header = "| Stop | Walk | Stay |\n| --- | --- | "
         let initial = StreamingMarkdownBlockSplitter.split(sealed + prose)
-        for length in 1...header.count {
-            let split = StreamingMarkdownBlockSplitter.split(sealed + prose + header.prefix(length))
-            XCTAssertEqual(split.stableChunks, initial.stableChunks)
-            XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), prose, "Prefix of length \(length)")
+        for candidate in [header, "| Stop | Walk\n--- | ", "| Stop |\n| "] {
+            for length in 1...candidate.count {
+                let split = StreamingMarkdownBlockSplitter.split(sealed + prose + candidate.prefix(length))
+                XCTAssertEqual(split.stableChunks, initial.stableChunks)
+                XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), prose, String(candidate.prefix(length)))
+            }
         }
         for suffix in ["-", "--- |", "--- |\n| Ferry | 5 min | 10 min |"] {
             let split = StreamingMarkdownBlockSplitter.split(sealed + prose + header + suffix)
@@ -25,13 +27,32 @@ final class StreamingMarkdownBlockSplitterTests: XCTestCase {
         XCTAssertEqual(row.streamingMarkdown(releasedTableStart: nil), table + "| Ferry")
     }
 
-    func testUnconfirmedHeaderIsAvailableOnStopOrTimeoutEvenAsTokensArrive() throws {
-        let first = StreamingMarkdownBlockSplitter.split("Intro\n\n| Stop ")
-        let start = try XCTUnwrap(first.pendingTableStart)
-        let text = "Intro\n\n| Stop | Walk |\n| --"
-        let split = StreamingMarkdownBlockSplitter.split(text)
-        XCTAssertEqual(split.activeMarkdown, text)
-        XCTAssertEqual(split.streamingMarkdown(releasedTableStart: start), text)
+    @MainActor
+    func testUnconfirmedHeaderAppearsOnStopOrWhileWaitingForMoreTokens() async {
+        let held = expectation(description: "The partial header takes no space")
+        let visible = expectation(description: "The stalled header becomes visible")
+        func reply(_ text: String) -> some View {
+            MarkdownRenderer(content: text, isStreaming: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { shown in
+                    (shown ? visible : held).fulfill()
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+        let host = UIHostingController(rootView: reply("| Stop "))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        await fulfillment(of: [held], timeout: 5)
+        let text = "| Stop | Walk |\n| --"
+        host.rootView = reply(text)
+        await fulfillment(of: [visible], timeout: 5)
+
+        let stopped = UIHostingController(rootView: MarkdownRenderer(content: text, isStreaming: true))
+        XCTAssertEqual(stopped.sizeThatFits(in: window.bounds.size).height, 0)
+        stopped.rootView = MarkdownRenderer(content: text, isStreaming: false)
+        XCTAssertGreaterThan(stopped.sizeThatFits(in: window.bounds.size).height, 0)
     }
 
     func testLiteralPipesCodeAndDisprovedTablesRemainVisible() {
