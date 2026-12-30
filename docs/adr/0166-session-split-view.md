@@ -10,9 +10,17 @@ Lives in: `HermesMobile/Features/Bots/BotsInboxView.swift`, `HermesMobile/Featur
 
 ## Track a user-collapsed sidebar apart from columnVisibility
 
-`SessionSplitView` tracks whether the user collapsed the sidebar apart from `columnVisibility`, because the system also writes `.detailOnly` there for a sidebar that `.automatic` hid, which isn't a collapse. `NavigationSplitViewVisibility.isCollapsedByUser(after:was:)` counts only a move from a showing sidebar to `.detailOnly`, since the system only hides a sidebar that's out when the user asks it to.
+`SessionSplitView` tracks whether the user collapsed the sidebar apart from `columnVisibility`, because the system also writes `.detailOnly` there for a sidebar that `.automatic` hid, which isn't a collapse. `NavigationSplitViewVisibility.isCollapsedByUser(after:was:)` counts only a move from a showing sidebar to `.detailOnly`, since the system only hides a sidebar that's out when the user asks it to. A change `settleWidth()` made itself doesn't count: `.automatic` already equals `.detailOnly` in portrait, so a width reset looks like a collapse and would keep the sidebar hidden after the window widens again.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`
+
+## Ignore background layout passes
+
+As an app enters the background, iOS lays it out at sizes the user isn't looking at, then puts the real size back: an iPad in Full Screen Apps mode gets the other orientation, and an unfolded iPhone Duo gets the folded size. Reacting to those passes closed the sidebar on each return to an iPad narrower than 850 pt in portrait. On the Duo it rebuilt the home, which forgot whether the sidebar was open. Windowed Apps and Stage Manager send no such pass.
+
+`scenePhase` is already `.background` when the passes arrive. `SessionSplitView` only records the width then, and settles once the scene leaves the background if the width really changed. `HermesServerHome` holds its split or compact layout for the same period.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListComponents.swift`, `HermesMobile/ContentView.swift`
 
 ## Pop the detail column's UINavigationController on root selection
 

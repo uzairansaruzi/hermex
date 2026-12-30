@@ -55,7 +55,10 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var compactColumn: NavigationSplitViewColumn = .detail
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isRoomy = false
+    @State private var measuredRoomy = false
+    @State private var settledVisibility: NavigationSplitViewVisibility?
     @State private var isCollapsedByUser = false
     @State private var detailColumn = DetailColumnNavigation()
     @State private var detailHasVerticalBar = false
@@ -97,10 +100,16 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
         }
         .navigationSplitViewStyle(.balanced)
         .onGeometryChange(for: Bool.self) { $0.size.width >= NavigationSplitViewVisibility.roomyWidth } action: { isRoomy in
-            self.isRoomy = isRoomy
-            columnVisibility = .settled(isRoomy: isRoomy, isCollapsedByUser: isCollapsedByUser)
+            measuredRoomy = isRoomy
+            if scenePhase != .background { settleWidth() }
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase != .background, measuredRoomy != isRoomy { settleWidth() }
         }
         .onChange(of: columnVisibility) { old, new in
+            let isOwnReset = new == settledVisibility
+            settledVisibility = nil
+            guard !isOwnReset else { return }
             isCollapsedByUser = new.isCollapsedByUser(after: old, was: isCollapsedByUser)
         }
         .onChange(of: sidebarHasFocus) {
@@ -110,7 +119,7 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
             if column == .sidebar && !sidebarHasFocus { onCompactBack?() }
         }
         .onChange(of: rootRevision) {
-            columnVisibility = .settled(isRoomy: isRoomy, isCollapsedByUser: isCollapsedByUser)
+            settleWidth()
             detailColumn.popToRoot()
         }
         .onChange(of: sidebarRequests) {
@@ -120,6 +129,13 @@ struct SessionSplitView<Sidebar: View, Detail: View>: View {
                 columnVisibility = .doubleColumn
             }
         }
+    }
+
+    private func settleWidth() {
+        isRoomy = measuredRoomy
+        let settled = NavigationSplitViewVisibility.settled(isRoomy: isRoomy, isCollapsedByUser: isCollapsedByUser)
+        settledVisibility = settled
+        columnVisibility = settled
     }
 
     private var offersSidebarToggle: Bool { offersHideSidebar && detailHasVerticalBar }
