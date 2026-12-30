@@ -58,9 +58,23 @@ enum MathLaTeX {
 
         return spokenTexts.value(for: trimmed) {
             var error: NSError?
-            let mathList = MTMathListBuilder.build(fromString: trimmed, error: &error)
+            let mathList = MTMathListBuilder.build(fromString: drawable(trimmed), error: &error)
             return error == nil ? mathList?.finalized.spoken : nil
         }
+    }
+
+    static func drawable(_ latex: String) -> String {
+        let unescaped = #"(?<!\\)((?:\\\\)*)"#
+        let argument = #"\{((?:[^{}]|\{[^{}]*\})*)\}"#
+        let replacements = [
+            (#"\\(?:label\s*\{[^{}]*\}|(?:nonumber|notag)(?![A-Za-z]))"#, "$1 "),
+            (#"\\tag\s*\*\s*"# + argument, #"$1\\qquad\\text{$2}"#),
+            (#"\\tag\s*"# + argument, #"$1\\qquad\\text{($2)}"#),
+        ]
+        let numbered = replacements.reduce(latex) { result, replacement in
+            result.replacingOccurrences(of: unescaped + replacement.0, with: replacement.1, options: .regularExpression)
+        }
+        return numbered.allSatisfy(\.isWhitespace) ? latex : numbered
     }
 }
 
@@ -168,7 +182,8 @@ private struct SwiftMathLabelView: UIViewRepresentable {
         uiView: MTMathUILabel,
         context: Context
     ) -> CGSize? {
-        uiView.intrinsicContentSize
+        let size = uiView.intrinsicContentSize
+        return CGSize(width: size.width.rounded(.up), height: size.height)
     }
 
     private func configure(_ label: MTMathUILabel) {
@@ -181,8 +196,9 @@ private struct SwiftMathLabelView: UIViewRepresentable {
             label.textColor = textColor
         }
 
-        if label.latex != latex {
-            label.latex = latex
+        let drawable = MathLaTeX.drawable(latex)
+        if label.latex != drawable {
+            label.latex = drawable
         }
     }
 
@@ -248,7 +264,7 @@ actor InlineMathImageCache {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
-        var math = MathImage(latex: latex, fontSize: fontSize, textColor: color, labelMode: .text, textAlignment: .left)
+        var math = MathImage(latex: MathLaTeX.drawable(latex), fontSize: fontSize, textColor: color, labelMode: .text, textAlignment: .left)
         let (error, rendered, layout) = math.asImage()
         let image: UIImage
         if error == nil, let rendered, let layout {
