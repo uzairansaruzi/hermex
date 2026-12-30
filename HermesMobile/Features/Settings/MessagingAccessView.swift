@@ -106,9 +106,14 @@ private struct MessagingAccessRow: View {
                     .font(AppFont.subheadline(weight: .semibold))
                     .foregroundStyle(.appPrimary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                Text(verbatim: [person.platformName, when].compactMap { $0 }.joined(separator: " · "))
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appSecondary)
+                Group {
+                    switch action {
+                    case .approve: TimelineView(.everyMinute) { context in detail(when: age(at: context.date)) }
+                    case .revoke: detail(when: approvalDay)
+                    }
+                }
+                .font(AppFont.footnote())
+                .foregroundStyle(.appSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -125,16 +130,20 @@ private struct MessagingAccessRow: View {
         }
     }
 
-    private var when: String? {
+    private func detail(when: String?) -> Text {
+        Text(verbatim: [person.platformName, when].compactMap { $0 }.joined(separator: " · "))
+    }
+
+    private func age(at now: Date) -> String? {
         guard let date = person.date else { return nil }
-        switch action {
-        case .approve:
-            let minutes = max(0, (Date.now.timeIntervalSince(date) / 60).rounded(.down))
-            return Date.now.addingTimeInterval(-minutes * 60).formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
-        case .revoke:
-            let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
-            return date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? day : day.year())
-        }
+        let minutes = max(0, (now.timeIntervalSince(date) / 60).rounded(.down))
+        return Date.now.addingTimeInterval(-minutes * 60).formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+    }
+
+    private var approvalDay: String? {
+        guard let date = person.date else { return nil }
+        let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? day : day.year())
     }
 }
 
