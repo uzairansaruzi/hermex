@@ -1,0 +1,232 @@
+import SwiftUI
+
+struct MCPServersView: View {
+    @State private var model: HermesMCPHealth
+
+    init(connection: BotConnection, server: URL) {
+        _model = State(initialValue: HermesMCPHealth(http: HermesConnections.shared.connection(for: connection, server: server)))
+    }
+
+    var body: some View {
+        AppList {
+            if let profile = model.profile, model.state != .unsupported {
+                ServerProfileRow(profiles: model.profiles, selection: profile) { name in
+                    Task { await model.select(name) }
+                }
+            }
+            content
+        }
+        .settingsPage(String(localized: "MCP Servers"))
+        .listSectionSpacing(.compact)
+        .task { await model.load() }
+        .refreshable { await model.load() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.state {
+        case .loading:
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+        case .failed(let message):
+            ContentUnavailableView {
+                Label("Couldn't Load MCP Servers", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(verbatim: message)
+            } actions: {
+                Button("Try Again") { Task { await model.load() } }
+            }
+            .listRowBackground(Color.clear)
+        case .unsupported:
+            ContentUnavailableView("Update Hermes to check MCP servers", systemImage: "server.rack")
+                .listRowBackground(Color.clear)
+        case .loaded(let servers) where servers.isEmpty:
+            ContentUnavailableView("No MCP Servers", systemImage: "server.rack")
+                .listRowBackground(Color.clear)
+        case .loaded(let servers):
+            Section {
+                ForEach(servers) { server in
+                    MCPServerRow(server: server, test: model.tests[server.id]) {
+                        Task { await model.test(server) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MCPServerRow: View {
+    let server: HermesMCPServer
+    let test: HermesMCPHealth.Test?
+    let onTest: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        VStack(alignment: .leading, spacing: 6) {
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: server.name)
+                        .font(AppFont.subheadline(weight: .semibold))
+                        .foregroundStyle(.appPrimary)
+                    MCPSymbolLine(symbol: server.status.symbol, tint: server.status.tint) {
+                        Text(verbatim: summary)
+                            .foregroundStyle(.appSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                testButton
+            }
+            if case .finished(let result) = test { MCPTestResultLine(result: result) }
+        }
+        .onChange(of: test) {
+            if case .finished(let result) = test {
+                AccessibilityNotification.Announcement("\(server.name), \(result.title)").post()
+            }
+        }
+    }
+
+    private var summary: String {
+        [server.status.title, server.tools.map { String(localized: "\($0) tools") }, server.transport]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var testButton: some View {
+        let title: LocalizedStringKey = test == .running ? "Testing…" : "Test"
+        return Button(action: onTest) { Text(title) }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .font(AppFont.footnote(weight: .semibold))
+            .disabled(test == .running)
+            .accessibilityLabel(Text(title) + Text(verbatim: ", \(server.name)"))
+    }
+}
+
+private struct MCPTestResultLine: View {
+    let result: HermesMCPServer.TestResult
+
+    var body: some View {
+        switch result {
+        case .passed:
+            MCPSymbolLine(symbol: "checkmark", tint: .green) { title }
+                .accessibilityElement(children: .combine)
+        case .failed(let error):
+            MCPSymbolLine(symbol: "xmark", tint: .red) {
+                VStack(alignment: .leading, spacing: 0) {
+                    title
+                    if let error { MCPHostError(message: error) }
+                }
+            }
+        }
+    }
+
+    private var title: some View {
+        Text(verbatim: result.title)
+            .foregroundStyle(.appPrimary)
+    }
+}
+
+private struct MCPHostError: View {
+    let message: String
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isExpanded = false
+    @State private var shownHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
+
+    var body: some View {
+        text
+            .lineLimit(isExpanded ? nil : dynamicTypeSize.isAccessibilitySize ? 5 : 3)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
+            .background(alignment: .top) {
+                text
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+        if isExpanded || fullHeight > shownHeight + 1 {
+            Button { isExpanded.toggle() } label: {
+                Text(isExpanded ? "Show Less" : "Show More")
+                    .padding(.vertical, 4)
+                    .padding(.trailing, 24)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    private var text: some View {
+        Text(verbatim: message)
+            .foregroundStyle(.appSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct MCPSymbolLine<Content: View>: View {
+    let symbol: String
+    let tint: Color
+    @ViewBuilder let content: Content
+
+    @ScaledMetric(relativeTo: .footnote) private var symbolWidth = 16
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+                .frame(minWidth: symbolWidth)
+                .accessibilityHidden(true)
+            content
+        }
+        .font(AppFont.footnote())
+    }
+}
+
+private extension HermesMCPServer.Status {
+    var title: String {
+        switch self {
+        case .connected: String(localized: "Connected")
+        case .failing: String(localized: "Failing")
+        case .needsSignIn: String(localized: "Needs sign-in")
+        case .connecting: String(localized: "Connecting")
+        case .notStarted: String(localized: "mcp.status.notStarted", defaultValue: "Not started", comment: "An MCP server whose process starts on first use")
+        case .disabled: String(localized: "Disabled")
+        case .notChecked: String(localized: "Not checked")
+        case .other(let word): word
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .connected: "checkmark.circle.fill"
+        case .failing: "xmark.circle.fill"
+        case .needsSignIn: "lock.circle.fill"
+        case .connecting: "ellipsis.circle.fill"
+        case .notStarted: "moon.circle.fill"
+        case .disabled: "minus.circle.fill"
+        case .notChecked, .other: "questionmark.circle"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .connected: .green
+        case .failing: .red
+        case .needsSignIn: .orange
+        case .connecting, .notStarted, .disabled, .notChecked, .other: Color(.appTextSecondary)
+        }
+    }
+}
+
+private extension HermesMCPServer.TestResult {
+    var title: String {
+        switch self {
+        case .passed(let tools): String(localized: "Test passed") + " · " + String(localized: "\(tools) tools")
+        case .failed: String(localized: "Test failed")
+        }
+    }
+}

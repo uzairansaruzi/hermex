@@ -483,8 +483,8 @@ private extension HermesCall {
              .subagentRoster, .processList,
              .sessionActiveList, .approvalPending, .sessionMostRecent, .setupStatus, .profilesList, .profileModelOptions,
              .projectsTree,
-             .commitMessage, .approvalSummary, .displayStatus, .displayObserve, .pluginsList, .rollbackList,
-             .rollbackDiff, .sessionContextBreakdown: return true
+             .commitMessage, .approvalSummary, .displayStatus, .displayObserve, .pluginsList, .mcpServersStatus,
+             .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
         default: return false
         }
     }
@@ -496,7 +496,7 @@ private extension HermesCall {
              .profileModelOptions, .projectsTree, .completeFolder, .completeWorkspacePath, .commitMessage,
              .approvalSummary, .displayStatus, .displayObserve, .displayLeaseAcquire, .displayLeaseRelease,
              .displayStart, .displayStop, .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate,
-             .pluginsSettings, .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
+             .pluginsSettings, .mcpServersStatus, .mcpServerTest, .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
         case .completePath(_, _, _, let timesOutLocally): return timesOutLocally
         default: return false
         }
@@ -505,6 +505,7 @@ private extension HermesCall {
     func deadline(_ standard: Duration) -> Duration {
         switch self {
         case .slashExec, .pluginsList: return standard * 2
+        case .mcpServerTest: return standard * 4
         case .pluginsToggle: return standard * 6
         case .pluginsInstall, .pluginsUpdate: return standard * 10
         case .approvalSummary: return min(standard, .seconds(20))
@@ -527,7 +528,7 @@ private extension HermesCall {
         case .slashExec, .sessionRename, .promptRewind, .sessionUndo, .sessionCompress, .sessionWorkspaceMove, .sessionMutate,
              .projectsCreate, .projectsUpdate, .projectsDelete, .sessionBranch, .pluginsToggle, .pluginsInstall,
              .pluginsRemove, .pluginsUpdate, .pluginsSettings, .connectedAppsConnect, .connectedAppsRemove,
-             .rollbackList, .rollbackDiff, .rollbackRestore: return .setting
+             .mcpServersStatus, .mcpServerTest, .rollbackList, .rollbackDiff, .rollbackRestore: return .setting
         default: return .plain
         }
     }

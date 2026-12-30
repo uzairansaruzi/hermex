@@ -20,6 +20,7 @@ struct SettingsServerPage: View {
     @State private var didLoadHermesConnection = false
     @State private var profileServing: HermesProfileServing?
     @State private var moveRequest: MoveToHermesRequest?
+    @State private var showsMCPServers = true
 
     init(
         authManager: AuthManager,
@@ -99,6 +100,9 @@ struct SettingsServerPage: View {
             guard !Task.isCancelled else { return }
             profileServing = read
         }
+        .onAppear { updateMCPServersRow() }
+        .onChange(of: authManager.activeServer?.serverVersion) { updateMCPServersRow() }
+        .onChange(of: activeHermesServer.map { HermesUpdateModel.for(server: $0).isWorking }) { updateMCPServersRow() }
         .onDisappear {
             if let server = activeHermesServer { HermesUpdateModel.for(server: server).leaveSettings() }
         }
@@ -193,6 +197,14 @@ struct SettingsServerPage: View {
                     PluginsView(connection: hermesConnection, server: server)
                 } label: {
                     SettingsLabel(title: String(localized: "Plugins"), systemImage: "puzzlepiece.extension")
+                }
+
+                if showsMCPServers {
+                    NavigationLink {
+                        MCPServersView(connection: hermesConnection, server: server)
+                    } label: {
+                        SettingsLabel(title: String(localized: "MCP Servers"), systemImage: "server.rack")
+                    }
                 }
 
                 NavigationLink {
@@ -295,6 +307,11 @@ struct SettingsServerPage: View {
             .disabled(isRemoving)
         }
         .id(SettingsTarget.removeServer)
+    }
+
+    private func updateMCPServersRow() {
+        guard let server = activeHermesServer else { return }
+        showsMCPServers = HermesConnections.shared.reportsMCPHealth(server: server)
     }
 
     private func persistIdentity() {
