@@ -1699,7 +1699,6 @@ struct MessageComposerView: View {
         return holdsHostControls
             || isSending
             || isCompressingSession
-            || isWaitingForStream
             || isUploadingAttachment
             || isUpdatingConfiguration
             || voiceInput.isRequestingPermission
