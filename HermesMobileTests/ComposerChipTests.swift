@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 @testable import HermesMobile
@@ -607,6 +608,50 @@ final class ComposerDropRouteTests: XCTestCase {
     func testLeavesADropWithAnythingUnroutableToUIKit() {
         XCTAssertNil(ComposerDropRoute(providers: [imageProvider(), NSItemProvider(object: "hello" as NSString)]))
         XCTAssertNil(ComposerDropRoute(providers: []))
+    }
+
+    func testPastingFilesCopiedTogetherAttachesEveryOne() {
+        let pasteboard = UIPasteboard.withUniqueName()
+        addTeardownBlock { UIPasteboard.remove(withName: pasteboard.name) }
+        let textView = ComposerChipTextView()
+        textView.pasteboard = pasteboard
+        var pasted: ComposerDropRoute?
+        textView.onAttach = { pasted = $0 }
+        pasteboard.itemProviders = [
+            provider(offering: [.pdf], named: "report.pdf"),
+            provider(offering: [.plainText], named: "notes.txt"),
+            provider(offering: [.png], named: "photo.png"),
+        ]
+
+        textView.paste(nil)
+
+        XCTAssertEqual(pasted?.files.count, 2)
+        XCTAssertEqual(pasted?.images.count, 1)
+    }
+
+    func testTextIsNeverRoutedAsAFile() {
+        let copies = [
+            provider(offering: [.webArchive, .flatRTFD, .html, .utf8PlainText]),
+            provider(offering: [.flatRTFD]),
+            provider(offering: [.webArchive]),
+            provider(offering: [.url, .utf8PlainText]),
+            provider(offering: [.plainText], named: "notes.txt"),
+        ]
+        for copy in copies {
+            XCTAssertNil(ComposerDropRoute(providers: [copy], skipsUnroutable: true), "\(copy)")
+        }
+    }
+
+    private func provider(offering types: [UTType], named name: String? = nil) -> NSItemProvider {
+        let provider = NSItemProvider()
+        for type in types {
+            provider.registerDataRepresentation(for: type, visibility: .all) { completion in
+                completion(Data("x".utf8), nil)
+                return nil
+            }
+        }
+        provider.suggestedName = name
+        return provider
     }
 
     private func imageProvider() -> NSItemProvider {

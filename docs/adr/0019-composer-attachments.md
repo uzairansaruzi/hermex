@@ -55,3 +55,11 @@ Lives in: `HermesMobile/Models/UploadResponse.swift`
 A canonical send carries its photos as `attachments` (#1644), but the host's `pending` lists text only; a dashboard prompt names its photos in `text` instead. `HermesChatTurnCoordinator` keeps the chips of each queued canonical send's photos, by admission, in memory only, until its turn starts or a Stop withdraws it. The queued bubble and the row its turn opens with take their chips from there.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`
+
+## Recognise files the Files app copies without a file URL
+
+Files offers a copied or dragged file only as its own type, such as `com.adobe.pdf`, with the filename as the provider's `suggestedName`. There is no `public.file-url`. `ComposerDropRoute` therefore treats an item as a document when it offers data and nothing that belongs in the message: text, a link, RTFD or a web archive. RTFD and web archives are listed because neither conforms to `public.text`. `ChatView` reads the document through `loadFileRepresentation`, whose temporary copy exists only until the handler returns.
+
+A text or source file copied alone still pastes its contents. Copied with a document or photo it attaches, and so does anything else with a name, such as a folder, so whatever can't be read is reported instead of disappearing. Copied text has no `suggestedName`.
+
+Lives in: `HermesMobile/Features/Chat/ChatComposerTextInputView.swift`, `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobileTests/ComposerChipTests.swift`
