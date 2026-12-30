@@ -65,7 +65,8 @@ enum HermesCall: Equatable, Sendable {
     case projectsUpdate(profile: String, id: String, name: String, color: String?)
     case projectsDelete(profile: String, id: String)
 
-    case promptSubmit(sessionID: String, text: String, fence: Fence? = nil, images: [BotUploadedImage] = [], titlePreview: String? = nil)
+    case promptSubmit(sessionID: String, text: String, fence: Fence? = nil, images: [BotUploadedImage] = [],
+                      titlePreview: String? = nil, submissionID: String? = nil)
     case promptRewind(sessionID: String, text: String, beforeRowID: Int, deep: Bool)
     case sessionUndo(runtime: String)
     case sessionCompress(runtime: String, focus: String?, profile: String)
@@ -527,7 +528,7 @@ enum HermesCall: Equatable, Sendable {
             return ["profile": .string(profile), "session_id": .string(sessionID), "subscription_id": .string(subscriptionID)]
         case .sessionActiveList(let profile): return profile.map { ["profile": .string($0)] } ?? [:]
         case .groupsCapabilities: return [:]
-        case .promptSubmit(let sessionID, let text, _, let images, let titlePreview):
+        case .promptSubmit(let sessionID, let text, _, let images, let titlePreview, _):
             var params: [String: BotJSON] = ["session_id": .string(sessionID), "text": .string(text), "queued": .bool(true)]
             if let titlePreview,
                let bounded = HermesCompatibility.boundedTitlePreview(titlePreview),

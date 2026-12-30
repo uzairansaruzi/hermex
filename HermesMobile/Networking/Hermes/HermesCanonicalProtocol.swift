@@ -8,8 +8,8 @@ extension HermesCall {
         case .sessionEventsSince(let profile, _, _, let replayEpoch):
             params["profile"] = .string(profile)
             if let replayEpoch { params["replay_epoch"] = .string(replayEpoch) }
-        case .promptSubmit(_, _, let fence, _, _):
-            params["submission_id"] = .string(UUID().uuidString)
+        case .promptSubmit(_, _, let fence, _, _, let submissionID):
+            params["submission_id"] = .string(submissionID ?? UUID().uuidString)
             if let fence { params["profile"] = .string(fence.profile) }
         case .sessionSteer(_, _, let fence?), .sessionRedirect(_, _, let fence?), .sessionInterrupt(_, let fence?, _):
             params.merge(fence.params) { $1 }
