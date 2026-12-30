@@ -146,6 +146,17 @@ final class MarkdownMathRendererTests: XCTestCase {
         }
     }
 
+    func testEquationNumberingDoesNotStopAFormulaFromBeingDrawn() {
+        for (latex, spoken) in [
+            (#"\begin{align} a &= b \tag{1} \\ c &= d \nonumber \\\label{eq:x} e &= f \tag*{A} \end{align}"#,
+             "a = b (1); c = d; e = f A"),
+            (#"x \label{eq:x} \notag"#, "x"),
+            (#"\label{eq:x}"#, nil)
+        ] {
+            XCTAssertEqual(MathLaTeX.spokenText(for: latex), spoken)
+        }
+    }
+
     func testMarkdownCodeHighlighterLeavesHugeUnlabeledAndStreamingBlocksPlain() async {
         let huge = String(repeating: "x", count: MarkdownHighlightPolicy.maxHighlightedCodeCharacterCount + 1)
         for (code, language, isStreaming) in [(huge, "json", false), ("let value = 1", nil, false), (#"{"value": 1}"#, "json", true)] {
