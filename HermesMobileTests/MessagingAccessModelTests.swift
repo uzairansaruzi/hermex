@@ -5,6 +5,7 @@ import XCTest
     private let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                        username: "user", password: "secret")
     private var lists: [BotJSON] = []
+    private var parksLists = false
     private var writeReply: HermesHostFixture.Reply = .json(200, .object(["ok": .bool(true)]))
 
     override func tearDown() async throws {
@@ -56,6 +57,9 @@ import XCTest
             (.revoke, refused("User 1 not found in approved list for telegram."), .refused("Approval for Theo was already removed.")),
             (.approve, refused("Profile 'default' does not exist."),
              .refused("The server rejected the request: Profile 'default' does not exist.")),
+            (.revoke, refused("Not Found"), .refused("The server rejected the request: Not Found")),
+            (.approve, .json(200, .object(["ok": .bool(false)])),
+             .unconfirmed("No answer from the host. Couldn't confirm whether Theo was approved.")),
             (.approve, .fail(URLError(.timedOut)),
              .unconfirmed("No answer from the host. Couldn't confirm whether Theo was approved.")),
             (.revoke, .fail(URLError(.networkConnectionLost)),
@@ -109,6 +113,30 @@ import XCTest
         XCTAssertEqual(model.writes, [:])
     }
 
+    func testACancelledRefreshLeavesTheReadAfterAWriteInCharge() async throws {
+        let theo = request("telegram", "1", "Theo", id: "r1")
+        lists = [list(pending: [theo]), list(approved: [theo, request("telegram", "9", "Ines", id: "")])]
+        let model = model()
+        await model.load()
+        let person = try XCTUnwrap(people(model)?.waiting.first)
+        parksLists = true
+        let reading = expectation(description: "the read after the approval reached the host")
+        HermesHostFixture.onPark = { reading.fulfill() }
+        let approval = Task { await model.perform(.approve, on: person) }
+        await fulfillment(of: [reading], timeout: 5)
+        HermesHostFixture.onPark = nil
+
+        let refresh = Task { await model.refresh() }
+        refresh.cancel()
+        await refresh.value
+        parksLists = false
+        HermesHostFixture.releaseParked(.json(200, list(approved: [theo])))
+        await approval.value
+
+        XCTAssertEqual(model.writes, [:])
+        XCTAssertEqual(people(model)?.approved.map(\.displayName), ["Ines", "Theo"])
+    }
+
     private func model(_ override: @escaping (URLRequest) -> HermesHostFixture.Reply? = { _ in nil }) -> MessagingAccessModel {
         let host = BotSocketHost()
         host.always("profiles.list", .init(result: .object(["profiles": .array([
@@ -117,7 +145,9 @@ import XCTest
         let http = host.connection(record) { [unowned self] request in
             if let reply = override(request) { return reply }
             switch request.url?.path {
-            case "/api/pairing": return .json(200, lists.count > 1 ? lists.removeFirst() : lists.first ?? .object([:]))
+            case "/api/pairing":
+                if parksLists { return .park }
+                return .json(200, lists.count > 1 ? lists.removeFirst() : lists.first ?? .object([:]))
             case "/api/pairing/approve", "/api/pairing/revoke": return writeReply
             case "/api/messaging/platforms":
                 return .json(200, .object(["platforms": .array([.object(["id": .string("telegram"), "name": .string("Telegram")])])]))

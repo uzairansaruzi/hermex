@@ -16,13 +16,15 @@ Lives in: `HermesMobile/Networking/Hermes/HermesMessagingAccessClient.swift`
 
 ## Tell the four 404s apart
 
-At 1.0.0 the host answers 404 for an expired request or a person already revoked, for a Profile that no longer exists (`Profile '…' does not exist.`), and for a route it lacks. A missing route has a catch-all body (`isMissingRoute`), or is a 405 for a POST. `HermesMessagingAccessClient` reads a 404 as "already gone" only when it carries a `detail` that is none of the others, so a proxy's own 404 page or a deleted Profile never reads as an expired request.
+At 1.0.0 the host answers 404 for an expired request or a person already revoked, for a Profile that no longer exists (`Profile '…' does not exist.`), and for a route it lacks. A missing route has a catch-all body (`isMissingRoute`), or is a 405 for a POST. `HermesMessagingAccessClient` reads a 404 as "already gone" only when its `detail` is exactly the host's own message for that action, platform and person (`approve_pairing` and `revoke_pairing` in `ops.py`). Every other 404 is an ordinary error: a proxy's `Not Found` on Revoke must not tell the owner that access is gone while the person still has it. If a later Hermes rewords the message, the page shows the host's own text instead.
 
 Lives in: `HermesMobile/Networking/Hermes/HermesMessagingAccessClient.swift`
 
 ## An unanswered write may have happened
 
-A timeout, a dropped connection, a proxy's 502–504 or 520–530, or a reply that isn't the host's JSON leaves an Approve or Revoke unknown. The page says so, reads the list again and never resends. A row stays busy until a read that started after its answer arrives, because a row that came back too early could be approved twice, and the second try would claim that the request had expired. For the same reason a failed read after a write replaces the list with the error, while one after a change event keeps the rows.
+A timeout, a dropped connection, a proxy's 502–504 or 520–530, or a 2xx reply without `ok: true` leaves an Approve or Revoke unknown. The page says so, reads the list again and never resends. A row stays busy until a read that started after its answer arrives, because a row that came back too early could be approved twice, and the second try would claim that the request had expired. For the same reason a failed read after a write replaces the list with the error, while one after a change event keeps the rows.
+
+A `pairing.changed` refresh never replaces the read of a page load, a Profile switch or a write, because `HermesChangeFeed` cancels its refresh when the socket drops or the app goes to the background, which would leave the row busy or the page loading. The change is noted and the list is read once more afterwards. For the same reason a refresh that has to load the page, and pull to refresh, run in a task that their caller can't cancel. A Profile switch still drops older reads.
 
 Writes are keyed by Profile, platform and user ID. After a Profile switch the reply only frees its row: its message is dropped and the new Profile's list isn't touched.
 

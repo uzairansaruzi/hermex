@@ -35,12 +35,18 @@ final class MessagingAccessModel {
 
     private let client: HermesMessagingAccessClient
     @ObservationIgnored private var readSerial = 0
+    @ObservationIgnored private var requiredReads = 0
+    @ObservationIgnored private var changedDuringRequiredRead = false
     @ObservationIgnored private var answeredWrites: Set<MessagingAccessPerson.ID> = []
     @ObservationIgnored private var platformNames: [String: [String: String]] = [:]
 
     init(client: HermesMessagingAccessClient) { self.client = client }
 
     func load() async {
+        await requireRead { await loadProfilesAndRead() }
+    }
+
+    private func loadProfilesAndRead() async {
         if case .failed = state { state = .loading }
         readSerial += 1
         let serial = readSerial
@@ -57,14 +63,18 @@ final class MessagingAccessModel {
     }
 
     func refresh() async {
-        guard profile != nil else { return await load() }
+        guard requiredReads == 0 else {
+            changedDuringRequiredRead = true
+            return
+        }
+        guard profile != nil else { return await Task { await load() }.value }
         await read(keepingRows: true)
     }
 
     func select(_ name: String) async {
         guard name != profile else { return }
         show(name)
-        await read()
+        await requireRead { await read() }
     }
 
     func perform(_ action: Action, on person: MessagingAccessPerson) async {
@@ -92,7 +102,16 @@ final class MessagingAccessModel {
         }
         answeredWrites.insert(person.id)
         if let outcome { notice = outcome }
+        await requireRead { await read() }
+    }
+
+    private func requireRead(_ read: () async -> Void) async {
+        requiredReads += 1
         await read()
+        requiredReads -= 1
+        guard requiredReads == 0, changedDuringRequiredRead else { return }
+        changedDuringRequiredRead = false
+        await self.read(keepingRows: true)
     }
 
     private static func notice(for error: Error, _ action: Action, _ person: MessagingAccessPerson) -> Notice? {

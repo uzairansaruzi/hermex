@@ -77,21 +77,23 @@ enum MessagingAccessFailure: Error, Equatable {
     }
 
     func approve(_ person: MessagingAccessPerson) async throws {
-        try await write(.approveMessagingAccess(platform: person.id.platform, requestID: person.requestID ?? "", profile: person.id.profile))
+        try await write(.approveMessagingAccess(platform: person.id.platform, requestID: person.requestID ?? "", profile: person.id.profile),
+                        goneDetail: "Pairing request or code not found or expired for platform '\(person.id.platform)'.")
     }
 
     func revoke(_ person: MessagingAccessPerson) async throws {
-        try await write(.revokeMessagingAccess(platform: person.id.platform, userID: person.id.user, profile: person.id.profile))
+        try await write(.revokeMessagingAccess(platform: person.id.platform, userID: person.id.user, profile: person.id.profile),
+                        goneDetail: "User \(person.id.user) not found in approved list for \(person.id.platform).")
     }
 
-    private func write(_ rest: HermesREST) async throws {
+    private func write(_ rest: HermesREST, goneDetail: String) async throws {
         do {
             let reply = try await http.reply(rest)
-            if reply.status == 404, let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body), !body.isMissingRoute,
-               let detail = body["detail"].text, !detail.hasPrefix("Profile '") {
+            if reply.status == 404, let body = try? JSONDecoder().decode(BotJSON.self, from: reply.body),
+               body["detail"].text == goneDetail {
                 throw MessagingAccessFailure.alreadyGone
             }
-            _ = try Self.answer(reply)
+            guard try Self.answer(reply)["ok"] == .bool(true) else { throw MessagingAccessFailure.noAnswer }
         } catch BotFailure.transport, BotFailure.rejected(502...504), BotFailure.rejected(520...530) {
             throw MessagingAccessFailure.noAnswer
         } catch let error as URLError where error.code != .cancelled {

@@ -28,7 +28,7 @@ struct MessagingAccessView: View {
         .settingsPage(String(localized: "Messaging Access"))
         .listSectionSpacing(.compact)
         .task { await model.load() }
-        .refreshable { await model.load() }
+        .refreshable { await Task { await model.load() }.value }
         .followsHermesChanges(changes) { await model.refresh() }
         .alert(confirmation?.title ?? "", isPresented: Binding(isPresenting: $confirmation), presenting: confirmation) { confirmation in
             Button("Cancel", role: .cancel) {}
