@@ -9,18 +9,19 @@ final class StreamingMarkdownBlockSplitterTests: XCTestCase {
         let prose = "Lunch\n\n"
         let header = "| Stop | Walk | Stay |\n| --- | --- | "
         let initial = StreamingMarkdownBlockSplitter.split(sealed + prose)
-        for candidate in [header, "| Stop | Walk\n--- | ", "| Stop |\n| "] {
+        for candidate in [
+            header, "| Stop | Walk\n--- | ", "| Stop |\n| ",
+            "| A || C |\n| --- | --- | ", "| A \\| B | C |\n| --- | ", "| A | B |\r\n| :--- | "
+        ] {
             for length in 1...candidate.count {
                 let split = StreamingMarkdownBlockSplitter.split(sealed + prose + candidate.prefix(length))
                 XCTAssertEqual(split.stableChunks, initial.stableChunks)
                 XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), prose, String(candidate.prefix(length)))
             }
+            let complete = prose + candidate + "-"
+            XCTAssertEqual(StreamingMarkdownBlockSplitter.split(complete).streamingMarkdown(releasedTableStart: nil), complete)
         }
-        for suffix in ["-", "--- |", "--- |\n| Ferry | 5 min | 10 min |"] {
-            let split = StreamingMarkdownBlockSplitter.split(sealed + prose + header + suffix)
-            XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), prose + header + suffix)
-        }
-        let table = prose + header + "--- |\n"
+        let table = prose + header + "--- |\n" + String(repeating: "| Pier | 5 min | 10 min |\n", count: 24)
         let marker = StreamingMarkdownBlockSplitter.split(table + "| ")
         XCTAssertEqual(marker.streamingMarkdown(releasedTableStart: nil), table)
         let row = StreamingMarkdownBlockSplitter.split(table + "| Ferry")
@@ -59,9 +60,12 @@ final class StreamingMarkdownBlockSplitterTests: XCTestCase {
         for text in [
             "Use a | b",
             "| A long line of prose that is already visible |",
+            "| H | " + String(repeating: "value | ", count: 96) + "\n|",
             "    | Stop | Walk |",
             "```text\n\n| Stop | Walk |",
-            "| A | B |\nJust prose"
+            "| A | B |\nJust prose",
+            "| A | B |\nJust prose\n|",
+            "| A | B |\n| - |\n|"
         ] {
             let split = StreamingMarkdownBlockSplitter.split(text)
             XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), text)
