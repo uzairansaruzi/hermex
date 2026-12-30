@@ -23,10 +23,12 @@ struct ScreenKey: Hashable, Sendable {
 
     static func function(_ number: Int) -> ScreenKey { ScreenKey(keysym: 0xFFBE + UInt32(number) - 1) }
 
-    static func canPaste(_ text: String) -> Bool {
-        !text.isEmpty && text.unicodeScalars.allSatisfy {
+    static func singleLine(pasting text: String) -> String? {
+        let line = text.last?.isNewline == true ? String(text.dropLast()) : text
+        guard !line.isEmpty, line.unicodeScalars.allSatisfy({
             $0.properties.generalCategory != .control && !CharacterSet.newlines.contains($0)
-        }
+        }) else { return nil }
+        return line
     }
 
     init?(typing scalar: Unicode.Scalar) {

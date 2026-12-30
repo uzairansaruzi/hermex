@@ -1308,10 +1308,11 @@ import XCTest
         session.leave()
     }
 
-    func testScreenPasteAcceptsPasswordCharactersButRejectsFieldChangesAndSubmission() {
-        XCTAssertTrue(ScreenKey.canPaste(" aB!9$é中🔑 "))
-        for text in ["one\ttwo", "send\r\n", "one\u{2028}two", "a\u{0}b"] {
-            XCTAssertFalse(ScreenKey.canPaste(text))
+    func testScreenPasteKeepsPasswordsWholeAndNeverChangesFieldsOrSubmits() {
+        XCTAssertEqual(ScreenKey.singleLine(pasting: " aB!9$é中🔑 "), " aB!9$é中🔑 ")
+        XCTAssertEqual(ScreenKey.singleLine(pasting: "secret\r\n"), "secret")
+        for text in ["one\ttwo", "one\ntwo\n", "one\u{2028}two", "a\u{0}b", "\n"] {
+            XCTAssertNil(ScreenKey.singleLine(pasting: text))
         }
     }
 

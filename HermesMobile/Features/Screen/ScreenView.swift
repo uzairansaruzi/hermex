@@ -7,7 +7,7 @@ struct ScreenView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var session: ScreenSession
-    @State private var isShowingPasteError = false
+    @State private var isPasteRejected = false
     @State private var isTyping = false
     @State private var isConfirmingForce = false
     @State private var isConfirmingStop = false
@@ -59,6 +59,7 @@ struct ScreenView: View {
         .onChange(of: NetworkPathMonitor.shared.changeCount) { session.networkDidChange() }
         .onChange(of: session.phase) { if session.phase == .unavailable { onUnavailable() } }
         .onChange(of: isMine) { if !isMine { isTyping = false } }
+        .onChange(of: isTyping) { if !isTyping { isPasteRejected = false } }
         .onChange(of: offersUpdate) { if !offersUpdate { isConfirmingUpdate = false } }
     }
 
@@ -312,6 +313,11 @@ struct ScreenView: View {
                 .font(AppFont.footnote()).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
             }
             if isMine {
+                if isTyping, isPasteRejected {
+                    Text("Paste a single line without tabs or control characters.")
+                        .font(AppFont.footnote()).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if isTyping { keyRow }
                 else { touchModePicker }
                 if movesHandBackToBottom {
@@ -396,20 +402,19 @@ struct ScreenView: View {
                 PasteButton(payloadType: String.self) { values in
                     guard isMine, isTyping, session.phase == .live, session.latchedModifiers.isEmpty,
                           let text = values.first else { return }
-                    guard ScreenKey.canPaste(text) else {
-                        isShowingPasteError = true
-                        return
+                    let line = ScreenKey.singleLine(pasting: text)
+                    isPasteRejected = line == nil
+                    if let line {
+                        session.type(line)
+                    } else {
+                        AccessibilityNotification.Announcement(String(localized: "Paste a single line without tabs or control characters.")).post()
                     }
-                    session.type(text)
                 }
                 .labelStyle(.iconOnly)
                 .buttonBorderShape(.capsule)
                 .tint(Color(uiColor: .systemGray5))
                 .background(Color(uiColor: .systemGray5), in: Capsule())
                 .disabled(session.phase != .live || !session.latchedModifiers.isEmpty)
-                .alert("Paste a single line without tabs or control characters.", isPresented: $isShowingPasteError) {
-                    Button("OK", role: .cancel) {}
-                }
                 keyButton("esc", label: "Escape") { session.press(.escape) }
                 keyButton("tab", label: "Tab") { session.press(.tab) }
                 modifierButton("ctrl", label: "Control", key: .control)
