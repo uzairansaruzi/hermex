@@ -930,8 +930,9 @@ final class AuthManagerStateTests: XCTestCase {
         var replace: (() async -> Bool)?
         var replacing: Task<Bool, Never>?
         var teardowns = 0
-        let manager = AuthManager(keychain: keychain, serverRegistry: registry, preferences: .ephemeral(),
-                                  forgetPush: { _ in
+        let manager = AuthManager(keychain: keychain, clientFactory: { _, _ in
+            MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false))
+        }, serverRegistry: registry, preferences: .ephemeral(), forgetPush: { _ in
             teardowns += 1
             guard teardowns == 1, let replace else { return }
             replacing = Task { await replace() }
