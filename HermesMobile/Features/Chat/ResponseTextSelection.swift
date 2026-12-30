@@ -288,15 +288,21 @@ private struct RegisteredResponseSelectionLeaf: ViewModifier {
     let scope: ResponseSelectionScope
     @State private var geometry = ResponseGlyphGeometry()
     @State private var id = UUID()
+    @State private var isTooTallForRenderer = false
 
     func body(content: Content) -> some View {
         Group {
-            if scope.collectsGlyphs {
+            if scope.collectsGlyphs, isTooTallForRenderer {
+                content.onPreferenceChange(Text.LayoutKey.self) { [geometry, text] layouts in
+                    geometry.measure(layouts.first?.layout, text: text)
+                }
+            } else if scope.collectsGlyphs {
                 content.textRenderer(ResponseSelectionRenderer(geometry: geometry, text: text))
             } else {
                 content
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.height > ResponseSelectionRenderer.maxHeight } action: { isTooTallForRenderer = $0 }
         .background(ResponseSelectionMarker(scope: scope, id: id, text: text, separator: separator, tableColumn: tableColumn, geometry: geometry))
         .preference(key: ResponseSelectionOrderKey.self, value: .leaf(id))
     }
@@ -351,6 +357,7 @@ struct ResponseSelectionGlyph {
 final class ResponseGlyphGeometry: @unchecked Sendable {
     private let lock = NSLock()
     private var storage: [ResponseSelectionGlyph] = []
+    private var measured: Text.Layout?
 
     var glyphs: [ResponseSelectionGlyph] {
         lock.lock()
@@ -358,22 +365,26 @@ final class ResponseGlyphGeometry: @unchecked Sendable {
         return storage
     }
 
-    func replace(_ glyphs: [ResponseSelectionGlyph]) {
+    func measure(_ layout: Text.Layout?, text: String) {
         lock.lock()
-        storage = glyphs
-        lock.unlock()
+        defer { lock.unlock() }
+        guard layout != measured else { return }
+        measured = layout
+        storage = layout?.responseGlyphs(in: text) ?? []
     }
 }
 
 struct ResponseSelectionImageAttribute: TextAttribute {}
 
 private struct ResponseSelectionRenderer: TextRenderer {
+    static let maxHeight: CGFloat = 2_000
+
     let geometry: ResponseGlyphGeometry
     let text: String
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout { context.draw(line) }
-        geometry.replace(layout.responseGlyphs(in: text))
+        geometry.measure(layout, text: text)
     }
 }
 
