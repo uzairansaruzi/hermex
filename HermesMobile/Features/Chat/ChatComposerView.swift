@@ -1087,6 +1087,7 @@ struct MessageComposerView: View {
             }
         }
         .padding(.top, usesCardLayout ? 2 : 0)
+        .animation(nil, value: usesCardLayout)
         .modifier(ChatComposerSurfaceStyle(isExpanded: usesCardLayout, fillsViewport: fillsViewport))
     }
 
