@@ -26,8 +26,10 @@ Two Profiles can have a server with the same name, and a Test can take 30 s or m
 
 Lives in: `HermesMobile/Features/Settings/HermesMCPHealth.swift`
 
-## Update the MCP Servers row when Settings reappears
+## Update the MCP Servers row when Settings reappears or the host is updated
 
 Only opening the page can show that a host lacks `mcp.servers.status` (-32601, kept in `HermesConnection.unavailableMethods`). `SettingsServerPage` reads that in `onAppear`, after the page has closed, because removing a row's `NavigationLink` while its page is open can close the page before its message is read.
 
-Lives in: `HermesMobile/Features/Settings/SettingsServerPage.swift`
+The page tells the user to update Hermes, so an update has to bring the row back without a relaunch. `HermesConnection` forgets its unavailable methods whenever the host reports another version, which it reads when it signs in and when it reconnects after a dropped socket, before any call goes out. An update made outside the app therefore counts from the next such reconnect. `HermesConnections.reconnectGateway` forgets them as well, because an update run from the app can move the host to newer commits of the same version. The page reads the row again when the server's version changes or an update run ends.
+
+Lives in: `HermesMobile/Features/Settings/SettingsServerPage.swift`, `HermesMobile/Networking/Hermes/HermesConnection.swift`

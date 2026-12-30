@@ -9,7 +9,9 @@ import OSLog
     }
 
     private(set) var connection: BotConnection
-    private(set) var serverVersion: String?
+    private(set) var serverVersion: String? {
+        didSet { if serverVersion != oldValue { forgetUnavailableMethods() } }
+    }
     private(set) var serverInstallID: String?
     private(set) var servesWebapp = false
     var relaysSessions: Bool { socketShape?.relays == true }
@@ -114,6 +116,10 @@ import OSLog
 
     func noteUnavailable(_ method: String) {
         unavailableMethods.insert(method)
+    }
+
+    func forgetUnavailableMethods() {
+        unavailableMethods = []
     }
 
     func noteAttached(_ runtime: String) {
@@ -660,6 +666,7 @@ import OSLog
 
     func reconnectGateway(server: URL) {
         guard self.server == server.absoluteString else { return }
+        current?.forgetUnavailableMethods()
         current?.liveGateways.forEach { $0.dropSocket() }
     }
 

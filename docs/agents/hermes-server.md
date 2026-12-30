@@ -653,7 +653,7 @@ A host that answers a call with -32601 (method not found) lacks that method:
 `HermesGateway` records it on the connection (`unavailableMethods`, never for the
 handshake's own `client.capabilities`), and `BotChatControls` and a Hermes chat's
 automations (`session.control`) read it, so a chat control the host lacks stays off in every chat on that connection until a new
-connection starts empty.
+connection starts empty, the host reports another version, or an update run from the app ends (ADR 0186).
 An ordinary 4000 (invalid params) is not that signal. To learn whether a method
 exists before calling it, the first consumer that needs to (#701 onward) sends a
 deliberately invalid-parameter probe, `{"__hermex_probe": true}`: 4000 means

@@ -100,9 +100,9 @@ struct SettingsServerPage: View {
             guard !Task.isCancelled else { return }
             profileServing = read
         }
-        .onAppear {
-            if let server = activeHermesServer { showsMCPServers = HermesConnections.shared.reportsMCPHealth(server: server) }
-        }
+        .onAppear { updateMCPServersRow() }
+        .onChange(of: authManager.activeServer?.serverVersion) { updateMCPServersRow() }
+        .onChange(of: activeHermesServer.map { HermesUpdateModel.for(server: $0).isWorking }) { updateMCPServersRow() }
         .onDisappear {
             if let server = activeHermesServer { HermesUpdateModel.for(server: server).leaveSettings() }
         }
@@ -307,6 +307,11 @@ struct SettingsServerPage: View {
             .disabled(isRemoving)
         }
         .id(SettingsTarget.removeServer)
+    }
+
+    private func updateMCPServersRow() {
+        guard let server = activeHermesServer else { return }
+        showsMCPServers = HermesConnections.shared.reportsMCPHealth(server: server)
     }
 
     private func persistIdentity() {

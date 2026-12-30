@@ -328,6 +328,26 @@ import XCTest
         XCTAssertEqual(BotClient(http: http).unavailableMethods, ["session.cwd.set"], "A later socket on the connection keeps it")
     }
 
+    func testAMissingMethodIsForgottenOnceTheHostIsUpdated() async throws {
+        var release = "1.0.0"
+        let http = HermesConnection(connection: record, configuration: HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/status" else { return nil }
+            return .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
+                                       "install_id": .string("install"), "version": .string(release)]))
+        })
+        try await http.signIn()
+        http.noteUnavailable("mcp.servers.status")
+
+        http.noteSocketDropped()
+        try await http.signIn()
+        XCTAssertFalse(http.reportsMCPHealth, "a reconnect to the same release keeps it")
+
+        HermesHostFixture.script { release = "1.0.1" }
+        http.noteSocketDropped()
+        try await http.signIn()
+        XCTAssertTrue(http.reportsMCPHealth)
+    }
+
     func testHeaderPolicyRefusesTransportNamesAndBearerAndKeepsTheCloudflareJSONForm() throws {
         XCTAssertEqual(try HermesHeaders([cloudflare, access]).values, [cloudflare, access])
         let refused: [(CustomHeader, HermesHeaders.Rejection)] = [
