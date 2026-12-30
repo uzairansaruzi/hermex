@@ -194,6 +194,46 @@ final class ChatViewModelStreamingPaceTests: APIClientTestCase {
     }
 
     @MainActor
+    func testResumingTextKeepsEachPrefaceBeforeItsTools() async throws {
+        let stream = SpySSEStreamingClient()
+        let chat = try makeViewModel(streamClient: stream, revealTick: {})
+        _ = await chat.sendMessage("Check twice")
+        defer { stream.emit(.cancelled) }
+
+        func displayedParts() throws -> [String] {
+            let text = try XCTUnwrap(chat.displayedTranscriptMessages.last?.message.content)
+            let layout = try XCTUnwrap(LiveTranscriptLayout(text: text, segments: chat.liveActivitySegments))
+            var parts: [String] = []
+            for run in layout.runs {
+                parts.append(String(run.preface))
+                for segment in run.segments where segment.kind == .tools {
+                    parts += chat.liveToolCalls[segment.range].map(\.id)
+                }
+            }
+            if !layout.reply.isEmpty { parts.append(String(layout.reply)) }
+            return parts
+        }
+
+        let intro = "Let me check 👩‍💻."
+        stream.emit(.token(intro))
+        stream.emit(.toolStarted(activityTool("first")))
+        XCTAssertEqual(try displayedParts(), [intro, "first"])
+        stream.emit(.toolCompleted(activityTool("first")))
+        stream.emit(.token(intro))
+        chat.flushPendingStreamingContent()
+        XCTAssertEqual(try displayedParts(), [intro, "first", intro])
+
+        stream.emit(.toolStarted(activityTool("first")))
+        stream.emit(.toolStarted(activityTool("second")))
+        stream.emit(.toolStarted(activityTool("third")))
+        stream.emit(.token("Done."))
+        stream.emit(.toolCompleted(activityTool("second")))
+        chat.flushPendingStreamingContent()
+        XCTAssertEqual(try displayedParts(), [intro, "first", intro, "second", "third", "Done."])
+        XCTAssertEqual(assistantContent(of: chat), intro + intro + "Done.")
+    }
+
+    @MainActor
     func testInterleavedActivityClosesPendingThinkingAtEachToolStartAndArchivesInOrder() async throws {
         let streamClient = SpySSEStreamingClient()
         let viewModel = try makeViewModel(streamClient: streamClient, revealTick: {})

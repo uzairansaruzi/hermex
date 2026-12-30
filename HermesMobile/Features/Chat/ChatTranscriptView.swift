@@ -1067,6 +1067,33 @@ struct ChatTranscriptMessageBlock: View {
     }
 }
 
+struct LiveTranscriptLayout {
+    struct Run: Identifiable {
+        let id: String
+        let preface: Substring
+        var segments: [LiveActivitySegment]
+    }
+
+    var runs: [Run] = []
+    let reply: Substring
+
+    init?(text: String, segments: [LiveActivitySegment]) {
+        guard let last = segments.last, last.assistantUTF8Offset > 0 else { return nil }
+        var start = text.startIndex
+        for segment in segments {
+            guard let end = text.utf8.index(text.startIndex, offsetBy: segment.assistantUTF8Offset, limitedBy: text.endIndex),
+                  end >= start, end.samePosition(in: text.unicodeScalars) != nil else { return nil }
+            if end == start, let index = runs.indices.last {
+                runs[index].segments.append(segment)
+            } else {
+                runs.append(Run(id: segment.id, preface: text[start..<end], segments: [segment]))
+                start = end
+            }
+        }
+        reply = text[start...]
+    }
+}
+
 private struct TranscriptRowContent: Equatable {
     let reduceMotion: Bool
     let transcriptMessage: TranscriptMessage
@@ -1101,6 +1128,8 @@ private struct TranscriptRowContent: Equatable {
     func view(actions: TranscriptRowActions) -> some View {
         let showsBubble = self.showsBubble(actions.handlers)
         let foldedQuestions = self.foldedQuestions
+        let layout = showsBubble && showsActivity && showsThinkingAndToolCards && hasActiveStream && !liveToolCalls.isEmpty
+            ? LiveTranscriptLayout(text: transcriptMessage.message.content ?? "", segments: liveActivitySegments) : nil
         return VStack(alignment: .leading, spacing: transcriptSpacing) {
             if let fold = foldState?.fold {
                 TranscriptTurnFoldRowView(
@@ -1108,12 +1137,6 @@ private struct TranscriptRowContent: Equatable {
                     isExpanded: foldState?.isExpanded == true,
                     onToggle: { actions.handlers.onToggleTurnFold(fold.turnKey) }
                 )
-            }
-
-            let showsPreface = showsBubble && showsThinkingAndToolCards && hasActiveStream
-                && !liveToolCalls.isEmpty && liveActivitySegments.last?.precedesReply == false
-            if showsPreface {
-                messageRow(actions: actions, isPreface: true)
             }
 
             if showsActivity {
@@ -1124,11 +1147,16 @@ private struct TranscriptRowContent: Equatable {
                                 ? TranscriptActivity.ordered(reasoning: reasoningGroups, tools: toolCallGroups) : archivedActivity,
                             turnExpanded: foldState?.isExpanded == true
                         )
-                        LiveTranscriptActivityCards(segments: liveActivitySegments, reasoning: liveReasoningText,
-                                                    tools: liveToolCalls, streamID: hasActiveStream ? liveReasoningStreamID : nil,
-                                                    isLive: hasActiveStream && toolCallAnchorMessageID != nil,
-                                                    isReplaying: isReplayingLiveToolCalls,
-                                                    progress: activityProgress)
+                        if let layout {
+                            ForEach(layout.runs) { run in
+                                if !run.preface.allSatisfy(\.isWhitespace) {
+                                    messageRow(actions: actions, text: run.preface, isPreface: true)
+                                }
+                                liveCards(run.segments)
+                            }
+                        } else {
+                            liveCards(liveActivitySegments)
+                        }
                     }
                 }
                 .transition(foldTransition)
@@ -1141,7 +1169,12 @@ private struct TranscriptRowContent: Equatable {
                 .transition(foldTransition)
             }
 
-            if showsBubble && !showsPreface {
+            if let layout {
+                if !layout.reply.allSatisfy(\.isWhitespace) {
+                    messageRow(actions: actions, text: layout.reply)
+                        .id(layout.runs.last?.id)
+                }
+            } else if showsBubble {
                 messageRow(actions: actions)
                     .transition(foldTransition)
             }
@@ -1198,9 +1231,21 @@ private struct TranscriptRowContent: Equatable {
     }
 
     @MainActor
-    private func messageRow(actions: TranscriptRowActions, isPreface: Bool = false) -> some View {
-        ChatTranscriptMessageRow(
-            message: transcriptMessage.message,
+    private func liveCards(_ segments: [LiveActivitySegment]) -> some View {
+        LiveTranscriptActivityCards(segments: segments, reasoning: liveReasoningText,
+                                    tools: liveToolCalls, streamID: hasActiveStream ? liveReasoningStreamID : nil,
+                                    isLive: hasActiveStream && toolCallAnchorMessageID != nil,
+                                    isReplaying: isReplayingLiveToolCalls, progress: activityProgress)
+    }
+
+    @MainActor
+    private func messageRow(actions: TranscriptRowActions, text: Substring? = nil, isPreface: Bool = false) -> some View {
+        let original = transcriptMessage.message
+        let message = text.map {
+            ChatMessage(role: original.role, content: String($0), timestamp: original.timestamp, messageId: original.messageId)
+        } ?? original
+        return ChatTranscriptMessageRow(
+            message: message,
             renderID: transcriptMessage.renderID,
             visibleIndex: transcriptMessage.loadedIndex,
             actionContext: isPreface ? nil : actions.handlers.actionContext(transcriptMessage.message, transcriptMessage.loadedIndex),
@@ -1215,7 +1260,7 @@ private struct TranscriptRowContent: Equatable {
                 messageID: transcriptMessage.message.messageId,
                 streamingAssistantMessageID: streamingAssistantMessageID
             ),
-            liveTokensPerSecond: liveTokensPerSecond,
+            liveTokensPerSecond: isPreface ? nil : liveTokensPerSecond,
             isRegeneratingMessage: isRegeneratingMessage,
             isEditingMessage: isEditingMessage,
             isForkingMessage: isForkingMessage,
