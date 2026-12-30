@@ -292,7 +292,7 @@ struct HermesLostTurn: Equatable {
         prompt.inputID.map(submittingIDs.contains) == true
     }
 
-    var stopDiscardsQueuedPrompts: Bool { !queuedPrompts.isEmpty && !holdsQueue }
+    var stopDiscardsQueuedPrompts: Bool { !holdsQueue && pendingPrompts.contains { $0.id != runningAdmission } }
     var stopNeedsConfirmation: Bool { stopDiscardsQueuedPrompts || requests.stopWithdrawsAnswers }
 
     private var isCanonical: Bool { engine.wire.speaksCanonicalProtocol }
@@ -454,6 +454,7 @@ struct HermesLostTurn: Equatable {
             if case BotFailure.rejected(4001) = error { reattach() }
             throw dispatched ? error : NotSent(underlying: error)
         }
+        if mode == .send, !submittingIDs.contains(submissionID) { return .followUpQueued }
         let ownTurnStarted = reply["admission_id"].text.map { $0 == runningAdmission } ?? false
         let behind = (!ownTurnStarted && (activeStreamID != nil || heldBehind)) || lostTurn != nil
         let outcome = mode.outcome(reply, turnRunning: behind, canonical: isCanonical)
@@ -769,9 +770,11 @@ struct HermesLostTurn: Equatable {
         let fence = engine.fence
         do {
             if isCanonical, !holdsQueue {
-                for admission in queuedPrompts.map(\.id) + hiddenQueuedAdmissions {
+                let admissions = pendingPrompts.map { ($0.id, $0.inputID) } + hiddenQueuedAdmissions.map { ($0, nil) }
+                for (admission, inputID) in admissions where admission != runningAdmission {
                     _ = try await engine.write(.promptCancel(profile: engine.target.profile, sessionID: runtime, admissionID: admission),
                                                attempt: attempt, runtime: runtime)
+                    if let inputID { submittingIDs.remove(inputID) }
                     pendingPrompts.removeAll { $0.id == admission }
                     hiddenQueuedAdmissions.removeAll { $0 == admission }
                     queuedImages[admission] = nil

@@ -1099,6 +1099,32 @@ import SwiftUI
         XCTAssertEqual(chat.model.latestRunOutcome?.ending, .failed)
     }
 
+    func testStopWithdrawsAnIdleSendQueuedBehindAnotherTurnBeforeItsReceipt() async throws {
+        let receipt = try canonical("canonical-receipts")["idle"]
+        let id = try XCTUnwrap(receipt["admission_id"].text)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)
+        let submitted = expectation(description: "The host received the send")
+        chat.host.next("prompt.submit", .init(result: receipt))
+        chat.host.withhold("prompt.submit")
+        chat.host.expect(submitted, onNext: "prompt.submit")
+        let send = Task { await chat.model.sendMessage("Plan") }
+        await fulfillment(of: [submitted], timeout: 5)
+        let input = try XCTUnwrap(chat.writes("prompt.submit").first?["submission_id"])
+        let pending = admission(id, "queued", "Plan").replacing("input_id", with: input)
+        chat.receive(canonicalEvent(1, "message.start", admission: "other", generation: 1))
+        chat.receive(canonicalEvent(2, "session.info", ["pending": .array([pending])], admission: id, generation: nil))
+        XCTAssertTrue(chat.model.queuedPromptMessages.isEmpty)
+        XCTAssertTrue(chat.model.stopNeedsConfirmation)
+
+        chat.host.next("prompt.cancel", .init(result: .object(["status": .string("terminal"), "outcome": .string("cancelled")])))
+        chat.host.next("session.interrupt", .init(result: .object(["execution_state": .string("running")])))
+        _ = await chat.model.cancelActiveStream()
+        chat.host.releaseWithheld("prompt.submit")
+        _ = await send.value
+        XCTAssertEqual(chat.writes("prompt.cancel").map { $0["admission_id"]?.text }, [id])
+        XCTAssertTrue(chat.model.queuedPromptMessages.isEmpty)
+    }
+
     func testCanonicalStopWithdrawsTheQueueThenInterruptsItsGeneration() async throws {
         let stale = try canonical("canonical-stale-generation")
         var next = try XCTUnwrap(try canonical("canonical-second-turn-start").fields)
