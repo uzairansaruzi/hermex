@@ -3807,6 +3807,9 @@ struct ChatView: View {
 
     private func loadPastedFile(from provider: NSItemProvider) async throws -> PastedFile {
         let suggestedName = provider.suggestedName
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else {
+            return try await loadPastedDocument(from: provider)
+        }
 
         return try await withCheckedThrowingContinuation { continuation in
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
@@ -3826,6 +3829,20 @@ struct ChatView: View {
                 } catch {
                     continuation.resume(throwing: error)
                 }
+            }
+        }
+    }
+
+    private func loadPastedDocument(from provider: NSItemProvider) async throws -> PastedFile {
+        guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .item) == true }) else {
+            throw PastedFileError.unreadableURL
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+                continuation.resume(with: Result {
+                    guard let url else { throw error ?? PastedFileError.unreadableURL }
+                    return try loadPastedFile(from: url, suggestedName: provider.suggestedName)
+                })
             }
         }
     }

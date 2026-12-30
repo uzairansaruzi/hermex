@@ -622,24 +622,40 @@ struct ComposerDropRoute {
 }
 
 extension ComposerDropRoute {
-    init?(providers: [NSItemProvider]) {
-        guard !providers.isEmpty else { return nil }
+    init?(providers: [NSItemProvider], skipsUnroutable: Bool = false) {
+        guard providers.contains(where: { $0.offersFileURL || $0.offersImage || $0.offersOnlyDocument }) else {
+            return nil
+        }
 
         var files: [NSItemProvider] = []
         var images: [NSItemProvider] = []
 
         for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            if provider.offersFileURL {
                 files.append(provider)
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+            } else if provider.offersImage {
                 images.append(provider)
-            } else {
+            } else if provider.offersOnlyDocument || provider.suggestedName != nil {
+                files.append(provider)
+            } else if !skipsUnroutable {
                 return nil
             }
         }
 
         self.files = files
         self.images = images
+    }
+}
+
+private extension NSItemProvider {
+    var offersFileURL: Bool { hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+    var offersImage: Bool { hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+
+    var offersOnlyDocument: Bool {
+        let types = registeredTypeIdentifiers.compactMap { UTType($0) }
+        let inlineTypes: [UTType] = [.text, .url, .rtfd, .flatRTFD, .webArchive]
+        return types.contains { $0.conforms(to: .data) }
+            && !types.contains { type in inlineTypes.contains { type.conforms(to: $0) } }
     }
 }
 

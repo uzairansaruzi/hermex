@@ -736,10 +736,6 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
     }
 
     private var pasteboardRoute: ComposerDropRoute? {
-        let providers = pasteboard.itemProviders
-        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
-        guard files.isEmpty else { return ComposerDropRoute(files: files, images: []) }
-        let images = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
-        return images.isEmpty ? nil : ComposerDropRoute(files: [], images: images)
+        ComposerDropRoute(providers: pasteboard.itemProviders, skipsUnroutable: true)
     }
 }
