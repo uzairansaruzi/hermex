@@ -6286,8 +6286,19 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         completedReasoningGroups = snapshot.completedReasoningGroups
         liveToolCalls = snapshot.liveToolCalls
         liveReasoningText = snapshot.liveReasoningText
-        liveActivitySegments = snapshot.liveActivitySegments
         streamingAssistantMessageID = merge.streamingAssistantMessageID ?? snapshot.streamingAssistantMessageID
+        let snapshotReply = snapshot.messages.first { $0.messageId == snapshot.streamingAssistantMessageID }
+        let restoredReply = messages.first { $0.messageId == streamingAssistantMessageID }
+        let saved = (snapshotReply?.content ?? "").utf8
+        let restored = (restoredReply?.content ?? "").utf8
+        var segments = snapshot.liveActivitySegments
+        if let last = segments.indices.last, !restored.elementsEqual(saved) {
+            if !restored.starts(with: saved) {
+                for index in segments.indices { segments[index].assistantUTF8Offset = 0 }
+            }
+            segments[last].precedesReply = true
+        }
+        liveActivitySegments = segments
         toolCallAnchorMessageID = Self.remappedAnchorMessageID(
             snapshot.toolCallAnchorMessageID,
             from: snapshot.streamingAssistantMessageID,
@@ -6302,8 +6313,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         attachmentCoordinator.mergeLocalAttachmentPreviews(snapshot.localAttachmentPreviews)
         pinnedLocalNotices = snapshot.pinnedLocalNotices
         scheduleStreamingScrollTrigger()
-        let snapshotReply = snapshot.messages.first { $0.messageId == snapshot.streamingAssistantMessageID }
-        let restoredReply = messages.first { $0.messageId == streamingAssistantMessageID }
         return ChatStreamSnapshotRestoreResult(
             didRestoreSnapshot: true,
             lastEventID: snapshot.activeStreamLastEventID,
