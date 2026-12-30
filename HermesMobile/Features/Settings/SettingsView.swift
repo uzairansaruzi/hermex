@@ -27,6 +27,11 @@ struct SettingsView: View {
 
     private var preferences: [SettingsPage] { SettingsPage.preferences + (alarms.alarms.isEmpty ? [] : [.alarms]) }
 
+    private var reportsMCPHealth: Bool {
+        guard let server = authManager.activeServer.flatMap({ URL(string: $0.urlString) }) else { return false }
+        return HermesConnections.shared.reportsMCPHealth(server: server)
+    }
+
     var body: some View {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let visibleServers = servers.filter { account in
@@ -36,6 +41,7 @@ struct SettingsView: View {
         }
         let addServer = query.isEmpty || String(localized: "Add Server").localizedStandardContains(query)
         let matches = SettingsSearchResult.matches(query, pages: preferences, includesHermes: authManager.activeServer?.kind == .hermes,
+                                                   includesMCPServers: reportsMCPHealth,
                                                    includesResponseAlerts: servers.contains { $0.kind == .webui })
         AppList {
             if addServer || !visibleServers.isEmpty {
@@ -264,7 +270,7 @@ private struct SettingsSearchResult: Identifiable, Hashable {
     var id: Self { self }
 
     @MainActor static func matches(_ query: String, pages: [SettingsPage], includesHermes: Bool,
-                                   includesResponseAlerts: Bool) -> [Self] {
+                                   includesMCPServers: Bool, includesResponseAlerts: Bool) -> [Self] {
         guard !query.isEmpty else { return [] }
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
@@ -325,6 +331,7 @@ private struct SettingsSearchResult: Identifiable, Hashable {
             index(.about, .diagnostics, "Troubleshoot with Hermes")
             index(.server, .connection, "Hermes connection", "URL")
             index(.server, .hermes, "Default Model", "Providers", "API Keys", "Plugins", "Connected Apps", "Device Access")
+            if includesMCPServers { index(.server, .hermes, "MCP Servers") }
             index(.server, .sessions, "Archived Sessions", "Message Count", "Workspace", "Cron Sessions", "CLI and Messaging Sessions")
             index(.server, .mainPage, "Main Page", "Tasks", "Kanban", "Skills", "Memory", "Usage", "Projects")
             index(.server, .screen, "Bot Screen (beta)")

@@ -233,6 +233,9 @@ final class HermesRequestTests: XCTestCase {
              ["template": .string("commit_message"), "temperature": .number(0.8), "profile": .string("triage"),
               "session_id": .string("runtime"),
               "variables": .object(["diff": .string("+a"), "recent_commits": .string(""), "avoid": .string("feat: a")])]),
+            (.mcpServersStatus(profile: "triage"), "mcp.servers.status", ["profile": .string("triage")]),
+            (.mcpServerTest(name: "files", profile: "triage"), "mcp.servers.test",
+             ["name": .string("files"), "profile": .string("triage"), "refresh": .bool(true)]),
             (.clientCapabilities, "client.capabilities", ["server_requests": .bool(true)])
         ]
         for (call, method, params) in cases {

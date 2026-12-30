@@ -31,6 +31,9 @@ enum HermesCall: Equatable, Sendable {
     case connectedAppsAccounts(profile: String)
     case connectedAppsRemove(profile: String, connectionID: String)
 
+    case mcpServersStatus(profile: String)
+    case mcpServerTest(name: String, profile: String)
+
     case pluginsList(profile: String?)
     case pluginsToggle(profile: String, key: String, enable: Bool)
     case pluginsInstall(profile: String, source: HermesPluginSource, replace: Bool, enable: Bool)
@@ -307,6 +310,8 @@ enum HermesCall: Equatable, Sendable {
         case .profilesConfigure: return "profiles.configure"
         case .profilesCreate: return "profiles.create"
         case .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate, .pluginsSettings: return "plugins.manage"
+        case .mcpServersStatus: return "mcp.servers.status"
+        case .mcpServerTest: return "mcp.servers.test"
         case .connectedAppsCatalog: return "connectors.catalog"
         case .connectedAppsList: return "connectors.list"
         case .connectedAppsConnect: return "connectors.connect"
@@ -419,6 +424,9 @@ enum HermesCall: Equatable, Sendable {
         case .connectedAppsCatalog(let profile), .connectedAppsAccounts(let profile): return ["profile": .string(profile)]
         case .connectedAppsRemove(let profile, let connectionID):
             return ["profile": .string(profile), "connection_id": .string(connectionID)]
+        case .mcpServersStatus(let profile): return ["profile": .string(profile)]
+        case .mcpServerTest(let name, let profile):
+            return ["name": .string(name), "profile": .string(profile), "refresh": .bool(true)]
         case .pluginsList(let profile):
             return profile.map { ["action": .string("list"), "profile": .string($0)] } ?? ["action": .string("list")]
         case .pluginsToggle(let profile, let key, let enable):
@@ -689,7 +697,9 @@ enum HermesCall: Equatable, Sendable {
         switch self {
         case .profilesDescribe(let name): valid = !name.isEmpty
         case .pluginsList(let profile): valid = profile?.isEmpty != true
-        case .connectedAppsCatalog(let profile), .connectedAppsList(let profile), .connectedAppsAccounts(let profile):
+        case .mcpServerTest(let name, let profile): valid = !name.isEmpty && !profile.isEmpty
+        case .mcpServersStatus(let profile), .connectedAppsCatalog(let profile), .connectedAppsList(let profile),
+             .connectedAppsAccounts(let profile):
             valid = !profile.isEmpty
         case .connectedAppsConnect(let profile, let app, let repairing):
             valid = !profile.isEmpty && !app.isEmpty && repairing?.id.isEmpty != true && repairing?.alias?.isEmpty != true

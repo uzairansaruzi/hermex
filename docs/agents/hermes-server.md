@@ -750,6 +750,22 @@ identity is its `key`, never its name.
   they fail, a toggle they might cover asks. The host doesn't list bundled memory providers, so only
   a user install can be the active one.
 
+## MCP health
+
+The MCP Servers screen (Settings → Server → MCP Servers, #1736) shows each of one Profile's MCP
+servers and tests one on request, over `mcp.servers.status {profile}` and
+`mcp.servers.test {name, profile, refresh: true}`. Nothing is cached and nothing polls. Verified on
+`scripts/local-hermes` 1.0.0 in both modes (its install lacks Hermes's `mcp` extra, so no server
+connects until that is added). The rules the app follows are in ADR 0186.
+
+- **Status only reads.** It never connects a server or starts a sign-in, and it leaves out why a
+  server failed. A `hermes serve` host knows only the Profile it was started with and answers
+  `configured` for the servers of any other; a gateway knows every Profile it serves.
+- **Test connects, lists the tools and disconnects**, bounded by the server's `connect_timeout`
+  (30 s unless set). `{ok: false, error}` carries the reason, which can be empty.
+- **Never send `reload.mcp`.** It rebuilds every live session's tools and voids their prompt cache,
+  and a gateway's Webapp refuses it.
+
 ## Connected Apps
 
 The Connected Apps screen (Settings → Server → Connected Apps, #1629) manages the apps one

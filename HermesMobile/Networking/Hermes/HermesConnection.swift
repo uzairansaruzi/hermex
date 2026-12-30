@@ -110,6 +110,8 @@ import OSLog
         return consumerCount
     }
 
+    var reportsMCPHealth: Bool { !unavailableMethods.contains("mcp.servers.status") }
+
     func noteUnavailable(_ method: String) {
         unavailableMethods.insert(method)
     }
@@ -664,6 +666,10 @@ import OSLog
     func lastAttempt(server: URL) -> HermesAttemptRecord? {
         guard self.server == server.absoluteString else { return nil }
         return current?.lastAttempt
+    }
+
+    func reportsMCPHealth(server: URL) -> Bool {
+        self.server != server.absoluteString || current?.reportsMCPHealth != false
     }
 
     func retire(server: URL, unlessStill saved: BotConnection? = nil) {
