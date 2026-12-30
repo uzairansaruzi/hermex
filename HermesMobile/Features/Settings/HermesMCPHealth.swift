@@ -57,7 +57,7 @@ final class HermesMCPHealth {
         do {
             result = .init(try await http.once(.mcpServerTest(name: server.name, profile: profile)))
         } catch BotFailure.transport {
-            result = .failed(String(localized: "The connection dropped before the host answered."))
+            result = .failed(String(localized: "No answer from the host."))
         } catch {
             result = .failed(error.localizedDescription)
         }

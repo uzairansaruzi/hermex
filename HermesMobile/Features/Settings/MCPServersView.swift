@@ -39,7 +39,7 @@ struct MCPServersView: View {
             }
             .listRowBackground(Color.clear)
         case .unsupported:
-            ContentUnavailableView("This server can't report MCP health", systemImage: "server.rack")
+            ContentUnavailableView("Update Hermes to check MCP servers", systemImage: "server.rack")
                 .listRowBackground(Color.clear)
         case .loaded(let servers) where servers.isEmpty:
             ContentUnavailableView("No MCP Servers", systemImage: "server.rack")
@@ -151,9 +151,7 @@ private struct MCPHostError: View {
             }
         if isExpanded || fullHeight > shownHeight + 1 {
             Button { isExpanded.toggle() } label: {
-                Text(isExpanded
-                    ? String(localized: "mcp.error.less", defaultValue: "Less", comment: "Button under an MCP server's error: show only its first lines")
-                    : String(localized: "mcp.error.more", defaultValue: "More", comment: "Button under an MCP server's error: show the rest of it"))
+                Text(isExpanded ? "Show Less" : "Show More")
                     .padding(.vertical, 4)
                     .padding(.trailing, 24)
                     .contentShape(.rect)
