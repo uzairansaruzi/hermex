@@ -54,6 +54,12 @@ final class HermesMCPHealth {
         status(of: server) == .needsSignIn || foundByTest.contains(server.id)
     }
 
+    func appear() async {
+        guard signingIn == nil else { return }
+        guard case .loaded = state else { return await load() }
+        await read(quietly: true)
+    }
+
     func load() async {
         if case .failed = state { state = .loading }
         readSerial += 1
@@ -145,13 +151,13 @@ final class HermesMCPHealth {
         .init(http.connection, profile: profile, name: server.name)
     }
 
-    private func read() async {
+    private func read(quietly: Bool = false) async {
         guard let profile else { return }
         readSerial += 1
         let serial = readSerial
         do {
             let reply = try await http.once(.mcpServersStatus(profile: profile))
-            guard serial == readSerial else { return }
+            guard serial == readSerial, !quietly || signingIn == nil else { return }
             let servers = (reply["servers"].list ?? []).compactMap(HermesMCPServer.init)
             for server in servers where server.status == .connected {
                 signIns.forget(target(server, profile: profile))
@@ -160,10 +166,10 @@ final class HermesMCPHealth {
             }
             signedIn = Set(servers.filter { signIns.remembers(target($0, profile: profile)) }.map(\.id))
             state = .loaded(servers)
-        } catch BotSettingFailure.rejected(-32601, _) {
+        } catch BotSettingFailure.rejected(-32601, _) where !quietly {
             if serial == readSerial { state = .unsupported }
         } catch {
-            if serial == readSerial, !Task.isCancelled { state = .failed(error.localizedDescription) }
+            if serial == readSerial, !quietly, !Task.isCancelled { state = .failed(error.localizedDescription) }
         }
     }
 }

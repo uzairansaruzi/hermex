@@ -153,6 +153,21 @@ import XCTest
         XCTAssertEqual(reopened.status(of: servers(of: reopened)[0]), .needsSignIn, "A later lapse shows again")
     }
 
+    func testComingBackToThePageReadsTheStatusAgainAndKeepsTheRowsWhenThatFails() async {
+        listDesignLibrary("failed")
+        let model = model()
+        await model.appear()
+        await model.signIn(servers(of: model)[0], presenter: browser([["code": "code-1", "state": "state-1"]]))
+
+        host.next("mcp.servers.status", .init(error: 5000))
+        await model.appear()
+        XCTAssertEqual(servers(of: model).map(model.status), [.awaitingReconnect])
+
+        listDesignLibrary("connected")
+        await model.appear()
+        XCTAssertEqual(servers(of: model).map(model.status), [.connected])
+    }
+
     func testASavedSignInIsTrustedNoLongerThanTheHostTakesToRetry() {
         var now = ContinuousClock.now
         let memory = HermesMCPSignInMemory(now: { now })

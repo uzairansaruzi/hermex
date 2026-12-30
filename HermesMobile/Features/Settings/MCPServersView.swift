@@ -4,6 +4,7 @@ import SwiftUI
 struct MCPServersView: View {
     @State private var model: HermesMCPHealth
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @Environment(\.scenePhase) private var scenePhase
 
     init(connection: BotConnection, server: URL) {
         _model = State(initialValue: HermesMCPHealth(http: HermesConnections.shared.connection(for: connection, server: server), server: server))
@@ -20,7 +21,9 @@ struct MCPServersView: View {
         }
         .settingsPage(String(localized: "MCP Servers"))
         .listSectionSpacing(.compact)
-        .task { await model.load() }
+        .task(id: scenePhase == .background) {
+            if scenePhase != .background { await model.appear() }
+        }
         .refreshable { await model.load() }
         .onDisappear { model.stopSignIn() }
     }

@@ -72,6 +72,8 @@ Lives in: `HermesMobile/Networking/Hermes/HermesMCPSignIn.swift`
 
 After a successful sign-in the host still reports `needs_auth: true` until it reconnects, which it tries after 5 minutes and then at doubling gaps of up to an hour. `HermesMCPSignInMemory` remembers the success per connection, address, Profile and MCP server, so the row reads "Not connected yet" instead of "Needs sign-in", also when the page is reopened. It forgets when the host reports the server connected, when a Test fails, or after 65 minutes. By then the host has retried, so a `needs_auth` that remains is a real one. A lapse within that time can be hidden for at most that long, and a Test shows it at once.
 
+A page left open reads the status again when the app returns from the background, so the row doesn't outlive that time or the host's reconnect. The read shows no spinner and keeps the rows when it fails. It is skipped, or its reply dropped, while a sign-in runs. The browser sheet and the iOS prompt only make the scene inactive, so they never start it.
+
 The memory isn't written to disk: after a relaunch the row reads "Needs sign-in" until the host reconnects, and signing in again is harmless.
 
 Only a row the host reports as needing sign-in says when Hermes connects. A "Not checked" server is one this host doesn't run, so nothing would reconnect it.
