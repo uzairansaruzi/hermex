@@ -423,7 +423,6 @@ struct ChatView: View {
     @State private var clarificationBarHeight: CGFloat = 0
     @State private var btwInsetHeight: CGFloat = 0
     @State private var showsBtwFullScreen = false
-    @State private var activeRunStatusHeight: CGFloat = 28
     @State private var planStripHeight: CGFloat = 30
     @State private var updateSignInPillHeight: CGFloat = 36
     @State private var textOrigin: ImportedTextOrigin?
@@ -2061,17 +2060,6 @@ struct ChatView: View {
                         .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
                 }
 
-                if let activeRunStatusPresentation {
-                    ChatActiveRunStatusView(presentation: activeRunStatusPresentation)
-                        .allowsHitTesting(false)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.size.height
-                        } action: { height in
-                            activeRunStatusHeight = height
-                        }
-                        .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
-                }
-
                 if let pinnedPlan {
                     HermesPlanStrip(plan: pinnedPlan) { height in
                         planStripHeight = height
@@ -2104,7 +2092,6 @@ struct ChatView: View {
             .padding(.bottom, composerHeight + 8 + clarificationFootprintHeight)
             .zIndex(8)
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: composerAccessoryVisibleItemCount)
-            .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: activeRunStatusPresentation?.kind)
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: composerLocalNotices)
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsHostNotice)
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: pinnedPlan == nil)
@@ -2498,7 +2485,7 @@ struct ChatView: View {
             liveTokensPerSecond: live?.liveTokensPerSecond,
             activeStreamRecoveryState: live?.activeStreamRecoveryState ?? .idle,
             clarificationPromptID: live == nil ? nil : requestInsetID,
-            hidesRunStatusAccessibility: activeRunStatusPresentation != nil,
+            runStatus: live == nil ? nil : activeRunStatusPresentation,
             showsThinkingAndToolCards: thinkingAndToolCards.showsCards,
             workingRowStartedAt: live == nil ? nil : workingRowStartedAt,
             activityProgress: live == nil ? nil : activityProgress,
@@ -2767,7 +2754,7 @@ struct ChatView: View {
     }
 
     private var activeRunStatusPresentation: ChatActiveRunStatusPresentation? {
-        if showsScrollToBottomButton && activityProgress != nil { return nil }
+        guard showsScrollToBottomButton else { return nil }
         return ChatActiveRunStatusPolicy.presentation(
             isStartingChat: viewModel.isStartingChat,
             hasActiveStream: viewModel.activeStreamID != nil,
@@ -2784,9 +2771,6 @@ struct ChatView: View {
         var height = pinnedNoticeSpacerHeight
         if showsHostNotice {
             height += hostNoticeHeight
-        }
-        if activeRunStatusPresentation != nil {
-            height += activeRunStatusHeight + composerAccessoryVerticalSpacing
         }
         if pinnedPlan != nil {
             height += planStripHeight
@@ -2811,9 +2795,6 @@ struct ChatView: View {
             count += 1
         }
         if !composerLocalNotices.isEmpty {
-            count += 1
-        }
-        if activeRunStatusPresentation != nil {
             count += 1
         }
         if pinnedPlan != nil {
