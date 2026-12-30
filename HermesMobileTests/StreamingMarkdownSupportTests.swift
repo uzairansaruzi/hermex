@@ -4,6 +4,49 @@ import UIKit
 @testable import HermesMobile
 
 final class StreamingMarkdownBlockSplitterTests: XCTestCase {
+    func testTableAppearsWithItsSeparatorAndStreamsBodyRowsImmediately() {
+        let sealed = String(repeating: "Line of prose.\n", count: 400) + "\n"
+        let prose = "Lunch\n\n"
+        let header = "| Stop | Walk | Stay |\n| --- | --- | "
+        let initial = StreamingMarkdownBlockSplitter.split(sealed + prose)
+        for length in 1...header.count {
+            let split = StreamingMarkdownBlockSplitter.split(sealed + prose + header.prefix(length))
+            XCTAssertEqual(split.stableChunks, initial.stableChunks)
+            XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), prose, "Prefix of length \(length)")
+        }
+        for suffix in ["-", "--- |", "--- |\n| Ferry | 5 min | 10 min |"] {
+            let split = StreamingMarkdownBlockSplitter.split(sealed + prose + header + suffix)
+            XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), prose + header + suffix)
+        }
+        let table = prose + header + "--- |\n"
+        let marker = StreamingMarkdownBlockSplitter.split(table + "| ")
+        XCTAssertEqual(marker.streamingMarkdown(releasedTableStart: nil), table)
+        let row = StreamingMarkdownBlockSplitter.split(table + "| Ferry")
+        XCTAssertEqual(row.streamingMarkdown(releasedTableStart: nil), table + "| Ferry")
+    }
+
+    func testUnconfirmedHeaderIsAvailableOnStopOrTimeoutEvenAsTokensArrive() throws {
+        let first = StreamingMarkdownBlockSplitter.split("Intro\n\n| Stop ")
+        let start = try XCTUnwrap(first.pendingTableStart)
+        let text = "Intro\n\n| Stop | Walk |\n| --"
+        let split = StreamingMarkdownBlockSplitter.split(text)
+        XCTAssertEqual(split.activeMarkdown, text)
+        XCTAssertEqual(split.streamingMarkdown(releasedTableStart: start), text)
+    }
+
+    func testLiteralPipesCodeAndDisprovedTablesRemainVisible() {
+        for text in [
+            "Use a | b",
+            "| A long line of prose that is already visible |",
+            "    | Stop | Walk |",
+            "```text\n\n| Stop | Walk |",
+            "| A | B |\nJust prose"
+        ] {
+            let split = StreamingMarkdownBlockSplitter.split(text)
+            XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), text)
+        }
+    }
+
     func testNestedFenceSealsOnlyAfterItsOwnClosingRun() {
         let prose = String(repeating: "Line of prose.\n", count: 400)
         for (open, close) in [("````markdown", "````"), ("~~~markdown", "~~~")] {

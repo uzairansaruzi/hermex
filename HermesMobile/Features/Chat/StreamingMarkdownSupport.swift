@@ -7,7 +7,15 @@ struct StreamingMarkdownChunk: Identifiable, Equatable {
 
 struct StreamingMarkdownBlockSegments: Equatable {
     let stableChunks: [StreamingMarkdownChunk]
-    let activeMarkdown: String
+    let active: Substring
+    let pendingTableStart: String.Index?
+
+    var activeMarkdown: String { String(active) }
+
+    func streamingMarkdown(releasedTableStart: String.Index?) -> String {
+        guard let pendingTableStart, pendingTableStart != releasedTableStart else { return activeMarkdown }
+        return String(active[..<pendingTableStart])
+    }
 }
 
 enum StreamingMarkdownBlockSplitter {
@@ -16,6 +24,8 @@ enum StreamingMarkdownBlockSplitter {
     static func split(_ text: String) -> StreamingMarkdownBlockSegments {
         var lineStart = text.startIndex
         var chunkStart = text.startIndex
+        var blockStart = text.startIndex
+        var pendingRowStart: String.Index?
         var openFence: FenceRun?
         var stableChunks: [StreamingMarkdownChunk] = []
 
@@ -37,12 +47,16 @@ enum StreamingMarkdownBlockSplitter {
                 if trimmedLine.isEmpty || isStableSingleLineBlock(trimmedLine) {
                     stableBoundary = nextLineStart
                 }
+            } else if trimmedLine == "|", text[blockStart...].hasPrefix("| ") {
+                pendingRowStart = lineStart
             }
 
-            if let stableBoundary,
-               shouldSealChunk(in: text, from: chunkStart, to: stableBoundary) {
-                appendChunk(in: text, from: chunkStart, to: stableBoundary, into: &stableChunks)
-                chunkStart = stableBoundary
+            if let stableBoundary {
+                blockStart = stableBoundary
+                if shouldSealChunk(in: text, from: chunkStart, to: stableBoundary) {
+                    appendChunk(in: text, from: chunkStart, to: stableBoundary, into: &stableChunks)
+                    chunkStart = stableBoundary
+                }
             }
 
             lineStart = nextLineStart
@@ -50,8 +64,25 @@ enum StreamingMarkdownBlockSplitter {
 
         return StreamingMarkdownBlockSegments(
             stableChunks: stableChunks,
-            activeMarkdown: String(text[chunkStart...])
+            active: text[chunkStart...],
+            pendingTableStart: isPendingTable(text[blockStart...]) ? blockStart : pendingRowStart
         )
+    }
+
+    private static func isPendingTable(_ block: Substring) -> Bool {
+        guard block.utf8.count <= 512, block == "|" || block.hasPrefix("| ") else { return false }
+        let lines = block.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
+        let header = trimmed(lines[0])
+        let firstCell = header.dropFirst().prefix { $0 != "|" }
+        guard firstCell.utf8.count <= 32 else { return false }
+        if lines.count == 1 { return true }
+
+        let cells = header.split(separator: "|")
+        guard lines.count == 2, header.last == "|", cells.count >= 2 else { return false }
+        let separator = trimmed(lines[1])
+        guard separator.isEmpty || separator.first == "|",
+              separator.allSatisfy({ "|-: \t".contains($0) }) else { return false }
+        return separator.split(separator: "|").count(where: { $0.contains("-") }) < cells.count
     }
 
     private static func lineEnd(in text: String, from start: String.Index) -> String.Index {
