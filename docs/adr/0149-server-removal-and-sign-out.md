@@ -36,6 +36,12 @@ The cache goes through the app's own container (`AuthManager.clearCache`, set in
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`, `HermesMobile/HermesMobileApp.swift`
 
+## Run one removal per server and add it back only afterwards
+
+A removal waits on the host, so a second one can start for the same URL, for example Replace while Settings is still removing the webui server. Run separately, the slower one would delete the sign-in, chats and drafts of the server just added. `AuthManager.removeServer` makes a second caller wait for the removal already running, and no server is added at that URL until it ends. The removal has its own task, so closing the screen that started it can't stop it halfway.
+
+Lives in: `HermesMobile/Auth/AuthManager.swift`
+
 ## End a removed server's Live Activities
 
 Nothing else ends them: a relaunch checks a Hermes session's activity only against the signed-in active server, so a removed server's chat title stayed on the Lock Screen until iOS retired it. `AgentLiveActivityManager.endActivities(of:)` first drops a run it is still driving, so an activity request in flight can't show it again.

@@ -921,6 +921,34 @@ final class AuthManagerStateTests: XCTestCase {
         }
     }
 
+    func testReplacingAServerWhoseRemovalIsStillRunningKeepsTheNewServer() async throws {
+        let keychain = InMemoryKeychainStore()
+        let registry = ServerRegistry.inMemory(keychain: keychain)
+        let account = registry.activate(url: hermesServer)
+        try keychain.save(hermesServer.absoluteString, forKey: .serverURL)
+        let record = hermesRecord()
+        var replace: (() async -> Bool)?
+        var replacing: Task<Bool, Never>?
+        var teardowns = 0
+        let manager = AuthManager(keychain: keychain, serverRegistry: registry, preferences: .ephemeral(),
+                                  forgetPush: { _ in
+            teardowns += 1
+            guard teardowns == 1, let replace else { return }
+            replacing = Task { await replace() }
+            await Task.yield()
+        })
+        replace = { [weak manager] in await manager?.replaceWebuiServer(with: record) ?? false }
+
+        await manager.removeServer(account)
+        let replaced = await replacing?.value
+
+        XCTAssertEqual(replaced, true)
+        XCTAssertEqual(teardowns, 1)
+        XCTAssertEqual(manager.servers.map(\.kind), [.hermes])
+        XCTAssertEqual(manager.state, .loggedIn(server: hermesServer))
+        XCTAssertNotNil(try BotConnectionStore(keychain: keychain).load(server: hermesServer))
+    }
+
     func testASavedHermesServerIsNeverReplaced() async throws {
         let keychain = InMemoryKeychainStore()
         let manager = try await makeHermesManager(keychain: keychain)

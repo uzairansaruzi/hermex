@@ -45,7 +45,8 @@ final class AuthManager {
     private(set) var lastErrorMessage: String?
 
     private(set) var servers: [ServerAccount] = []
-    @ObservationIgnored private(set) var removingServerIDs: Set<String> = []
+    @ObservationIgnored private var removals: [String: Task<Void, Never>] = [:]
+    var removingServerIDs: Set<String> { Set(removals.keys) }
     var moveOffer: MoveToHermesOffer? {
         didSet { if moveOffer != nil { askedAboutMoveThisLaunch = true } }
     }
@@ -222,7 +223,7 @@ final class AuthManager {
             return .failed(serverAnswered: false)
         }
 
-        guard !serverRegistry.servers.contains(where: { $0.id == serverURL.absoluteString }) else {
+        guard !isSavedOrBeingRemoved(serverURL) else {
             lastErrorMessage = String(localized: "This server is already configured.")
             return .failed(serverAnswered: false)
         }
@@ -271,7 +272,7 @@ final class AuthManager {
     func addHermesServer(_ connection: BotConnection, activating: Bool = true) -> Bool {
         lastErrorMessage = nil
         let server = (try? BotConnection.address(connection.address.absoluteString)) ?? connection.address
-        guard !serverRegistry.servers.contains(where: { $0.id == server.absoluteString }) else {
+        guard !isSavedOrBeingRemoved(server) else {
             lastErrorMessage = String(localized: "This server is already configured.")
             return false
         }
@@ -395,8 +396,16 @@ final class AuthManager {
 
     func removeServer(_ account: ServerAccount) async {
         guard let serverURL = URL(string: account.urlString) else { return }
-        removingServerIDs.insert(account.id)
-        defer { removingServerIDs.remove(account.id) }
+        if let removal = removals[account.id] { return await removal.value }
+        let removal = Task {
+            await clearEverything(of: account, at: serverURL)
+            removals[account.id] = nil
+        }
+        removals[account.id] = removal
+        await removal.value
+    }
+
+    private func clearEverything(of account: ServerAccount, at serverURL: URL) async {
         limitsPublisher.invalidate(server: serverURL)
         dropStaleMoveSheets()
         await ScreenHolds.handBackAll(server: serverURL)
@@ -426,6 +435,10 @@ final class AuthManager {
         clearCache(serverURL)
         await ChatDraftStore.shared.discardDrafts(for: serverURL)
         await AgentLiveActivityManager.shared.endActivities(of: serverURL)
+    }
+
+    private func isSavedOrBeingRemoved(_ server: URL) -> Bool {
+        removals[server.absoluteString] != nil || serverRegistry.servers.contains { $0.id == server.absoluteString }
     }
 
     func switchActiveServer(to account: ServerAccount) {
