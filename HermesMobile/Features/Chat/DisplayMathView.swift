@@ -182,7 +182,8 @@ private struct SwiftMathLabelView: UIViewRepresentable {
         uiView: MTMathUILabel,
         context: Context
     ) -> CGSize? {
-        uiView.intrinsicContentSize
+        let size = uiView.intrinsicContentSize
+        return CGSize(width: size.width.rounded(.up), height: size.height)
     }
 
     private func configure(_ label: MTMathUILabel) {

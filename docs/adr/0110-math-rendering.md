@@ -20,6 +20,12 @@ SwiftMath has no `\tag`, `\tag*`, `\label`, `\nonumber` or `\notag`, and one unk
 
 Lives in: `HermesMobile/Features/Chat/DisplayMathView.swift`
 
+## Round a display formula's width up
+
+`MTMathUILabel` typesets again at its final width and wraps when that is even slightly narrower than the size it reported. SwiftUI rounds widths to the pixel grid, so some formulas, such as `x^2 + y^2 = r^2` at the default text size, wrapped inside a one-line frame and were cut off. `SwiftMathLabelView` reports a width rounded up to a whole point.
+
+Lives in: `HermesMobile/Features/Chat/DisplayMathView.swift`
+
 ## Read the inline math image cache without hopping through the actor
 
 `InlineMathImageCache` reads its `NSCache` storage directly, since `NSCache` is thread-safe. Warm reads must not hop through the actor and publish another view update on each token; only cold rendering is isolated.
