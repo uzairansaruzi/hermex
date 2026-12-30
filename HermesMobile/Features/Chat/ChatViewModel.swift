@@ -6286,8 +6286,19 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         completedReasoningGroups = snapshot.completedReasoningGroups
         liveToolCalls = snapshot.liveToolCalls
         liveReasoningText = snapshot.liveReasoningText
-        liveActivitySegments = snapshot.liveActivitySegments
         streamingAssistantMessageID = merge.streamingAssistantMessageID ?? snapshot.streamingAssistantMessageID
+        let snapshotReply = snapshot.messages.first { $0.messageId == snapshot.streamingAssistantMessageID }
+        let restoredReply = messages.first { $0.messageId == streamingAssistantMessageID }
+        let saved = (snapshotReply?.content ?? "").utf8
+        let restored = (restoredReply?.content ?? "").utf8
+        var segments = snapshot.liveActivitySegments
+        if let last = segments.indices.last, !restored.elementsEqual(saved) {
+            if !restored.starts(with: saved) {
+                for index in segments.indices { segments[index].assistantUTF8Offset = 0 }
+            }
+            segments[last].precedesReply = true
+        }
+        liveActivitySegments = segments
         toolCallAnchorMessageID = Self.remappedAnchorMessageID(
             snapshot.toolCallAnchorMessageID,
             from: snapshot.streamingAssistantMessageID,
@@ -6302,8 +6313,6 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         attachmentCoordinator.mergeLocalAttachmentPreviews(snapshot.localAttachmentPreviews)
         pinnedLocalNotices = snapshot.pinnedLocalNotices
         scheduleStreamingScrollTrigger()
-        let snapshotReply = snapshot.messages.first { $0.messageId == snapshot.streamingAssistantMessageID }
-        let restoredReply = messages.first { $0.messageId == streamingAssistantMessageID }
         return ChatStreamSnapshotRestoreResult(
             didRestoreSnapshot: true,
             lastEventID: snapshot.activeStreamLastEventID,
@@ -6686,8 +6695,26 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         let start = liveReasoningText.utf8.count
         liveReasoningText += appendedText
-        LiveActivitySegment.append(.reasoning, range: start..<liveReasoningText.utf8.count, to: &liveActivitySegments)
+        appendLiveActivity(.reasoning, range: start..<liveReasoningText.utf8.count)
         return true
+    }
+
+    private func appendLiveActivity(_ kind: LiveActivitySegment.Kind, range: Range<Int>) {
+        guard !range.isEmpty else { return }
+        let offset: Int
+        if let last = liveActivitySegments.last, !last.precedesReply {
+            if last.kind == kind, last.range.upperBound == range.lowerBound {
+                liveActivitySegments[liveActivitySegments.count - 1].range = last.range.lowerBound..<range.upperBound
+                return
+            }
+            offset = last.assistantUTF8Offset
+        } else {
+            flushAssistantTokens()
+            offset = messages.last { $0.messageId == streamingAssistantMessageID }?.content?.utf8.count ?? 0
+        }
+        liveActivitySegments.append(LiveActivitySegment(
+            id: "live-activity-\(UUID().uuidString)", kind: kind, range: range, assistantUTF8Offset: offset
+        ))
     }
 
     @discardableResult
@@ -6713,7 +6740,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
 
         flushReasoningChunks()
-        LiveActivitySegment.append(.tools, range: liveToolCalls.count..<(liveToolCalls.count + 1), to: &liveActivitySegments)
+        appendLiveActivity(.tools, range: liveToolCalls.count..<(liveToolCalls.count + 1))
         liveToolCalls.append(
             ToolCall(
                 id: payload.stableID ?? "live-tool-\(UUID().uuidString)",
@@ -6753,7 +6780,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         guard let index = liveToolCallCompletionIndex(for: payload) else {
             flushReasoningChunks()
-            LiveActivitySegment.append(.tools, range: liveToolCalls.count..<(liveToolCalls.count + 1), to: &liveActivitySegments)
+            appendLiveActivity(.tools, range: liveToolCalls.count..<(liveToolCalls.count + 1))
             liveToolCalls.append(
                 ToolCall(
                     id: payload.stableID ?? "live-tool-\(UUID().uuidString)",
@@ -7714,10 +7741,10 @@ extension ChatViewModel {
         liveToolCalls = transcript.runningTools
         liveReasoningText = ""
         liveActivitySegments = []
-        LiveActivitySegment.append(.tools, range: 0..<liveToolCalls.count, to: &liveActivitySegments)
+        streamingAssistantMessageID = transcript.streamingReply?.messageId
+        appendLiveActivity(.tools, range: 0..<liveToolCalls.count)
         toolCallAnchorMessageID = transcript.runningTools.isEmpty ? nil : transcript.streamingReply?.messageId
         reasoningAnchorMessageID = nil
-        streamingAssistantMessageID = transcript.streamingReply?.messageId
         if let title = transcript.title { applyLiveActivitySessionTitle(title) }
         if needsReplacedChatNotice, transcript.newestCoverage != nil {
             needsReplacedChatNotice = false
@@ -8135,15 +8162,7 @@ struct LiveActivitySegment: Identifiable, Equatable {
     let kind: Kind
     var range: Range<Int>
     var precedesReply = false
-
-    static func append(_ kind: Kind, range: Range<Int>, to segments: inout [Self]) {
-        guard !range.isEmpty else { return }
-        if let last = segments.last, last.kind == kind, last.range.upperBound == range.lowerBound {
-            segments[segments.count - 1] = Self(id: last.id, kind: kind, range: last.range.lowerBound..<range.upperBound)
-        } else {
-            segments.append(Self(id: "live-activity-\(UUID().uuidString)", kind: kind, range: range))
-        }
-    }
+    var assistantUTF8Offset = 0
 
     func belongs(to anchorMessageID: String?, reasoningAnchorMessageID: String?, toolCallAnchorMessageID: String?) -> Bool {
         switch kind {
