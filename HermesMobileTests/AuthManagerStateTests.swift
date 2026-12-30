@@ -927,7 +927,7 @@ final class AuthManagerStateTests: XCTestCase {
         let account = registry.activate(url: hermesServer)
         try keychain.save(hermesServer.absoluteString, forKey: .serverURL)
         let record = hermesRecord()
-        var replace: (() async -> Bool)?
+        var replace: (@MainActor () async -> Bool)?
         var replacing: Task<Bool, Never>?
         var teardowns = 0
         let manager = AuthManager(keychain: keychain, clientFactory: { _, _ in
@@ -935,8 +935,12 @@ final class AuthManagerStateTests: XCTestCase {
         }, serverRegistry: registry, preferences: .ephemeral(), forgetPush: { _ in
             teardowns += 1
             guard teardowns == 1, let replace else { return }
-            replacing = Task { await replace() }
-            await Task.yield()
+            await withCheckedContinuation { started in
+                replacing = Task { @MainActor in
+                    started.resume()
+                    return await replace()
+                }
+            }
         })
         replace = { [weak manager] in await manager?.replaceWebuiServer(with: record) ?? false }
 
