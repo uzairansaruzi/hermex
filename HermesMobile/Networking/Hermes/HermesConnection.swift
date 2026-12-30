@@ -15,10 +15,10 @@ import OSLog
     var relaysSessions: Bool { socketShape?.relays == true }
     private struct SocketShape: Equatable {
         let relays: Bool
-        let namesInstall: Bool
+        let installID: String?
         init(_ status: BotJSON) {
             relays = status["session_relay"].fields != nil
-            namesInstall = BotConnection.installID(in: status) != nil
+            installID = BotConnection.installID(in: status)
         }
     }
     private var socketShape: SocketShape?
@@ -52,6 +52,7 @@ import OSLog
     private(set) var isRetired = false
     var onLoginRejected: ((BotFailure) -> Void)?
     var onSignedIn: ((HermesGatewayKind) -> Void)?
+    var onVersionReported: ((String) -> Void)?
     var onRefreshTokenRotated: ((String) -> Void)?
     var savedRefreshToken: (() async throws -> String?)?
     private(set) var refreshInFlight: Task<String, Error>?
@@ -229,6 +230,7 @@ import OSLog
                 isSignedIn = true
                 epoch += 1
                 onSignedIn?(servesWebapp ? .webapp : .dashboard)
+                if let serverVersion { onVersionReported?(serverVersion) }
                 let release = serverVersion ?? "unreported"
                 HermesConnectionLog.logger.notice("c\(self.serial, privacy: .public): signed in, release \(release, privacy: .public)")
             } catch {
@@ -262,7 +264,13 @@ import OSLog
             }
             guard isSignedIn, epoch == sentEpoch else { return }
             rechecksShape = false
-            guard SocketShape(status) != socketShape else { return }
+            guard SocketShape(status) != socketShape else {
+                if let version = status["version"].text {
+                    serverVersion = version
+                    onVersionReported?(version)
+                }
+                return
+            }
             HermesConnectionLog.logger.notice("c\(self.serial, privacy: .public): socket shape changed, signing in again")
             isSignedIn = false
             credential = nil
@@ -603,6 +611,7 @@ import OSLog
     static let shared = HermesConnections()
     var onSignInRejected: ((URL, BotFailure) -> Void)?
     var onSignedIn: ((URL, HermesGatewayKind) -> Void)?
+    var onVersionReported: ((URL, String) -> Void)?
     private let configuration: () -> URLSessionConfiguration
     private let store: BotConnectionStore
     private var server: String?
@@ -621,6 +630,7 @@ import OSLog
         let fresh = HermesConnection(connection: saved, configuration: configuration())
         fresh.onLoginRejected = { [weak self] failure in self?.onSignInRejected?(server, failure) }
         fresh.onSignedIn = { [weak self] gateway in self?.onSignedIn?(server, gateway) }
+        fresh.onVersionReported = { [weak self] version in self?.onVersionReported?(server, version) }
         if saved.oauth != nil { keepRefreshTokens(of: fresh, server: server) }
         current = fresh
         self.server = server.absoluteString
