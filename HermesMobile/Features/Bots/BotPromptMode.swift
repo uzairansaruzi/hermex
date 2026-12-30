@@ -24,9 +24,11 @@ enum BotPromptMode: CaseIterable, Hashable, SendChoice {
     var startsTurn: Bool { self == .send || self == .queue }
 
     func call(runtime: String, text: String, fence: HermesCall.Fence? = nil, images: [BotUploadedImage] = [],
-              titlePreview: String? = nil) -> HermesCall {
+              titlePreview: String? = nil, submissionID: String? = nil) -> HermesCall {
         switch self {
-        case .send, .queue: return .promptSubmit(sessionID: runtime, text: text, fence: fence, images: images, titlePreview: titlePreview)
+        case .send, .queue:
+            return .promptSubmit(sessionID: runtime, text: text, fence: fence, images: images,
+                                 titlePreview: titlePreview, submissionID: submissionID)
         case .steer: return .sessionSteer(sessionID: runtime, text: text, fence: fence)
         case .redirect: return .sessionRedirect(sessionID: runtime, text: text, fence: fence)
         }

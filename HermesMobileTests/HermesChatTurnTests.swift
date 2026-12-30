@@ -896,16 +896,23 @@ import SwiftUI
         var receipt = try XCTUnwrap(try canonical("canonical-receipts")["idle"].fields)
         receipt["admission_id"] = .string("a1")
         let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)
-        chat.host.next("prompt.submit", .init(result: .object(receipt), before: [
-            canonicalEvent(1, "session.info", ["pending": .array([admission("a1", "queued", "Run the quick check.")])],
-                           admission: "a1", generation: nil),
-            canonicalEvent(2, "message.start", admission: "a1", generation: 1)
-        ]))
-        let sent = await chat.model.sendMessage("Run the quick check.")
-        XCTAssertTrue(sent, "true clears the draft")
+        chat.host.next("prompt.submit", .init(result: .object(receipt)))
+        let submitted = expectation(description: "The host received the idle send")
+        chat.host.withhold("prompt.submit")
+        chat.host.expect(submitted, onNext: "prompt.submit")
+        let send = Task { await chat.model.sendMessage("Run the quick check.") }
+        await fulfillment(of: [submitted], timeout: 5)
         let params = try XCTUnwrap(chat.writes("prompt.submit").first)
         XCTAssertEqual(params["profile"]?.text, "default")
-        XCTAssertEqual(params["submission_id"]?.text?.isEmpty, false)
+        let input = try XCTUnwrap(params["submission_id"]?.text)
+        let pending = admission("a1", "queued", "Run the quick check.").replacing("input_id", with: .string(input))
+        chat.receive(canonicalEvent(1, "session.info", ["pending": .array([pending])], admission: "a1", generation: nil))
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Run the quick check."])
+        XCTAssertTrue(chat.model.queuedPromptMessages.isEmpty)
+        chat.receive(canonicalEvent(2, "message.start", admission: "a1", generation: 1))
+        chat.host.releaseWithheld("prompt.submit")
+        let sent = await send.value
+        XCTAssertTrue(sent, "true clears the draft")
         XCTAssertNotNil(chat.model.activeStreamID)
         XCTAssertTrue(chat.model.queuedPromptMessages.isEmpty, "the running admission is no follow-up")
         XCTAssertEqual(chat.model.messages.filter { $0.role == "user" }.map(\.content), ["Run the quick check."],
@@ -922,6 +929,23 @@ import SwiftUI
         XCTAssertEqual(blocked.model.queuedPromptMessages.map(\.content), ["Then the tests"])
     }
 
+    func testAnIdleReceiptBeforeStartKeepsOnlyTheOtherIdenticalPromptQueued() async throws {
+        let receipt = try canonical("canonical-receipts")["idle"]
+        let id = try XCTUnwrap(receipt["admission_id"].text)
+        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true, webapp: true)
+        chat.host.next("prompt.submit", .init(result: receipt))
+        _ = await chat.model.sendMessage("Again")
+        let other = admission("other", "queued", "Again")
+        chat.receive(canonicalEvent(1, "session.info", ["pending": .array([admission(id, "queued", "Again"), other])],
+                                    admission: id, generation: nil))
+        let rows = chat.model.queuedPromptMessages
+        XCTAssertEqual(rows.compactMap { chat.model.queuedPrompt(rowID: $0.id)?.id }, ["other"])
+        XCTAssertEqual(chat.model.queuedPromptActions.values.flatMap { $0 }, [.delete])
+        chat.receive(canonicalEvent(2, "message.start", admission: id, generation: 1))
+        XCTAssertEqual(chat.model.messages.map(\.content), ["Again"])
+        XCTAssertEqual(chat.model.queuedPromptMessages.map(\.id), rows.map(\.id))
+    }
+
     func testAnOlderAdmissionStartingDuringASendShowsItsOwnPrompt() async throws {
         var receipt = try XCTUnwrap(try canonical("canonical-receipts")["idle"].fields)
         receipt["admission_id"] = .string("a3")
@@ -933,10 +957,10 @@ import SwiftUI
                            admission: "a2", generation: nil),
             canonicalEvent(2, "message.start", admission: "a2", generation: 2)
         ]))
-        let sent = await chat.model.sendMessage("Run the quick check.")
+        let sent = await chat.model.sendMessage("Then the tests")
         XCTAssertTrue(sent)
         XCTAssertEqual(chat.model.messages.filter { $0.role == "user" }.map(\.content), ["Then the tests"])
-        XCTAssertEqual(chat.model.queuedPromptMessages.map(\.content), ["Run the quick check."])
+        XCTAssertEqual(chat.model.queuedPromptMessages.map(\.content), ["Then the tests"])
     }
 
     func testCanonicalQueuedSendsStaySeparateAdmissions() async throws {
