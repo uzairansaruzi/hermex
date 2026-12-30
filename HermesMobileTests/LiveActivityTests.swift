@@ -770,6 +770,33 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertEqual(relaunched.drivenPushSessionIDForTesting, "tip-2")
     }
 
+    func testRemovingAServerEndsOnlyItsRunAndForgetsOnlyItsKeys() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "LiveActivityTests-\(UUID())"))
+        let running = try XCTUnwrap(URL(string: "https://h.test"))
+        let neighbour = try XCTUnwrap(URL(string: "https://h.test:8443"))
+        func savedKey(on server: URL) -> String? {
+            LiveActivityPushKeys(defaults: defaults).pushTarget(for: AgentRunActivityAttributes(
+                sessionID: "hermes:default:root", sessionTitle: "Run", streamID: "1000.0", startedAt: .now,
+                server: server, pushSessionID: "tip"))?.sessionID
+        }
+        for (removed, kept) in [(neighbour, running), (running, neighbour)] {
+            for server in [running, neighbour] {
+                LiveActivityPushKeys(defaults: defaults).record("tip-2", for: .init(
+                    server: server, sessionID: "hermes:default:root", streamID: "1000.0"))
+            }
+            let manager = AgentLiveActivityManager(pushKeys: LiveActivityPushKeys(defaults: defaults),
+                                                   activitiesEnabled: { false }, activitySource: { [] })
+            manager.startSession(sessionID: "hermes:default:root", server: running, destinationURL: nil,
+                                 pushSessionID: "tip-2", sessionTitle: "Run", turn: "1000.0", startedAt: .now)
+
+            await manager.endActivities(of: removed)
+
+            XCTAssertEqual(manager.drivenSessionID, removed == running ? nil : "hermes:default:root")
+            XCTAssertEqual(savedKey(on: removed), "tip")
+            XCTAssertEqual(savedKey(on: kept), "tip-2")
+        }
+    }
+
     func testATurnEndingWithoutAnActivityForgetsItsMovedKey() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "LiveActivityTests-\(UUID())"))
         let manager = AgentLiveActivityManager(pushKeys: LiveActivityPushKeys(defaults: defaults),
