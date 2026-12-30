@@ -454,10 +454,13 @@ struct HermesLostTurn: Equatable {
             if case BotFailure.rejected(4001) = error { reattach() }
             throw dispatched ? error : NotSent(underlying: error)
         }
-        if mode == .send, !submittingIDs.contains(submissionID) { return .followUpQueued }
         let ownTurnStarted = reply["admission_id"].text.map { $0 == runningAdmission } ?? false
         let behind = (!ownTurnStarted && (activeStreamID != nil || heldBehind)) || lostTurn != nil
         let outcome = mode.outcome(reply, turnRunning: behind, canonical: isCanonical)
+        if mode == .send, !submittingIDs.contains(submissionID), outcome == .started || outcome == .followUpQueued {
+            acceptPrompt()
+            return .followUpQueued
+        }
         switch outcome {
         case .started:
             startedTurn = true

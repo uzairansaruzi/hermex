@@ -1102,7 +1102,9 @@ import SwiftUI
     func testStopWithdrawsAnIdleSendQueuedBehindAnotherTurnBeforeItsReceipt() async throws {
         let receipt = try canonical("canonical-receipts")["idle"]
         let id = try XCTUnwrap(receipt["admission_id"].text)
-        let chat = await openChat(runtime: "tip", snapshot: canonicalSnapshot(), canonical: true)
+        let chat = await openChat(runtime: "tip", target: .new(profile: "default"), snapshot: canonicalSnapshot(), canonical: true)
+        var identified: ChatDraftKey?
+        chat.model.onHermesDraftKeyChange = { identified = $0 }
         let submitted = expectation(description: "The host received the send")
         chat.host.next("prompt.submit", .init(result: receipt))
         chat.host.withhold("prompt.submit")
@@ -1123,6 +1125,7 @@ import SwiftUI
         _ = await send.value
         XCTAssertEqual(chat.writes("prompt.cancel").map { $0["admission_id"]?.text }, [id])
         XCTAssertTrue(chat.model.queuedPromptMessages.isEmpty)
+        XCTAssertEqual(identified, .hermesSession(server: server, connectionID: connection.id, profile: "default", key: "tip"))
     }
 
     func testCanonicalStopWithdrawsTheQueueThenInterruptsItsGeneration() async throws {
