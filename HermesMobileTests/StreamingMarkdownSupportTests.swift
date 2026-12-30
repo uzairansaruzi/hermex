@@ -4,6 +4,75 @@ import UIKit
 @testable import HermesMobile
 
 final class StreamingMarkdownBlockSplitterTests: XCTestCase {
+    func testTableAppearsWithItsSeparatorAndStreamsBodyRowsImmediately() {
+        let sealed = String(repeating: "Line of prose.\n", count: 400) + "\n"
+        let prose = "Lunch\n\n"
+        let header = "| Stop | Walk | Stay |\n| --- | --- | "
+        let initial = StreamingMarkdownBlockSplitter.split(sealed + prose)
+        for candidate in [
+            header, "| Stop | Walk\n--- | ", "| Stop |\n| ",
+            "| A || C |\n| --- | --- | ", "| A \\| B | C |\n| --- | ", "| A | B |\r\n| :--- | "
+        ] {
+            for length in 1...candidate.count {
+                let split = StreamingMarkdownBlockSplitter.split(sealed + prose + candidate.prefix(length))
+                XCTAssertEqual(split.stableChunks, initial.stableChunks)
+                XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), prose, String(candidate.prefix(length)))
+            }
+            let complete = prose + candidate + "-"
+            XCTAssertEqual(StreamingMarkdownBlockSplitter.split(complete).streamingMarkdown(releasedTableStart: nil), complete)
+        }
+        let table = prose + "| Walking directions from the ferry landing | Walk | Stay |\n| --- | --- | --- |\n"
+            + String(repeating: "| Pier | 5 min | 10 min |\n", count: 24)
+        let marker = StreamingMarkdownBlockSplitter.split(table + "| ")
+        XCTAssertEqual(marker.streamingMarkdown(releasedTableStart: nil), table)
+        let row = StreamingMarkdownBlockSplitter.split(table + "| Ferry")
+        XCTAssertEqual(row.streamingMarkdown(releasedTableStart: nil), table + "| Ferry")
+    }
+
+    @MainActor
+    func testUnconfirmedHeaderAppearsOnStopOrWhileWaitingForMoreTokens() async {
+        let held = expectation(description: "The partial header takes no space")
+        let visible = expectation(description: "The stalled header becomes visible")
+        func reply(_ text: String) -> some View {
+            MarkdownRenderer(content: text, isStreaming: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { shown in
+                    (shown ? visible : held).fulfill()
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+        let host = UIHostingController(rootView: reply("| Stop "))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        await fulfillment(of: [held], timeout: 5)
+        let text = "| Stop | Walk |\n| --"
+        host.rootView = reply(text)
+        await fulfillment(of: [visible], timeout: 5)
+
+        let stopped = UIHostingController(rootView: MarkdownRenderer(content: text, isStreaming: true))
+        XCTAssertEqual(stopped.sizeThatFits(in: window.bounds.size).height, 0)
+        stopped.rootView = MarkdownRenderer(content: text, isStreaming: false)
+        XCTAssertGreaterThan(stopped.sizeThatFits(in: window.bounds.size).height, 0)
+    }
+
+    func testLiteralPipesCodeAndDisprovedTablesRemainVisible() {
+        for text in [
+            "Use a | b",
+            "| A long line of prose that is already visible |",
+            "| H | " + String(repeating: "value | ", count: 96) + "\n|",
+            "    | Stop | Walk |",
+            "```text\n\n| Stop | Walk |",
+            "| A | B |\nJust prose",
+            "| A | B |\nJust prose\n|",
+            "| A | B |\n| - |\n|"
+        ] {
+            let split = StreamingMarkdownBlockSplitter.split(text)
+            XCTAssertEqual(split.streamingMarkdown(releasedTableStart: nil), text)
+        }
+    }
+
     func testNestedFenceSealsOnlyAfterItsOwnClosingRun() {
         let prose = String(repeating: "Line of prose.\n", count: 400)
         for (open, close) in [("````markdown", "````"), ("~~~markdown", "~~~")] {

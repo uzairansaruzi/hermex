@@ -108,13 +108,14 @@ private struct StreamingMarkdownDisplayedContentView: View, Equatable {
         switch MarkdownMathLayoutCache.uncachedLayout(for: content) {
         case .segmented(let segments):
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                     switch segment {
                     case .markdown(let markdown):
                         if !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             StreamingMarkdownChunkedView(
                                 content: markdown,
-                                colorScheme: colorScheme
+                                colorScheme: colorScheme,
+                                isTail: index == segments.count - 1
                             )
                         }
                     case .displayMath(let latex):
@@ -125,7 +126,8 @@ private struct StreamingMarkdownDisplayedContentView: View, Equatable {
         case .plain(let markdown):
             StreamingMarkdownChunkedView(
                 content: markdown,
-                colorScheme: colorScheme
+                colorScheme: colorScheme,
+                isTail: true
             )
         }
     }
@@ -146,9 +148,14 @@ extension EnvironmentValues {
 private struct StreamingMarkdownChunkedView: View {
     let content: String
     let colorScheme: ColorScheme
+    let isTail: Bool
+
+    @State private var releasedTableStart: String.Index?
 
     var body: some View {
         let segments = StreamingMarkdownBlockSplitter.split(content)
+        let pendingTableStart = isTail ? segments.pendingTableStart : nil
+        let activeMarkdown = isTail ? segments.streamingMarkdown(releasedTableStart: releasedTableStart) : segments.activeMarkdown
 
         VStack(alignment: .leading, spacing: 0) {
             ForEach(segments.stableChunks) { chunk in
@@ -159,15 +166,24 @@ private struct StreamingMarkdownChunkedView: View {
                 )
             }
 
-            if !segments.activeMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !activeMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 ChatMarkdownView(
-                    content: segments.activeMarkdown,
+                    content: activeMarkdown,
                     colorScheme: colorScheme,
                     isStreaming: true
                 )
             }
         }
         .environment(\.markdownReplyIsStreaming, true)
+        .task(id: pendingTableStart) {
+            guard let pendingTableStart else {
+                releasedTableStart = nil
+                return
+            }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            releasedTableStart = pendingTableStart
+        }
     }
 }
 
