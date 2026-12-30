@@ -11,6 +11,11 @@ final class HermesMCPHealth {
         case unsupported
     }
 
+    enum FailedSignIn: Equatable {
+        case denied
+        case failed(String?)
+    }
+
     enum Test: Equatable {
         case running
         case finished(HermesMCPServer.TestResult)
@@ -20,12 +25,34 @@ final class HermesMCPHealth {
     private(set) var profiles: [String] = []
     private(set) var profile: String?
     private(set) var tests: [HermesMCPServer.ID: Test] = [:]
+    private(set) var signingIn: HermesMCPServer.ID?
+    private(set) var failedSignIns: [HermesMCPServer.ID: FailedSignIn] = [:]
+    private var signedIn: Set<HermesMCPServer.ID> = []
+    private var foundByTest: Set<HermesMCPServer.ID> = []
 
     private let http: HermesConnection
+    private let server: URL
+    private let signIns: HermesMCPSignInMemory
     @ObservationIgnored private var readSerial = 0
     @ObservationIgnored private var selectionSerial = 0
 
-    init(http: HermesConnection) { self.http = http }
+    @ObservationIgnored private var signInTask: Task<Void, Never>?
+
+    init(http: HermesConnection, server: URL, signIns: HermesMCPSignInMemory = .shared) {
+        self.http = http
+        self.server = server
+        self.signIns = signIns
+    }
+
+    func isSignedIn(_ server: HermesMCPServer) -> Bool { signedIn.contains(server.id) }
+
+    func status(of server: HermesMCPServer) -> HermesMCPServer.Status {
+        server.status == .needsSignIn && isSignedIn(server) ? .awaitingReconnect : server.status
+    }
+
+    func offersSignIn(_ server: HermesMCPServer) -> Bool {
+        status(of: server) == .needsSignIn || foundByTest.contains(server.id)
+    }
 
     func load() async {
         if case .failed = state { state = .loading }
@@ -54,8 +81,11 @@ final class HermesMCPHealth {
         tests[server.id] = .running
         let selection = selectionSerial
         let result: HermesMCPServer.TestResult
+        var needsSignIn = false
         do {
-            result = .init(try await http.once(.mcpServerTest(name: server.name, profile: profile)))
+            let reply = try await http.once(.mcpServerTest(name: server.name, profile: profile))
+            result = .init(reply)
+            needsSignIn = reply["ok"].flag != true && reply["oauth_needed"].flag == true
         } catch BotFailure.transport {
             result = .failed(String(localized: "No answer from the host."))
         } catch {
@@ -63,13 +93,56 @@ final class HermesMCPHealth {
         }
         guard selection == selectionSerial else { return }
         tests[server.id] = .finished(result)
+        guard needsSignIn else { return }
+        signIns.forget(target(server, profile: profile))
+        signedIn.remove(server.id)
+        if server.status == .notChecked || server.status == .notStarted { foundByTest.insert(server.id) }
+    }
+
+    func signIn(_ server: HermesMCPServer, presenter: HermesBrowserSignIn.Presenter) async {
+        guard let profile, signingIn == nil else { return }
+        signingIn = server.id
+        failedSignIns[server.id] = nil
+        tests[server.id] = nil
+        let flow = HermesMCPSignIn(http: http, server: self.server, name: server.name, profile: profile, memory: signIns)
+        let task = Task {
+            let outcome = await flow.run(presenter)
+            guard !Task.isCancelled else { return }
+            signInTask = nil
+            signingIn = nil
+            switch outcome {
+            case .closed: break
+            case .denied: failedSignIns[server.id] = .denied
+            case .failed(let message): failedSignIns[server.id] = .failed(message)
+            case .signedIn:
+                signedIn.insert(server.id)
+                foundByTest.remove(server.id)
+                await read()
+            }
+        }
+        signInTask = task
+        await task.value
+    }
+
+    func stopSignIn() {
+        signInTask?.cancel()
+        signInTask = nil
+        signingIn = nil
     }
 
     private func show(_ name: String) {
+        stopSignIn()
         selectionSerial += 1
         profile = name
         state = .loading
         tests = [:]
+        failedSignIns = [:]
+        signedIn = []
+        foundByTest = []
+    }
+
+    private func target(_ server: HermesMCPServer, profile: String) -> HermesMCPSignInMemory.Target {
+        .init(http.connection, profile: profile, name: server.name)
     }
 
     private func read() async {
@@ -79,7 +152,14 @@ final class HermesMCPHealth {
         do {
             let reply = try await http.once(.mcpServersStatus(profile: profile))
             guard serial == readSerial else { return }
-            state = .loaded((reply["servers"].list ?? []).compactMap(HermesMCPServer.init))
+            let servers = (reply["servers"].list ?? []).compactMap(HermesMCPServer.init)
+            for server in servers where server.status == .connected {
+                signIns.forget(target(server, profile: profile))
+                failedSignIns[server.id] = nil
+                foundByTest.remove(server.id)
+            }
+            signedIn = Set(servers.filter { signIns.remembers(target($0, profile: profile)) }.map(\.id))
+            state = .loaded(servers)
         } catch BotSettingFailure.rejected(-32601, _) {
             if serial == readSerial { state = .unsupported }
         } catch {

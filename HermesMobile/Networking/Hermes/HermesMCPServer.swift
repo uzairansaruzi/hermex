@@ -2,7 +2,7 @@ import Foundation
 
 struct HermesMCPServer: Identifiable, Equatable, Sendable {
     enum Status: Equatable, Sendable {
-        case connected, failing, needsSignIn, connecting, notStarted, disabled, notChecked
+        case connected, failing, needsSignIn, awaitingReconnect, connecting, notStarted, disabled, notChecked
         case other(String)
     }
 

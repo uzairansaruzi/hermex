@@ -15,7 +15,7 @@ import XCTest
             .object(["name": .string("bare")]),
             .object(["status": .string("connected")])
         ])
-        let model = HermesMCPHealth(http: host.connection(record))
+        let model = HermesMCPHealth(http: host.connection(record), server: record.address)
 
         await model.load()
 
@@ -27,7 +27,7 @@ import XCTest
 
     func testATestShowsItsResultAndLeavesTheServersState() async throws {
         let host = host(with: [row("files", "failed"), row("calendar", "failed")])
-        let model = HermesMCPHealth(http: host.connection(record))
+        let model = HermesMCPHealth(http: host.connection(record), server: record.address)
         await model.load()
         let before = model.state
 
@@ -42,7 +42,7 @@ import XCTest
 
     func testATestEndingAfterAProfileSwitchIsDropped() async {
         let host = host(with: [row("files", "connected")])
-        let model = HermesMCPHealth(http: host.connection(record))
+        let model = HermesMCPHealth(http: host.connection(record), server: record.address)
         await model.load()
         host.always("mcp.servers.test", .init(result: passed(tools: 2)))
         host.withhold("mcp.servers.test")
@@ -61,7 +61,7 @@ import XCTest
 
     func testAStatusReadForAnEarlierProfileNeverReplacesTheOneShown() async {
         let host = host(with: [row("files", "connected")])
-        let model = HermesMCPHealth(http: host.connection(record))
+        let model = HermesMCPHealth(http: host.connection(record), server: record.address)
         await model.load()
         host.withhold("mcp.servers.status")
         let sent = expectation(description: "dev's read reached the host")
@@ -82,7 +82,7 @@ import XCTest
         let host = host(with: [])
         host.always("mcp.servers.status", .init(error: -32601))
         let http = host.connection(record)
-        let model = HermesMCPHealth(http: http)
+        let model = HermesMCPHealth(http: http, server: record.address)
 
         await model.load()
 

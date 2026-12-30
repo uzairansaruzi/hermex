@@ -504,7 +504,7 @@ private extension HermesCall {
 
     func deadline(_ standard: Duration) -> Duration {
         switch self {
-        case .slashExec, .pluginsList: return standard * 2
+        case .slashExec, .pluginsList, .mcpOAuthStart: return standard * 2
         case .mcpServerTest: return standard * 4
         case .pluginsToggle: return standard * 6
         case .pluginsInstall, .pluginsUpdate: return standard * 10
@@ -528,7 +528,8 @@ private extension HermesCall {
         case .slashExec, .sessionRename, .promptRewind, .sessionUndo, .sessionCompress, .sessionWorkspaceMove, .sessionMutate,
              .projectsCreate, .projectsUpdate, .projectsDelete, .sessionBranch, .pluginsToggle, .pluginsInstall,
              .pluginsRemove, .pluginsUpdate, .pluginsSettings, .connectedAppsConnect, .connectedAppsRemove,
-             .mcpServersStatus, .mcpServerTest, .rollbackList, .rollbackDiff, .rollbackRestore: return .setting
+             .mcpServersStatus, .mcpServerTest, .mcpOAuthStart, .mcpOAuthCallback, .mcpOAuthPoll, .mcpOAuthCancel,
+             .rollbackList, .rollbackDiff, .rollbackRestore: return .setting
         default: return .plain
         }
     }

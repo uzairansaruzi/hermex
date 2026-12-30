@@ -1,10 +1,12 @@
+import AuthenticationServices
 import SwiftUI
 
 struct MCPServersView: View {
     @State private var model: HermesMCPHealth
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     init(connection: BotConnection, server: URL) {
-        _model = State(initialValue: HermesMCPHealth(http: HermesConnections.shared.connection(for: connection, server: server)))
+        _model = State(initialValue: HermesMCPHealth(http: HermesConnections.shared.connection(for: connection, server: server), server: server))
     }
 
     var body: some View {
@@ -20,6 +22,16 @@ struct MCPServersView: View {
         .listSectionSpacing(.compact)
         .task { await model.load() }
         .refreshable { await model.load() }
+        .onDisappear { model.stopSignIn() }
+    }
+
+    private func signInState(of server: HermesMCPServer) -> MCPSignInState? {
+        if model.signingIn == server.id { return .running }
+        switch model.failedSignIns[server.id] {
+        case .denied: return .denied
+        case .failed(let message): return .failed(message)
+        case nil: return model.isSignedIn(server) ? .saved(awaitsReconnect: server.status == .needsSignIn) : nil
+        }
     }
 
     @ViewBuilder
@@ -47,8 +59,12 @@ struct MCPServersView: View {
         case .loaded(let servers):
             Section {
                 ForEach(servers) { server in
-                    MCPServerRow(server: server, test: model.tests[server.id]) {
+                    MCPServerRow(server: server, status: model.status(of: server), test: model.tests[server.id],
+                                 signIn: signInState(of: server), offersSignIn: model.offersSignIn(server),
+                                 canSignIn: model.signingIn == nil) {
                         Task { await model.test(server) }
+                    } onSignIn: {
+                        Task { await model.signIn(server, presenter: .init(webAuthenticationSession, sharing: .shared)) }
                     }
                 }
             }
@@ -56,10 +72,30 @@ struct MCPServersView: View {
     }
 }
 
+private enum MCPSignInState: Equatable {
+    case running, denied
+    case saved(awaitsReconnect: Bool)
+    case failed(String?)
+
+    var title: String? {
+        switch self {
+        case .running: nil
+        case .denied: String(localized: "Sign-in denied")
+        case .saved: String(localized: "Sign-in saved", comment: "An MCP server's sign-in succeeded. Shown right under \"Not connected yet\" in the same row, so the two must not contradict each other: this must not read as \"Connected\"")
+        case .failed: String(localized: "Sign-in failed")
+        }
+    }
+}
+
 private struct MCPServerRow: View {
     let server: HermesMCPServer
+    let status: HermesMCPServer.Status
     let test: HermesMCPHealth.Test?
+    let signIn: MCPSignInState?
+    let offersSignIn: Bool
+    let canSignIn: Bool
     let onTest: () -> Void
+    let onSignIn: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -72,15 +108,16 @@ private struct MCPServerRow: View {
                     Text(verbatim: server.name)
                         .font(AppFont.subheadline(weight: .semibold))
                         .foregroundStyle(.appPrimary)
-                    MCPSymbolLine(symbol: server.status.symbol, tint: server.status.tint) {
+                    MCPSymbolLine(symbol: status.symbol, tint: status.tint) {
                         Text(verbatim: summary)
                             .foregroundStyle(.appSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                testButton
+                if offersSignIn || signIn == .running { signInButton } else { testButton }
             }
+            if let signIn { MCPSignInLine(state: signIn) }
             if case .finished(let result) = test { MCPTestResultLine(result: result) }
         }
         .onChange(of: test) {
@@ -88,22 +125,75 @@ private struct MCPServerRow: View {
                 AccessibilityNotification.Announcement("\(server.name), \(result.title)").post()
             }
         }
+        .onChange(of: signIn) {
+            if let title = signIn?.title { AccessibilityNotification.Announcement("\(server.name), \(title)").post() }
+        }
     }
 
     private var summary: String {
-        [server.status.title, server.tools.map { String(localized: "\($0) tools") }, server.transport]
+        [status.title, server.tools.map { String(localized: "\($0) tools") }, server.transport]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
     private var testButton: some View {
         let title: LocalizedStringKey = test == .running ? "Testing…" : "Test"
         return Button(action: onTest) { Text(title) }
+            .modifier(MCPRowButtonStyle())
+            .disabled(test == .running)
+            .accessibilityLabel(Text(title) + Text(verbatim: ", \(server.name)"))
+    }
+
+    private var signInButton: some View {
+        Button(action: onSignIn) {
+            if signIn == .running {
+                Text("Signing In…", comment: "Button of an MCP server while its sign-in is in progress. Not the existing \"Sign In…\", which opens a sign-in.")
+            } else {
+                Text("Sign In")
+            }
+        }
+        .modifier(MCPRowButtonStyle())
+        .disabled(!canSignIn)
+        .accessibilityLabel(signIn == .running ? Text("Signing in to \(server.name)") : Text("Sign in to \(server.name)"))
+    }
+}
+
+private struct MCPRowButtonStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
             .font(AppFont.footnote(weight: .semibold))
-            .disabled(test == .running)
-            .accessibilityLabel(Text(title) + Text(verbatim: ", \(server.name)"))
+    }
+}
+
+private struct MCPSignInLine: View {
+    let state: MCPSignInState
+
+    var body: some View {
+        if let title = state.title {
+            switch state {
+            case .saved(let awaitsReconnect):
+                MCPSymbolLine(symbol: "checkmark", tint: .green) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: title).foregroundStyle(.appPrimary)
+                        if awaitsReconnect {
+                            Text("Hermes tries to connect within an hour. Restart Hermes to connect now.")
+                                .foregroundStyle(.appSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            case .running, .denied, .failed:
+                MCPSymbolLine(symbol: "xmark", tint: .red) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: title).foregroundStyle(.appPrimary)
+                        if case .failed(let message?) = state { MCPHostError(message: message) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -192,6 +282,7 @@ private extension HermesMCPServer.Status {
         case .connected: String(localized: "Connected")
         case .failing: String(localized: "Failing")
         case .needsSignIn: String(localized: "Needs sign-in")
+        case .awaitingReconnect: String(localized: "Not connected yet", comment: "An MCP server that is signed in but that Hermes hasn't reconnected to. Shown right above \"Sign-in saved\" in the same row, so the two must not contradict each other")
         case .connecting: String(localized: "Connecting")
         case .notStarted: String(localized: "mcp.status.notStarted", defaultValue: "Not started", comment: "An MCP server whose process starts on first use")
         case .disabled: String(localized: "Disabled")
@@ -205,7 +296,7 @@ private extension HermesMCPServer.Status {
         case .connected: "checkmark.circle.fill"
         case .failing: "xmark.circle.fill"
         case .needsSignIn: "lock.circle.fill"
-        case .connecting: "ellipsis.circle.fill"
+        case .awaitingReconnect, .connecting: "ellipsis.circle.fill"
         case .notStarted: "moon.circle.fill"
         case .disabled: "minus.circle.fill"
         case .notChecked, .other: "questionmark.circle"
@@ -217,7 +308,7 @@ private extension HermesMCPServer.Status {
         case .connected: .green
         case .failing: .red
         case .needsSignIn: .orange
-        case .connecting, .notStarted, .disabled, .notChecked, .other: Color(.appTextSecondary)
+        case .awaitingReconnect, .connecting, .notStarted, .disabled, .notChecked, .other: Color(.appTextSecondary)
         }
     }
 }

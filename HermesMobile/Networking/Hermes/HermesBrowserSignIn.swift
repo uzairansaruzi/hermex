@@ -22,13 +22,13 @@ import SwiftUI
                                    redirect: "http://127.0.0.1:\(port.rawValue)/callback", state: state)
         do {
             try await presenter.present(url)
-        } catch where listener.code == nil {
+        } catch where listener.callback == nil {
             if error is CancellationError || (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
                 throw CancellationError()
             }
             throw error is BotFailure ? error : BotFailure.browserSignInFailed
         } catch {}
-        guard let code = listener.code else { throw BotFailure.browserSignInFailed }
+        guard let code = listener.callback?.code else { throw BotFailure.browserSignInFailed }
         try await http.signIn(browserCode: code, verifier: verifier)
     }
 
@@ -70,29 +70,41 @@ import SwiftUI
 }
 
 extension HermesBrowserSignIn.Presenter {
-    init(_ session: WebAuthenticationSession) {
+    init(_ session: WebAuthenticationSession, sharing browser: WebAuthenticationSession.BrowserSession = .ephemeral) {
         self.init { url in
             _ = try await session.authenticate(using: url, callback: .customScheme(HermesBrowserSignIn.callbackScheme),
-                                               preferredBrowserSession: .ephemeral, additionalHeaderFields: [:])
+                                               preferredBrowserSession: browser, additionalHeaderFields: [:])
         }
     }
 }
 
+struct HermesLoopbackCallback: Equatable, Sendable {
+    let state: String
+    var code: String?
+    var error: String?
+    var issuer: String?
+}
+
 final class HermesLoopbackListener: @unchecked Sendable {
-    private(set) var code: String?
+    private(set) var callback: HermesLoopbackCallback?
+    var expectedState: String?
     private var listener: NWListener?
     private let bounce: String
-    private let state: String
+    private let port: NWEndpoint.Port
+    private let keepsErrors: Bool
     private var started = false
 
-    init(bounce: String, state: String) {
+    init(bounce: String, state: String? = nil, port: NWEndpoint.Port = .any, keepsErrors: Bool = false) {
         self.bounce = bounce
-        self.state = state
+        self.port = port
+        self.keepsErrors = keepsErrors
+        expectedState = state
     }
 
     func start() async throws -> NWEndpoint.Port {
         let params = NWParameters.tcp
-        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port)
+        params.allowLocalEndpointReuse = port != .any
         let listener = try NWListener(using: params)
         self.listener = listener
         return try await withCheckedThrowingContinuation { continuation in
@@ -156,9 +168,14 @@ final class HermesLoopbackListener: @unchecked Sendable {
             return respond(connection, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         }
         let items = components?.queryItems ?? []
-        if code == nil, items.first(where: { $0.name == "state" })?.value == state,
-           let value = items.first(where: { $0.name == "code" })?.value, !value.isEmpty {
-            code = value
+        func value(_ name: String) -> String? {
+            items.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        if callback == nil, let expectedState, value("state") == expectedState {
+            let code = value("code"), error = keepsErrors ? value("error") : nil
+            if code != nil || error != nil {
+                callback = HermesLoopbackCallback(state: expectedState, code: code, error: error, issuer: value("iss"))
+            }
         }
         respond(connection, "HTTP/1.1 302 Found\r\nLocation: \(bounce)\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
     }
