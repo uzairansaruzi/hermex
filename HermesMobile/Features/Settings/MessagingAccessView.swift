@@ -108,7 +108,7 @@ private struct MessagingAccessRow: View {
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 Group {
                     switch action {
-                    case .approve: TimelineView(.everyMinute) { context in detail(when: age(at: context.date)) }
+                    case .approve: TimelineView(.everyMinute) { _ in detail(when: age(at: .now)) }
                     case .revoke: detail(when: approvalDay)
                     }
                 }
