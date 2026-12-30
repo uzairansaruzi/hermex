@@ -437,14 +437,14 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(manager.state, .loggedIn(server: webuiServer))
     }
 
-    func testASignInRecordsTheGatewayOnlyOnTheHermesServer() async throws {
+    func testASignInRecordsTheGatewayAndReleaseOnlyOnTheHermesServer() async throws {
         var statuses = 0
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
             guard request.url?.path == "/api/status" else { return nil }
             statuses += 1
             guard statuses == 1 else { return nil }
             return .json(200, .object(["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
-                                       "version": .string("0.21.5")]))
+                                       "version": .string("0.21.6")]))
         } })
         let keychain = InMemoryKeychainStore()
         let manager = try await makeHermesManager(keychain: keychain, connections: connections)
@@ -452,10 +452,45 @@ final class AuthManagerStateTests: XCTestCase {
 
         try await connections.connection(for: saved, server: hermesServer).signIn()
         XCTAssertEqual(manager.activeServer?.hermesGateway, .webapp)
+        XCTAssertEqual(manager.activeServer?.serverVersion, "0.21.6")
+        XCTAssertEqual(try BotConnectionStore(keychain: keychain).load(server: hermesServer)?.hermesVersion, "0.21.6")
 
         let side = BotConnection(id: UUID(), name: "Side", address: hermesServer, username: "me", password: "secret")
         try await connections.connection(for: side, server: webuiServer).signIn()
-        XCTAssertNil(manager.servers.first { $0.id == webuiServer.absoluteString }?.hermesGateway)
+        let webui = try XCTUnwrap(manager.servers.first { $0.id == webuiServer.absoluteString })
+        XCTAssertNil(webui.hermesGateway)
+        XCTAssertNil(webui.serverVersion)
+    }
+
+    func testAReconnectRecordsAnUpgradedReleaseWithoutSigningInAgain() async throws {
+        var release: String? = "0.21.6"
+        var install = "install"
+        let connections = HermesConnections(configuration: { HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/status" else { return nil }
+            var status: [String: BotJSON] = ["auth_required": .bool(true), "auth_providers": .array([.string("basic")]),
+                                             "install_id": .string(install)]
+            if let release { status["version"] = .string(release) }
+            return .json(200, .object(status))
+        } })
+        let keychain = InMemoryKeychainStore()
+        let manager = try await makeHermesManager(keychain: keychain, connections: connections)
+        let saved = try XCTUnwrap(BotConnectionStore(keychain: keychain).load(server: hermesServer))
+        let http = connections.connection(for: saved, server: hermesServer)
+        try await http.signIn()
+
+        for reported in ["0.21.7", nil] {
+            HermesHostFixture.script { release = reported }
+            http.noteSocketDropped()
+            try await http.signIn()
+            XCTAssertEqual(manager.activeServer?.serverVersion, "0.21.7")
+            XCTAssertEqual(http.serverVersion, "0.21.7")
+        }
+
+        HermesHostFixture.script { release = "0.21.8"; install = "replacement" }
+        http.noteSocketDropped()
+        await XCTAssertThrowsErrorAsync(try await http.signIn(), BotFailure.differentHost)
+        XCTAssertEqual(manager.activeServer?.serverVersion, "0.21.7")
+        XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 1)
     }
 
     func testWebuiAndHermesSignOutsStayWithTheirOwnServer() async throws {

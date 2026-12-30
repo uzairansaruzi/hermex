@@ -93,6 +93,9 @@ final class AuthManager {
         self.hermesConnections.onSignedIn = { [weak self] server, gateway in
             self?.hermesSignedIn(server: server, gateway: gateway)
         }
+        self.hermesConnections.onVersionReported = { [weak self] server, version in
+            self?.hermesServerUpdated(server: server, to: version)
+        }
     }
 
     var activeServerID: String? { state.server?.absoluteString }
