@@ -297,7 +297,15 @@ struct FileTreeExpansionStore {
 
     init(scope: String, defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        key = "fileTree.expanded|\(scope)"
+        key = Self.prefix + scope
+    }
+
+    private static let prefix = "fileTree.expanded|"
+
+    static func removeAll(server: URL, in defaults: UserDefaults) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("\(prefix)\(server.absoluteString)|") {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     func load() -> Set<String>? {

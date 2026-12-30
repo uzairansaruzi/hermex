@@ -10,7 +10,7 @@ Lives in: `HermesMobile/Auth/AuthManager.swift`
 
 ## Discard move journals after the server's entry is gone
 
-`AuthManager.removeServer` calls `MoveToHermesJournal.discard(sources:destinationID:)` last, after the registry entry is removed, so a Move to Hermes still running finds no record and writes nothing more (#1216).
+`AuthManager.removeServer` calls `MoveToHermesJournal.discard(sources:destinationID:)` after the registry entry is removed, so a Move to Hermes still running finds no record and writes nothing more (#1216).
 
 Lives in: `HermesMobile/Auth/AuthManager.swift`
 
@@ -26,8 +26,18 @@ Lives in: `HermesMobile/Auth/AuthManager.swift`
 
 Lives in: `HermesMobile/Networking/APIClient.swift`, `HermesMobile/Auth/AuthManager.swift`
 
-## Clear a removed server's cache before its registry entry
+## Clear a removed server's chats and drafts after its entry is gone
 
-`MoveToHermesRemoval.remove` removes an account the way Settings does: it deletes its offline cache (`CacheStore.clearCache`) and drafts (`ChatDraftStore.discardDrafts`) on this iPhone first, while the caller's view and `modelContext` are still alive, and only then calls `AuthManager.removeServer` for the registry entry.
+`AuthManager.removeServer` is the only place that clears a server's state, so Settings, Move to Hermes and Replace can't differ. Replace once called it without the cache and draft purge its dialog promises (#2056).
 
-Lives in: `HermesMobile/Features/MoveToHermes/MoveToHermesModel.swift`
+It clears preferences, the offline cache, drafts and Live Activities after the registry entry is removed and the active server has changed. Before that the server's screens are still open, and the waits on the host leave time for them to write a transcript, a parked message or a Board back. Each step is best-effort and matches the exact server URL, or that URL followed by a separator, so `https://host` never matches `https://host:8443` or `https://host/hermes`.
+
+The cache goes through the app's own container (`AuthManager.clearCache`, set in `HermesMobileApp`), because the removed server's views and their `modelContext` are gone by then.
+
+Lives in: `HermesMobile/Auth/AuthManager.swift`, `HermesMobile/HermesMobileApp.swift`
+
+## End a removed server's Live Activities
+
+Nothing else ends them: a relaunch checks a Hermes session's activity only against the signed-in active server, so a removed server's chat title stayed on the Lock Screen until iOS retired it. `AgentLiveActivityManager.endActivities(of:)` first drops a run it is still driving, so an activity request in flight can't show it again.
+
+Lives in: `HermesMobile/LiveActivities/AgentLiveActivityManager.swift`

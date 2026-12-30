@@ -60,6 +60,7 @@ final class AuthManager {
     private let hermesConnections: HermesConnections
     private let preferences: UserDefaults
     var handBackScreenHolds: (URL) -> Void = { server in Task { await ScreenHolds.handBackAll(server: server) } }
+    var clearCache: (URL) -> Void = { _ in }
     private let forgetPush: @MainActor (URL) async -> Void
     private let limitsPublisher: ProviderLimitsPublisher
 
@@ -405,7 +406,6 @@ final class AuthManager {
         try? await BotHistoryCache.shared.removeServer(serverURL, activeConnectionID: (try? BotConnectionStore(keychain: keychain).load(server: serverURL))?.id)
         SessionUnreadStore().remove(for: serverURL)
         HermesProfileNameCache.shared.remove(server: serverURL)
-        await ChatDraftStore.shared.discardBotDrafts(server: serverURL)
         await forgetPush(serverURL)
         let isActive = state.server?.absoluteString == account.id
 
@@ -422,6 +422,10 @@ final class AuthManager {
         await BotRosterCache.shared.remove(server: serverURL)
         BotWidgetPublisher.shared.remove(server: serverURL)
         MoveToHermesJournal.discard(sources: movedSources, destinationID: account.id)
+        ServerPreferences.remove(for: serverURL, in: preferences)
+        clearCache(serverURL)
+        await ChatDraftStore.shared.discardDrafts(for: serverURL)
+        await AgentLiveActivityManager.shared.endActivities(of: serverURL)
     }
 
     func switchActiveServer(to account: ServerAccount) {

@@ -1,7 +1,6 @@
 import ActivityKit
 import Foundation
 import Observation
-import SwiftData
 
 enum MoveToHermesEntry: Equatable {
     case start, resume, details, copyMissingAgain
@@ -374,10 +373,10 @@ struct MoveToHermesQuestion: Identifiable, Equatable {
         auth.servers.first { $0.kind == .webui && $0.id != sourceID && auth.moveRecord(forSource: $0.id) == nil }
     }
 
-    func removeSource(modelContext: ModelContext) async {
+    func removeSource() async {
         guard let source else { return }
         done()
-        await MoveToHermesRemoval.remove(source, auth: auth, modelContext: modelContext)
+        await auth.removeServer(source)
     }
 
     func copyMissingChatsAgain() {
@@ -653,13 +652,5 @@ struct MoveToHermesNotice: Equatable {
             ? String(localized: "\(from)’s notifications stop with it. \(to)’s own notifications aren’t affected.")
             : String(localized: "\(from) is a different host, so its notifications stop. \(to)’s own notifications aren’t affected.")
         return [String(localized: "Old links and Shortcuts for chats that moved keep opening in \(to)."), notifications]
-    }
-
-    static func remove(_ account: ServerAccount, auth: AuthManager, modelContext: ModelContext) async {
-        if let url = URL(string: account.urlString) {
-            try? CacheStore.clearCache(for: url, in: modelContext)
-            await ChatDraftStore.shared.discardDrafts(for: url)
-        }
-        await auth.removeServer(account)
     }
 }

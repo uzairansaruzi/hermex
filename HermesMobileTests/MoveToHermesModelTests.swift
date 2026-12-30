@@ -597,10 +597,8 @@ final class MoveToHermesModelTests: XCTestCase {
         await model.settled()
         guard case .finished = model.screen else { return XCTFail("Expected the report, got \(model.screen)") }
         XCTAssertEqual(auth.moveOffer, offer, "The commit doesn't close the sheet it runs in")
-        let context = ModelContext(try ModelContainer(for: CachedSession.self, CachedMessage.self,
-                                                      configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
 
-        await model.removeSource(modelContext: context)
+        await model.removeSource()
 
         XCTAssertEqual(auth.servers.map(\.id), [hermes.absoluteString])
         XCTAssertEqual(auth.state, .loggedIn(server: hermes))

@@ -309,7 +309,7 @@ struct SettingsServerPage: View {
     private func remove() async {
         let wasActive = isActive
         isRemoving = true
-        await MoveToHermesRemoval.remove(account, auth: authManager, modelContext: modelContext)
+        await authManager.removeServer(account)
         if !wasActive {
             isRemoving = false
             dismiss()

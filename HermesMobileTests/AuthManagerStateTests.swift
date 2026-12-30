@@ -257,6 +257,53 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(ModelPresetStore(server: first).preset(for: option.favoriteKey)?.effort, "high")
     }
 
+    func testServerRemovalClearsOnlyItsPreferencesCacheAndDrafts() async throws {
+        let removed = try XCTUnwrap(URL(string: "https://h.test"))
+        let kept = try ["https://h.test:8443", "https://h.test/hermes"].map { try XCTUnwrap(URL(string: $0)) }
+        for active in [true, false] {
+            let keychain = InMemoryKeychainStore()
+            let registry = ServerRegistry.inMemory(keychain: keychain)
+            let preferences = UserDefaults.ephemeral()
+            for server in kept { registry.activate(url: server, kind: .hermes) }
+            let account = registry.activate(url: removed, kind: .hermes)
+            let current = active ? removed : kept[0]
+            registry.setActive(id: current.absoluteString)
+            try keychain.save(current.absoluteString, forKey: .serverURL)
+            let manager = AuthManager(keychain: keychain, serverRegistry: registry, preferences: preferences,
+                                      forgetPush: { _ in })
+            var cleared: [URL] = []
+            manager.clearCache = { cleared.append($0) }
+            func keys(_ server: URL) -> [String] {
+                [KanbanBoardPreference.key(for: server), SessionNavigationPersistence.key(for: server),
+                 SessionRowDisplaySettings.showCliSessionsKey(for: server),
+                 SessionRowDisplaySettings.showClaudeCodeSessionsKey(for: server)]
+            }
+            func folders(_ server: URL) -> FileTreeExpansionStore {
+                FileTreeExpansionStore(scope: "\(server.absoluteString)|hermes|default|s1|/w", defaults: preferences)
+            }
+            for server in kept + [removed] {
+                keys(server).forEach { preferences.set("x", forKey: $0) }
+                folders(server).save(["docs"])
+                ChatDraftStore.shared.setDraft("unsent", for: .session(server: server, sessionID: "s1"))
+            }
+
+            await manager.removeServer(account)
+
+            XCTAssertEqual(cleared, [removed])
+            XCTAssertEqual(keys(removed).filter { preferences.object(forKey: $0) != nil }, [])
+            XCTAssertNil(folders(removed).load())
+            let gone = await ChatDraftStore.shared.draft(for: .session(server: removed, sessionID: "s1"))
+            XCTAssertNil(gone)
+            for server in kept {
+                XCTAssertEqual(keys(server).filter { preferences.object(forKey: $0) == nil }, [])
+                XCTAssertEqual(folders(server).load(), ["docs"])
+                let draft = await ChatDraftStore.shared.draft(for: .session(server: server, sessionID: "s1"))
+                XCTAssertEqual(draft?.text, "unsent")
+                await ChatDraftStore.shared.discardDrafts(for: server)
+            }
+        }
+    }
+
     func testAddServerRejectsAnAlreadyConfiguredURL() async throws {
         let keychain = InMemoryKeychainStore()
         let registry = ServerRegistry.inMemory(keychain: keychain)

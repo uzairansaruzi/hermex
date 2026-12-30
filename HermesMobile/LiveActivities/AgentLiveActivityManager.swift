@@ -67,6 +67,10 @@ extension AgentRunActivityAttributes {
         return isHermesSession ? nil : AgentRunActivityPushTarget(server: server, sessionID: sessionID)
     }
 
+    var owningServer: URL? {
+        server ?? bot.flatMap { HermesDeepLink.botDestination(from: $0.destinationURL)?.server }
+    }
+
     var isHermesSession: Bool { bot == nil && sessionID.hasPrefix(AgentRunTapTarget.hermesSessionPrefix) }
 
     var hermesProfile: String? {
@@ -280,7 +284,7 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         rawResponseText = ""
         currentAttributes = attributes
         drivenPushSessionID = pushSessionID ?? bot?.pushSessionID
-        drivenPushServer = server ?? bot.flatMap { HermesDeepLink.botDestination(from: $0.destinationURL)?.server }
+        drivenPushServer = attributes.owningServer
         rememberPushKey()
         let state = AgentRunActivityAttributes.ContentState.initial(
             sessionID: normalizedSessionID,
@@ -663,6 +667,14 @@ final class AgentLiveActivityManager: AgentLiveActivityManaging {
         _ = nextLifecycleGeneration()
         _ = nextUpdateGeneration()
         return true
+    }
+
+    func endActivities(of server: URL) async {
+        if currentAttributes?.owningServer == server { reset() }
+        pushKeys.forget(server: server)
+        for persisted in await activities() where persisted.attributes.owningServer == server {
+            await persisted.end(nil, dismissalPolicy: .immediate)
+        }
     }
 
     func dismissFinishedActivity(from url: URL) async {
@@ -1229,6 +1241,12 @@ final class LiveActivityPushKeys {
 
     func forget(_ identity: Identity) {
         record(nil, for: identity)
+    }
+
+    func forget(server: URL) {
+        let entries = entries
+        let kept = entries.filter { !$0.key.hasPrefix("\(server.absoluteString)\n") }
+        if kept.count != entries.count { store(kept) }
     }
 
     func prune(keeping identities: Set<Identity>) {
