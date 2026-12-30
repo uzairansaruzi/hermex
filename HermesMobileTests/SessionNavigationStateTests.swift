@@ -552,6 +552,41 @@ final class SessionSplitViewIdentityTests: XCTestCase {
         XCTAssertTrue(HermesHomeLayout.resolvedSplit(preferred: true, held: nil, settings: nil))
     }
 
+    func testSidebarStaysOpenAcrossABackgroundLayoutInTheOtherOrientation() throws {
+        let landscape = CGSize(width: 1_194, height: 834)
+        let portrait = CGSize(width: 834, height: 1_194)
+        let find = ChatFind()
+        var isSidebarOpen = false
+        let opened = expectation(description: "sidebar opened")
+        opened.assertForOverFulfill = false
+        func root(_ phase: ScenePhase) -> some View {
+            SessionSplitView(rootRevision: 0, search: find) {
+                Color.clear
+            } detail: {
+                SidebarVisibilityProbe { isOpen in
+                    isSidebarOpen = isOpen
+                    if isOpen { opened.fulfill() }
+                }
+            }
+            .environment(\.scenePhase, phase)
+        }
+        let host = UIHostingController(rootView: root(.active))
+        let window = try hostWindow(host, size: landscape)
+        defer { tearDown(window) }
+        wait(for: [opened], timeout: 5)
+
+        host.rootView = root(.background)
+        finishLayout(of: host)
+        for size in [portrait, landscape] {
+            window.frame.size = size
+            finishLayout(of: host)
+        }
+        host.rootView = root(.active)
+        finishLayout(of: host)
+
+        XCTAssertTrue(isSidebarOpen)
+    }
+
     func testRootSelectionPopsAScreenPushedInsideTheDetail() throws {
         let log = DetailPushLog()
         let host = UIHostingController(rootView: pushingSplitView(rootRevision: 0, log: log))
@@ -598,6 +633,14 @@ final class SessionSplitViewIdentityTests: XCTestCase {
         wait(for: [deferredWorkRan], timeout: 5)
 
         XCTAssertEqual(detailStack.viewControllers.count, 2, "A root selection must keep the new root's own push")
+    }
+
+    private func finishLayout(of host: UIViewController) {
+        host.view.layoutIfNeeded()
+        let settled = expectation(description: "main queue drained")
+        DispatchQueue.main.async { settled.fulfill() }
+        wait(for: [settled], timeout: 5)
+        host.view.layoutIfNeeded()
     }
 
     private func waitForPushedScreen(
@@ -951,6 +994,15 @@ private final class DetailPushLog {
     var rootDidAppear: () -> Void = {}
     weak var pushedScreen: UIView?
     var pushedScreenMoved: (Bool) -> Void = { _ in }
+}
+
+private struct SidebarVisibilityProbe: View {
+    let report: (Bool) -> Void
+    @Environment(\.sidebarFind) private var sidebarFind
+
+    var body: some View {
+        Color.clear.onChange(of: sidebarFind != nil, initial: true) { _, isOpen in report(isOpen) }
+    }
 }
 
 private struct PushingDetailProbe: View {

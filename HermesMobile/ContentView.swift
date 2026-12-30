@@ -534,6 +534,7 @@ enum HermesSettingsPresentation {
 
 struct HermesServerHome: View {
     @Environment(\.homeUsesSplit) private var preferredSplit
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable var authManager: AuthManager
     let server: URL
     @Binding var pendingBotDestination: BotDestination?
@@ -601,8 +602,8 @@ struct HermesServerHome: View {
         }
         .environment(\.homePresentationIDs, $activePresentations)
         .environment(\.homeSplitOverride, usesSplit)
-        .onChange(of: activePresentations.isEmpty) {
-            heldSplitLayout = activePresentations.isEmpty ? nil : usesSplit
+        .onChange(of: holdsLayout) {
+            heldSplitLayout = holdsLayout ? usesSplit : nil
         }
         .sheet(isPresented: isPresenting(.sheet), onDismiss: readConnection) {
             NavigationStack {
@@ -672,6 +673,8 @@ struct HermesServerHome: View {
             AddServerView(authManager: authManager)
         }
     }
+
+    private var holdsLayout: Bool { !activePresentations.isEmpty || scenePhase == .background }
 
     private var usesSplit: Bool {
         HermesHomeLayout.resolvedSplit(preferred: preferredSplit, held: heldSplitLayout, settings: settings)
