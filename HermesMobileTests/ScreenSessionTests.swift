@@ -1308,6 +1308,13 @@ import XCTest
         session.leave()
     }
 
+    func testScreenPasteAcceptsPasswordCharactersButRejectsFieldChangesAndSubmission() {
+        XCTAssertTrue(ScreenKey.canPaste(" aB!9$é中🔑 "))
+        for text in ["one\ttwo", "send\r\n", "one\u{2028}two", "a\u{0}b"] {
+            XCTAssertFalse(ScreenKey.canPaste(text))
+        }
+    }
+
     func testPointerMovesCoalesceButClicksKeepTheirPlace() {
         var queue = ScreenInputQueue()
         queue.movePointer(x: 1, y: 1, buttons: 0)

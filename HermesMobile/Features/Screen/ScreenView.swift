@@ -7,6 +7,7 @@ struct ScreenView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var session: ScreenSession
+    @State private var isShowingPasteError = false
     @State private var isTyping = false
     @State private var isConfirmingForce = false
     @State private var isConfirmingStop = false
@@ -392,6 +393,23 @@ struct ScreenView: View {
     private var keyRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
+                PasteButton(payloadType: String.self) { values in
+                    guard isMine, isTyping, session.phase == .live, session.latchedModifiers.isEmpty,
+                          let text = values.first else { return }
+                    guard ScreenKey.canPaste(text) else {
+                        isShowingPasteError = true
+                        return
+                    }
+                    session.type(text)
+                }
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.capsule)
+                .tint(Color(uiColor: .systemGray5))
+                .background(Color(uiColor: .systemGray5), in: Capsule())
+                .disabled(session.phase != .live || !session.latchedModifiers.isEmpty)
+                .alert("Paste a single line without tabs or control characters.", isPresented: $isShowingPasteError) {
+                    Button("OK", role: .cancel) {}
+                }
                 keyButton("esc", label: "Escape") { session.press(.escape) }
                 keyButton("tab", label: "Tab") { session.press(.tab) }
                 modifierButton("ctrl", label: "Control", key: .control)
@@ -407,7 +425,10 @@ struct ScreenView: View {
 
     private func keyButton(_ text: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(verbatim: text).font(AppFont.footnote(weight: .medium)).padding(.horizontal, 4)
+            Text(verbatim: text)
+                .font(AppFont.footnote(weight: .medium))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
         }
         .buttonStyle(.bordered)
         .accessibilityLabel(label)
@@ -416,7 +437,10 @@ struct ScreenView: View {
     private func modifierButton(_ text: String, label: LocalizedStringKey, key: ScreenKey) -> some View {
         let latched = session.latchedModifiers.contains(key)
         return Button { session.toggleModifier(key) } label: {
-            Text(verbatim: text).font(AppFont.footnote(weight: .medium)).padding(.horizontal, 4)
+            Text(verbatim: text)
+                .font(AppFont.footnote(weight: .medium))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
         }
         .buttonStyle(.bordered)
         .tint(latched ? .accentColor : nil)

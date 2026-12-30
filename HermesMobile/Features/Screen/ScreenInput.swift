@@ -23,6 +23,12 @@ struct ScreenKey: Hashable, Sendable {
 
     static func function(_ number: Int) -> ScreenKey { ScreenKey(keysym: 0xFFBE + UInt32(number) - 1) }
 
+    static func canPaste(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy {
+            $0.properties.generalCategory != .control && !CharacterSet.newlines.contains($0)
+        }
+    }
+
     init?(typing scalar: Unicode.Scalar) {
         switch scalar.value {
         case 0x0A, 0x0D: self = .enter
