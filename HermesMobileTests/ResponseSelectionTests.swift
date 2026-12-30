@@ -149,6 +149,39 @@ final class ResponseSelectionTests: XCTestCase {
         XCTAssertLessThan(tallest * 3, 8_000, "iOS leaves out a text view taller than about 8,000 pixels")
     }
 
+    func testATallParagraphIsDrawnAndSelectable() async throws {
+        let text = Array(repeating: "A line of a long log", count: 600).joined(separator: "\n")
+        let controller = ResponseSelectionController()
+        controller.loadViewIfNeeded()
+        controller.host.rootView = AnyView(ScrollView { Text(verbatim: text).responseSelectableText(text) }
+            .scrollIndicators(.hidden)
+            .responseSelectionDocument(controller.scope))
+        let window = try showWindow(controller, height: 400)
+        window.backgroundColor = .systemBackground
+        defer { window.isHidden = true }
+        await render(window)
+        await render(window)
+
+        let leaf = try XCTUnwrap(controller.input.leaves.allObjects.first)
+        XCTAssertGreaterThan(leaf.bounds.height * window.traitCollection.displayScale, 16_384, "The sample must be taller than any texture")
+        XCTAssertTrue(try drawsAnything(window))
+        let line = controller.input.selectionRects(for: ResponseTextRange(NSRange(location: 0, length: 6)))
+        XCTAssertFalse(line.isEmpty)
+    }
+
+    private func drawsAnything(_ window: UIWindow) throws -> Bool {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let source = try XCTUnwrap(image.cgImage)
+        let area = CGRect(x: 0, y: 0, width: source.width, height: source.height)
+        var pixels = [UInt8](repeating: 0, count: source.width * source.height)
+        let context = CGContext(data: &pixels, width: source.width, height: source.height, bitsPerComponent: 8,
+                                bytesPerRow: source.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)
+        try XCTUnwrap(context).draw(source, in: area)
+        return pixels.contains { abs(Int($0) - Int(pixels[0])) > 64 }
+    }
+
     private func selectionInput(
         for markdown: String, width: CGFloat = 390, defaults: UserDefaults = .standard
     ) async -> ResponseSelectionInput {

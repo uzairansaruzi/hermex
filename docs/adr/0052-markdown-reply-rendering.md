@@ -97,3 +97,11 @@ Drawing a reply so it can be selected costs far more than drawing it plainly, si
 A finger resting on a still transcript (`.tracking`) doesn't count as scrolling, so a long press can select. Media loading follows `reach` alone and doesn't wait for the scroll to end.
 
 Lives in: `HermesMobile/Features/Chat/ResponseTextSelection.swift`
+
+## Never draw a tall text block with a text renderer
+
+SwiftUI draws a `Text` that has a `TextRenderer` into one texture. Past the GPU's height limit the texture can't be made (`RBLayer: unable to create texture`) and the text is blank, while plain `Text` is drawn in tiles and has no limit. The limit is in pixels: on the iPhone 17 simulator 8,192 draws and 8,193 doesn't, which is 2,730 points at 3x and would be 4,096 at 2x. Metal documents 16,384 for the GPUs in current iPhones, so a device may draw more; that is not confirmed. A 6,000-character paragraph was enough, or a 2,000-character one at a large accessibility text size.
+
+A block over `ResponseSelectionRenderer.maxHeight` is therefore drawn plainly, and its glyph places come from `Text.LayoutKey` instead, so it can still be selected. Shorter blocks keep the renderer: `LayoutKey` holds an anchor that changes on every scrolled frame, and reading it for the hundreds of blocks in a 60,000-character reply raised a frame from 0.2 to 2 ms in a Debug build. For the same reason `ResponseGlyphGeometry.measure(_:text:)` skips a layout it already has.
+
+Lives in: `HermesMobile/Features/Chat/ResponseTextSelection.swift`
