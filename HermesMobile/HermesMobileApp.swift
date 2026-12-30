@@ -93,14 +93,18 @@ struct HermexCommands: Commands {
 @main
 struct HermesMobileApp: App {
     @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
-    @State private var authManager = AuthManager()
+    @State private var authManager: AuthManager
     @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.system
     private let cacheContainer: ModelContainer
 
     init() {
         LaunchSignpost.begin()
         TemporaryFile.sweepLeftovers()
-        cacheContainer = CacheContainer.open()
+        let container = CacheContainer.open()
+        cacheContainer = container
+        let auth = AuthManager()
+        auth.clearCache = { try? CacheStore.clearCache(for: $0, in: container.mainContext) }
+        _authManager = State(initialValue: auth)
         CacheContainer.purgeOldHistoryAfterLaunch(in: cacheContainer)
         _ = RatingPromptState.shared
         ChatTranscriptDisplaySettings.migrateThinkingAndToolCards()

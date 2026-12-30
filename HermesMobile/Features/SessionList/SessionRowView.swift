@@ -584,6 +584,16 @@ enum SessionRowDisplaySettings {
     }
 }
 
+enum ServerPreferences {
+    static func remove(for server: URL, in defaults: UserDefaults) {
+        KanbanBoardPreference.save(nil, for: server, in: defaults)
+        SessionNavigationPersistence.save(nil, for: server, defaults: defaults)
+        defaults.removeObject(forKey: SessionRowDisplaySettings.showCliSessionsKey(for: server))
+        defaults.removeObject(forKey: SessionRowDisplaySettings.showClaudeCodeSessionsKey(for: server))
+        FileTreeExpansionStore.removeAll(server: server, in: defaults)
+    }
+}
+
 enum SessionSidebarDisclosureSettings {
     static let profilesAreExpandedKey = "sessionSidebar.profilesAreExpanded"
     static let projectsAreExpandedKey = "sessionSidebar.projectsAreExpanded"

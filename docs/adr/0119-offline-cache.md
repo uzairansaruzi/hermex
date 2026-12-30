@@ -50,9 +50,9 @@ The encoder for a message's JSON columns (`CachedMessage`'s blobs) uses sorted k
 
 Lives in: `HermesMobile/Persistence/CachedMessage.swift`
 
-## Clear a server's cache before sign-out or removal tears the view down
+## Clear a server's cache before sign-out tears the view down
 
-`SettingsServerPage` purges the server's offline cache (`CacheStore.clearCache(for:in:)`) before calling `authManager.signOut()` or removing the server, while the view and its `modelContext` are still alive: changing auth state for the active server tears this stack down on its own. The purge is best-effort, because the cache is server-keyed and a leftover row can never surface as another server's content (#18, PR #286).
+`SettingsServerPage` purges the server's offline cache (`CacheStore.clearCache(for:in:)`) before calling `authManager.signOut()`, while the view and its `modelContext` are still alive: changing auth state for the active server tears this stack down on its own. The purge is best-effort, because the cache is server-keyed and a leftover row can never surface as another server's content (#18, PR #286). Server removal clears it in `AuthManager.removeServer` instead (ADR 0149).
 
 Lives in: `HermesMobile/Features/Settings/SettingsServerPage.swift`
 

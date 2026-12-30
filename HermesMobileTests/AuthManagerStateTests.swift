@@ -257,6 +257,53 @@ final class AuthManagerStateTests: XCTestCase {
         XCTAssertEqual(ModelPresetStore(server: first).preset(for: option.favoriteKey)?.effort, "high")
     }
 
+    func testServerRemovalClearsOnlyItsPreferencesCacheAndDrafts() async throws {
+        let removed = try XCTUnwrap(URL(string: "https://h.test"))
+        let kept = try ["https://h.test:8443", "https://h.test/hermes"].map { try XCTUnwrap(URL(string: $0)) }
+        for active in [true, false] {
+            let keychain = InMemoryKeychainStore()
+            let registry = ServerRegistry.inMemory(keychain: keychain)
+            let preferences = UserDefaults.ephemeral()
+            for server in kept { registry.activate(url: server, kind: .hermes) }
+            let account = registry.activate(url: removed, kind: .hermes)
+            let current = active ? removed : kept[0]
+            registry.setActive(id: current.absoluteString)
+            try keychain.save(current.absoluteString, forKey: .serverURL)
+            let manager = AuthManager(keychain: keychain, serverRegistry: registry, preferences: preferences,
+                                      forgetPush: { _ in })
+            var cleared: [URL] = []
+            manager.clearCache = { cleared.append($0) }
+            func keys(_ server: URL) -> [String] {
+                [KanbanBoardPreference.key(for: server), SessionNavigationPersistence.key(for: server),
+                 SessionRowDisplaySettings.showCliSessionsKey(for: server),
+                 SessionRowDisplaySettings.showClaudeCodeSessionsKey(for: server)]
+            }
+            func folders(_ server: URL) -> FileTreeExpansionStore {
+                FileTreeExpansionStore(scope: "\(server.absoluteString)|hermes|default|s1|/w", defaults: preferences)
+            }
+            for server in kept + [removed] {
+                keys(server).forEach { preferences.set("x", forKey: $0) }
+                folders(server).save(["docs"])
+                ChatDraftStore.shared.setDraft("unsent", for: .session(server: server, sessionID: "s1"))
+            }
+
+            await manager.removeServer(account)
+
+            XCTAssertEqual(cleared, [removed])
+            XCTAssertEqual(keys(removed).filter { preferences.object(forKey: $0) != nil }, [])
+            XCTAssertNil(folders(removed).load())
+            let gone = await ChatDraftStore.shared.draft(for: .session(server: removed, sessionID: "s1"))
+            XCTAssertNil(gone)
+            for server in kept {
+                XCTAssertEqual(keys(server).filter { preferences.object(forKey: $0) == nil }, [])
+                XCTAssertEqual(folders(server).load(), ["docs"])
+                let draft = await ChatDraftStore.shared.draft(for: .session(server: server, sessionID: "s1"))
+                XCTAssertEqual(draft?.text, "unsent")
+                await ChatDraftStore.shared.discardDrafts(for: server)
+            }
+        }
+    }
+
     func testAddServerRejectsAnAlreadyConfiguredURL() async throws {
         let keychain = InMemoryKeychainStore()
         let registry = ServerRegistry.inMemory(keychain: keychain)
@@ -872,6 +919,39 @@ final class AuthManagerStateTests: XCTestCase {
             XCTAssertTrue(headers.snapshot().isEmpty, "\(entry): the webui's headers never go to a Hermes server")
             XCTAssertEqual(HermesHostFixture.count("/auth/password-login"), 2, "\(entry)")
         }
+    }
+
+    func testReplacingAServerWhoseRemovalIsStillRunningKeepsTheNewServer() async throws {
+        let keychain = InMemoryKeychainStore()
+        let registry = ServerRegistry.inMemory(keychain: keychain)
+        let account = registry.activate(url: hermesServer)
+        try keychain.save(hermesServer.absoluteString, forKey: .serverURL)
+        let record = hermesRecord()
+        var replace: (@MainActor () async -> Bool)?
+        var replacing: Task<Bool, Never>?
+        var teardowns = 0
+        let manager = AuthManager(keychain: keychain, clientFactory: { _, _ in
+            MockAuthAPIClient(authStatus: AuthStatusResponse(authEnabled: false))
+        }, serverRegistry: registry, preferences: .ephemeral(), forgetPush: { _ in
+            teardowns += 1
+            guard teardowns == 1, let replace else { return }
+            await withCheckedContinuation { started in
+                replacing = Task { @MainActor in
+                    started.resume()
+                    return await replace()
+                }
+            }
+        })
+        replace = { [weak manager] in await manager?.replaceWebuiServer(with: record) ?? false }
+
+        await manager.removeServer(account)
+        let replaced = await replacing?.value
+
+        XCTAssertEqual(replaced, true)
+        XCTAssertEqual(teardowns, 1)
+        XCTAssertEqual(manager.servers.map(\.kind), [.hermes])
+        XCTAssertEqual(manager.state, .loggedIn(server: hermesServer))
+        XCTAssertNotNil(try BotConnectionStore(keychain: keychain).load(server: hermesServer))
     }
 
     func testASavedHermesServerIsNeverReplaced() async throws {

@@ -1,10 +1,8 @@
-import SwiftData
 import SwiftUI
 import UIKit
 
 struct MoveToHermesSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
     @State private var model: MoveToHermesModel
     @State private var isSigningIn = false
     @State private var isConfirmingFinish = false
@@ -107,8 +105,7 @@ struct MoveToHermesSheet: View {
 
     private func removeSource() {
         let model = model
-        let modelContext = modelContext
-        Task { await model.removeSource(modelContext: modelContext) }
+        Task { await model.removeSource() }
         dismiss()
     }
 
@@ -760,7 +757,6 @@ private struct MoveToHermesNoticeScreen<Actions: View>: View {
 struct MoveToHermesBanner: View {
     let serverID: String
     @Environment(AuthManager.self) private var auth
-    @Environment(\.modelContext) private var modelContext
     @State private var request: Request?
     @State private var isConfirmingRemove = false
     private let notices = MoveToHermesNotices.shared
@@ -864,7 +860,7 @@ struct MoveToHermesBanner: View {
 
     private func remove(_ notice: MoveToHermesNotice) {
         guard let source = auth.servers.first(where: { $0.id == notice.sourceID }) else { return }
-        Task { await MoveToHermesRemoval.remove(source, auth: auth, modelContext: modelContext) }
+        Task { await auth.removeServer(source) }
     }
 }
 
