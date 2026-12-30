@@ -67,7 +67,7 @@ struct ChatTranscriptView: View {
     let liveTokensPerSecond: Double?
     let activeStreamRecoveryState: ActiveStreamRecoveryState
     let clarificationPromptID: String?
-    let hidesRunStatusAccessibility: Bool
+    let runStatus: ChatActiveRunStatusPresentation?
     let showsThinkingAndToolCards: Bool
     let workingRowStartedAt: Date?
     var activityProgress: TranscriptActivityProgress?
@@ -217,6 +217,14 @@ struct ChatTranscriptView: View {
         activityProgress == nil ? workingRowStartedAt : nil
     }
 
+    private var jumpProgress: TranscriptActivityProgress? {
+        find?.newMatchID == nil ? activityProgress : nil
+    }
+
+    private var jumpStatus: ChatActiveRunStatusPresentation? {
+        jumpProgress == nil ? runStatus : nil
+    }
+
     private var workingRowSpace: CGFloat {
         min(transcriptBottomInsetHeight, Self.workingRowHeight + transcriptSpacing)
     }
@@ -254,34 +262,42 @@ struct ChatTranscriptView: View {
                         }
                     )
 
-                    HStack(spacing: 0) {
-                        if let find, let id = find.newMatchID {
-                            Button("New match", systemImage: "arrow.down") { find.select(id) }
-                                .font(AppFont.subheadline(weight: .semibold))
-                                .buttonStyle(.appProminent)
-                                .controlSize(.large)
-                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                                .buttonBorderShape(.capsule)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                    VStack(spacing: 8) {
+                        if let jumpStatus {
+                            ChatActiveRunStatusView(presentation: jumpStatus)
+                                .padding(.horizontal)
+                                .allowsHitTesting(false)
+                                .transition(.identity)
                         }
-                        if showsScrollToBottomButton {
-                            ChatScrollToBottomButton(
-                                bottomPadding: 0,
-                                progress: find?.newMatchID == nil ? activityProgress : nil,
-                                onTap: {
-                                    releasingHold {
-                                        scrollPositionController.stopMomentum()
-                                        onScrollToBottom(proxy)
+                        HStack(spacing: 0) {
+                            if let find, let id = find.newMatchID {
+                                Button("New match", systemImage: "arrow.down") { find.select(id) }
+                                    .font(AppFont.subheadline(weight: .semibold))
+                                    .buttonStyle(.appProminent)
+                                    .controlSize(.large)
+                                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                                    .buttonBorderShape(.capsule)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            if showsScrollToBottomButton {
+                                ChatScrollToBottomButton(
+                                    bottomPadding: 0,
+                                    progress: jumpProgress,
+                                    onTap: {
+                                        releasingHold {
+                                            scrollPositionController.stopMomentum()
+                                            onScrollToBottom(proxy)
+                                        }
                                     }
-                                }
-                            )
-                            .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
+                                )
+                                .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
+                            }
                         }
+                        .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsScrollToBottomButton)
                     }
                     .padding(.bottom, scrollToBottomButtonBottomPadding)
                 }
-                .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsScrollToBottomButton)
                 .task(id: find?.target.map {
                     MatchPosition(target: $0, width: contentWidth, type: dynamicTypeSize, wrapsCode: wrapsCode)
                 }) {
@@ -763,7 +779,7 @@ struct ChatTranscriptView: View {
         DelayedStatusView(driver: recoveryChip) { state in
             StreamRecoveryStatusView(state: state)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityHidden(hidesRunStatusAccessibility)
+                .accessibilityHidden(jumpStatus != nil)
                 .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
         }
     }
@@ -773,7 +789,7 @@ struct ChatTranscriptView: View {
         if let standaloneTimer {
             ChatWorkingRowView(startedAt: standaloneTimer, isCompacting: isCompacting)
                 .frame(maxWidth: .infinity, minHeight: Self.workingRowHeight, alignment: .leading)
-                .accessibilityHidden(hidesRunStatusAccessibility)
+                .accessibilityHidden(jumpStatus != nil)
         }
     }
 

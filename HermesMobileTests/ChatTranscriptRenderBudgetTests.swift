@@ -320,7 +320,7 @@ private struct BudgetTranscriptHost: View {
             liveTokensPerSecond: viewModel.liveTokensPerSecond,
             activeStreamRecoveryState: viewModel.activeStreamRecoveryState,
             clarificationPromptID: nil,
-            hidesRunStatusAccessibility: false,
+            runStatus: nil,
             showsThinkingAndToolCards: true,
             workingRowStartedAt: nil,
             isCompacting: false,
