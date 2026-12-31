@@ -1092,6 +1092,10 @@ struct HermesLostTurn: Equatable {
                                   by: newestReadBeganAt, stillOpen: Set(requests.open.map(\.method)))
     }
 
+    private var needsReadToSettleAlerts: Bool {
+        newestReadBeganAt == nil && pushAlerts?.isPaired(with: engine.server) == true
+    }
+
     private func ensureTurn() {
         if activeStreamID == nil { beginTurn(startedAt: hostTurnStartedAt, prompt: nil) }
     }
@@ -1699,7 +1703,7 @@ struct HermesLostTurn: Equatable {
         guard history.hasOlder, engine.connectionState == .connected else { return false }
         let attempt = engine.generation, turns = turnsStarted
         do {
-            if historyRead.turns != turns || !isIdle || history.needsRecount {
+            if historyRead.turns != turns || !isIdle || history.needsRecount || needsReadToSettleAlerts {
                 let beganAt = HistoryReadStart.now
                 let fresh = try await newestRows(attempt: attempt)
                 if turns == turnsStarted, isIdle {

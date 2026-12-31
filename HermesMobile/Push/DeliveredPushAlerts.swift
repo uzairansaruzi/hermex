@@ -98,20 +98,24 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
         self.pairing = pairing
     }
 
+    func isPaired(with server: URL) -> Bool { pairing(server) != nil }
+
     func clearReplies(_ mark: PushReadMark) {
-        clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID, .repliesRead(through: mark.through))
+        clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID) { .repliesRead(through: mark.through) }
     }
 
-    func clearRequests(server: URL, profile: String, sessionID: String, finished calls: Set<String>, by read: HistoryReadStart,
-                       stillOpen: Set<String>) {
-        guard !calls.isEmpty, !PushAlertMatch.requestKinds.isSubset(of: stillOpen) else { return }
-        clear(server: server, profile: profile, sessionID: sessionID, .callsFinished(calls, by: read, stillOpen: stillOpen))
+    func clearRequests(server: URL, profile: String, sessionID: String, finished calls: @autoclosure () -> Set<String>,
+                       by read: HistoryReadStart, stillOpen: Set<String>) {
+        guard !PushAlertMatch.requestKinds.isSubset(of: stillOpen) else { return }
+        clear(server: server, profile: profile, sessionID: sessionID) {
+            .callsFinished(calls(), by: read, stillOpen: stillOpen)
+        }
     }
 
-    private func clear(server: URL, profile: String, sessionID: String, _ evidence: PushAlertMatch.Evidence) {
+    private func clear(server: URL, profile: String, sessionID: String, evidence: () -> PushAlertMatch.Evidence) {
         guard let pairing = pairing(server) else { return }
         let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
-        let match = PushAlertMatch(keys: keys, profile: profile, sessionID: sessionID, evidence: evidence)
+        let match = PushAlertMatch(keys: keys, profile: profile, sessionID: sessionID, evidence: evidence())
         store.removeDelivered(where: match.covers)
     }
 }

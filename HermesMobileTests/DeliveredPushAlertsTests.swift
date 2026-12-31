@@ -115,6 +115,25 @@ import XCTest
         XCTAssertNil(turn.readMark, "a replay can't show what another process wrote")
     }
 
+    func testAfterAReconnectAnOlderResultClearsItsAlertUnlessTheNewestHistoryReusedItsID() async throws {
+        let wire = AlertChatWire()
+        let filler = (5..<(5 + 2 * HermesREST.transcriptPageSize)).map { row($0, "user", ["content": .string("Later")]) }
+        wire.rows = [call(1, "call-1"), result(2, "call-1"), call(3, "reused"), result(4, "reused")] + filler
+        let (turn, model) = await open(wire)
+        model.suspendStreamForBackground()
+        wire.rows.append(call(filler.count + 5, "reused"))
+        tray.alerts = [
+            try alert("answered on Desktop", kind: "approval", eventID: eventID("approval", "call-1"), at: Date(timeIntervalSinceNow: -1)),
+            try alert("waiting in another process", kind: "approval", eventID: eventID("approval", "reused"), at: Date(timeIntervalSinceNow: -1))
+        ]
+        await model.reconnectStreamIfNeeded()
+        defer { model.suspendStreamForBackground() }
+        XCTAssertEqual(tray.identifiers.count, 2)
+
+        while await turn.loadOlderHistory() {}
+        XCTAssertEqual(tray.identifiers, ["waiting in another process"])
+    }
+
     func testAChatWhoseHistoryFailedOrIsGoneIsNotRead() async {
         for rows in [Result<[BotJSON]?, BotFailure>.failure(.transport), .success(nil)] {
             let wire = AlertChatWire()
