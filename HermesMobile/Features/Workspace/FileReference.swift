@@ -188,6 +188,36 @@ struct FileReference: Hashable, Identifiable {
     }
 }
 
+enum HermesGitReference: String, CaseIterable {
+    case unstaged = "@diff"
+    case staged = "@staged"
+
+    static func matching(_ query: String) -> [HermesGitReference] {
+        let typed = "@" + query.lowercased()
+        return allCases.filter { $0.rawValue.hasPrefix(typed) }
+    }
+}
+
+enum HermesReferenceSyntax {
+    private static let boundary = #"(?<![\p{L}\p{N}_/])"#
+    private static let git = #"@(?:diff|staged)(?![\p{L}\p{N}_])"#
+    private static let directive = boundary + "(?:" + git + "|@[a-zA-Z][a-zA-Z0-9_-]*:)"
+    private static let gitExpression = try! NSRegularExpression(pattern: boundary + git)
+
+    static func gitRanges(in text: String) -> [NSRange] {
+        guard text.contains("@") else { return [] }
+        return gitExpression.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
+    }
+
+    static func expands(in text: String) -> Bool {
+        text.range(of: directive, options: .regularExpression) != nil
+    }
+
+    static func inertPath(for path: String) -> String? {
+        [path, "./" + path].first { !expands(in: "@" + $0) }
+    }
+}
+
 struct WorkspaceFileMention: Equatable {
     let path: String
 
@@ -198,7 +228,7 @@ struct WorkspaceFileMention: Equatable {
                   $0.isEmpty || $0 == "." || $0 == ".."
               }),
               path.rangeOfCharacter(from: .controlCharacters) == nil,
-              path.range(of: #"^(diff|staged)\b"#, options: .regularExpression) == nil,
+              !HermesReferenceSyntax.expands(in: "@" + path),
               ComposerChipTokenizer.fileReferenceCandidates(in: "@\(path) ") == [path] else { return nil }
         self.path = path
     }

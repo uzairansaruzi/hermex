@@ -702,6 +702,18 @@ struct HermesLostTurn: Equatable {
         return BotFilePathSearch.matches(from: reply)
     }
 
+    func offersGitReferences() async -> Bool {
+        guard supportsFilePathCompletion, engine.connectionState == .connected, let workspace, let runtime = engine.runtime,
+              let http = (engine.wire as? BotClient)?.http else { return false }
+        async let isRepository = HermesGitClient(context: workspace, http: http).hasRepository()
+        async let root = engine.request(.completePath(word: "@", sessionID: runtime, profile: workspace.profile, timesOutLocally: true),
+                                        attempt: engine.generation)
+        guard let (found, reply) = try? await (isRepository, root), found, !Task.isCancelled,
+              self.workspace == workspace, engine.runtime == runtime else { return false }
+        let offered = Set((reply["items"].list ?? []).compactMap { $0["text"].text })
+        return offered.isSuperset(of: HermesGitReference.allCases.map(\.rawValue))
+    }
+
     func searchWorkspaceFiles(_ query: String, in workspace: HermesWorkspaceContext) async throws -> [ComposerFilePathSearch.Match] {
         guard let http = (engine.wire as? BotClient)?.http, !Task.isCancelled else { throw BotFailure.stale }
         let client = BotClient(http: http, profile: workspace.profile)

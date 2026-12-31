@@ -1466,8 +1466,8 @@ workspace read establishes which filesystem the Profile uses, and every later re
 - **Session references (#2164).** `HermesSessionReferences` belongs to one chat, so its server and
   Profile never change. It titles every `@session:<profile>/<id>` in the transcript and draft, once
   per Session, and reads the recent list again after a reconnect to pick up renames; a tap always
-  resolves the exact ID again before opening. The `@` panel's order is Bots (a bot's chat only),
-  Sessions, Files (`BotAtPanelSection`). Up and Down on a hardware keyboard highlight a row and Return picks
+  resolves the exact ID again before opening. The `@` panel's order is Bots (a bot's chat only), Git
+  (`@diff` and `@staged` inside a repository, ADR 0199), Sessions, Files (`BotAtPanelSection`). Up and Down on a hardware keyboard highlight a row and Return picks
   it; with none highlighted Return keeps sending or typing a newline. `@session:`, `@diff` and `@staged` are never asked of
   `complete.path` as chips. See ADR 0195.
 - **Files search (#1389).** A Files query the `@` panel would send as `@file:name` also asks

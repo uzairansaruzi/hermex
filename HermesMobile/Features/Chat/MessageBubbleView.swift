@@ -332,7 +332,8 @@ struct MessageBubbleView: View {
                 .foregroundStyle(userBubbleForeground.opacity(0.75))
                 .accessibilityHidden(true)
             }
-            ComposerChipTextLine.text(visibleText, tokens: visibleChips, style: chipStyle)
+            ComposerChipTextLine.text(visibleText, tokens: visibleChips, style: chipStyle,
+                                      accentsGitReferences: composerChipCatalog.sessions != nil && chatFindMatch == nil)
                 .font(AppFont.body())
                 .accessibilityValue(Text(verbatim: contextMenuTime ?? ""))
                 .lineLimit(isFolded ? UserBubbleFoldPolicy.visibleLines - (quote == nil ? 0 : 2) : nil)

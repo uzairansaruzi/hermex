@@ -123,6 +123,7 @@ struct ComposerTextInputView: View {
                     placeholder: placeholder,
                     lineLimit: collapsedLineLimit,
                     horizontalPadding: collapsedHorizontalPadding,
+                    accentsGitReferences: chipSessions != nil,
                     onEdit: { if !isDisabled { isFocused = true } },
                     onTapChip: onTapChip
                 )
@@ -149,6 +150,7 @@ private struct ComposerCollapsedDraft: View {
     let placeholder: String
     let lineLimit: Int
     let horizontalPadding: CGFloat
+    var accentsGitReferences = false
     let onEdit: () -> Void
     let onTapChip: (ComposerChipToken) -> Void
 
@@ -215,7 +217,8 @@ private struct ComposerCollapsedDraft: View {
 
     private var line: Text {
         guard !draft.isEmpty else { return Text(placeholder) }
-        return ComposerChipTextLine.text(draft, tokens: tokens, style: chipStyle, marksFiles: true)
+        return ComposerChipTextLine.text(draft, tokens: tokens, style: chipStyle, marksFiles: true,
+                                         accentsGitReferences: accentsGitReferences)
     }
 
     private var spokenDraft: String {

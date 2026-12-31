@@ -4845,6 +4845,16 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
     }
 
+    private(set) var offersGitReferences = false
+
+    func checkGitReferences() async {
+        guard let hermesTurn else { return }
+        let scope = fileChipScopeRevision
+        let offers = await hermesTurn.offersGitReferences()
+        guard !Task.isCancelled, scope == fileChipScopeRevision, offers != offersGitReferences else { return }
+        offersGitReferences = offers
+    }
+
     func recordFileChipReference(_ path: String) {
         let path = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else { return }
@@ -8083,6 +8093,7 @@ extension ChatViewModel {
     }
 
     func hermesWorkspaceDidChange() {
+        offersGitReferences = false
         resetFileChipReferences(reloadingOpenQuery: true)
     }
 }
