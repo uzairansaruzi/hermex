@@ -14,6 +14,12 @@ Lives in: `HermesMobile/Features/Chat/ChatMessageContextMenuView.swift`
 
 Lives in: `HermesMobile/Features/Chat/ChatMessageContextMenuView.swift`
 
+## Return no preview once the message has left the screen
+
+A message can leave the screen while its menu is open: a deep link opens another chat, or a reload replaces the row. UIKit still asks for a dismissal preview when the menu closes, and `UIPreviewTarget(container:center:)` raises an exception, not an error, when its container has no window. `anchorPreview()` therefore returns `nil` for a row without one. UIKit then closes the menu without that anchor and still runs the chosen action.
+
+Lives in: `HermesMobile/Features/Chat/ChatMessageContextMenuView.swift`
+
 ## Open failed output in the collapsed turn
 
 The last failed tool in a turn can be several screens below the first thought. Expanding every step and scrolling to the error raced the first layout of the nested log. When the final tool fails, the collapsed turn opens its output in place. The work disclosure beneath it still opens the chronological history. A later successful call leaves the failure count visible without presenting the earlier failure as the final result.
