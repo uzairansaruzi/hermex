@@ -54,6 +54,54 @@ struct BotServerRequest: Equatable {
     }
 }
 
+struct BotPromptDeadline: Equatable {
+    enum TimeLeft: Equatable {
+        case minutes(Int)
+        case underOneMinute
+        case underThirtySeconds
+    }
+
+    private static let clockTolerance: TimeInterval = 2
+    private static let boundaryTolerance: TimeInterval = 0.01
+    private static let windowTolerance: TimeInterval = 1
+    private static let longestHostWait: TimeInterval = 31_536_000
+
+    let endsAt: Date
+
+    init?(_ params: BotJSON, receivedAt: Date) {
+        guard let opened = params["created_at"].number, let ends = params["deadline_at"].number,
+              opened.isFinite, ends.isFinite, opened > 0, ends > opened,
+              ["command", nil].contains(params["approval_kind"].text), params["optional"].flag != true else { return nil }
+        let window = ends - opened
+        guard window <= Self.longestHostWait + Self.windowTolerance else { return nil }
+        if let timeout = params["timeout_s"].number, abs(timeout - window) > Self.windowTolerance { return nil }
+        let remaining = params["remaining_s"].number ?? window
+        guard remaining >= 0, remaining <= window + Self.windowTolerance,
+              receivedAt.timeIntervalSince1970 >= ends - remaining - Self.clockTolerance else { return nil }
+        endsAt = Date(timeIntervalSince1970: ends)
+    }
+
+    func timeLeft(at now: Date) -> TimeLeft? {
+        let seconds = secondsLeft(at: now)
+        guard seconds > 0 else { return nil }
+        if seconds >= 60 { return .minutes(Int(seconds / 60)) }
+        return seconds >= 30 ? .underOneMinute : .underThirtySeconds
+    }
+
+    func nextChange(after now: Date) -> Date? {
+        switch timeLeft(at: now) {
+        case .minutes(let minutes): return endsAt.addingTimeInterval(-60 * Double(minutes))
+        case .underOneMinute: return endsAt.addingTimeInterval(-30)
+        case .underThirtySeconds: return endsAt
+        case nil: return nil
+        }
+    }
+
+    private func secondsLeft(at now: Date) -> TimeInterval {
+        endsAt.timeIntervalSince(now) - Self.boundaryTolerance
+    }
+}
+
 struct BotApprovalRequest: Equatable {
     enum Choice: String, Equatable, CaseIterable {
         case once, session, always, deny

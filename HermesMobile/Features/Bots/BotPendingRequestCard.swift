@@ -15,6 +15,7 @@ struct BotPendingRequestCard: View {
     let onConnection: (BotConnectionOperation.Answer) -> Void
     let questionDraft: BotQuestionDraft
     var compact = false
+    var deadline: BotPromptDeadline? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 14) {
@@ -24,7 +25,7 @@ struct BotPendingRequestCard: View {
             case .question(let question):
                 BotQuestionRequestBody(
                     question: question, draft: questionDraft, compact: compact,
-                    identity: identity, isEnabled: isEnabled,
+                    identity: identity, deadline: deadline, isEnabled: isEnabled,
                     isAnswering: isAnswering, onAnswer: onAnswer, onSkip: onSkip
                 )
             case .credential(let credential):
@@ -80,6 +81,7 @@ private struct BotQuestionRequestBody: View {
     let draft: BotQuestionDraft
     let compact: Bool
     let identity: String
+    let deadline: BotPromptDeadline?
     let isEnabled: Bool
     let isAnswering: Bool
     let onAnswer: ([BotQuestionAnswer]) -> Void
@@ -117,7 +119,8 @@ private struct BotQuestionRequestBody: View {
                 : headerPrompt ?? String(localized: "Input needed"),
             identity: question.questions.count > 1
                 ? String(localized: "\(question.unansweredCount) still to answer · \(identity)")
-                : identity
+                : identity,
+            deadline: deadline
         )
         .onAppear { focusedQuestion = draft.focusedQuestion }
         .onChange(of: focusedQuestion) { _, id in draft.focusedQuestion = id }

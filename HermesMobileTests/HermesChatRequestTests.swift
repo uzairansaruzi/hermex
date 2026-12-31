@@ -523,6 +523,40 @@ import XCTest
         XCTAssertNil(chat.requests.onScreen)
     }
 
+    func testAReconnectKeepsThePromptsOriginalDeadlineAndItsDraft() async throws {
+        let opened = Date.now.timeIntervalSince1970 - 30
+        let live: [String: BotJSON] = [
+            "kind": .string("clarify"), "prompt_id": .string("p1"), "execution_generation": .number(1),
+            "question": .string("Which check should I run?"), "choices": .array([.string("Lint")]), "multi_select": .bool(false),
+            "timeout_s": .number(90), "created_at": .number(opened), "deadline_at": .number(opened + 90)
+        ]
+        var snapshot = live
+        snapshot["remaining_s"] = .number(60)
+        let chat = await openChat(canonical: [.object(snapshot)])
+        defer { chat.model.suspendStreamForBackground() }
+        chat.requests.questionDraft.typed[""] = "Unit tests"
+
+        chat.receive(.object(["type": .string("clarify.request"), "session_id": .string("tip"), "seq": .number(1),
+                              "payload": .object(live)]))
+        XCTAssertEqual(chat.requests.deadline(for: "p1")?.endsAt, Date(timeIntervalSince1970: opened + 90))
+        XCTAssertEqual(chat.requests.questionDraft.typed[""], "Unit tests")
+
+        var durationOnly = live
+        durationOnly["created_at"] = nil; durationOnly["deadline_at"] = nil
+        chat.receive(.object(["type": .string("clarify.request"), "session_id": .string("tip"), "seq": .number(2),
+                              "payload": .object(durationOnly)]))
+        XCTAssertNil(chat.requests.deadline(for: "p1"), "a duration alone never says when the host stops waiting")
+        XCTAssertNotNil(chat.requests.onScreen)
+
+        let shared = await openChat(openRequests: [
+            request("clarify", id: "p1", live, runtime: "another"),
+            request("clarify", id: "p1", ["question": .string("Which mailbox?")])
+        ])
+        defer { shared.model.suspendStreamForBackground() }
+        XCTAssertEqual(shared.requests.onScreen?.requestID, "p1")
+        XCTAssertNil(shared.requests.deadline(for: "p1"), "another chat's prompt never lends its deadline")
+    }
+
     func testVaultPromptsAreAnsweredWithTheirValueAndSkippedEmpty() async throws {
         let chat = await openChat()
         chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))

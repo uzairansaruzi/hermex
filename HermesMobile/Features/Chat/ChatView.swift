@@ -1085,6 +1085,7 @@ struct ChatView: View {
         ) {
             ApprovalRequestCard(
                 content: content,
+                deadline: requests.deadline(for: approval.requestID),
                 isResponding: !requests.mayAnswer,
                 errorMessage: requests.errorMessage,
                 onChoice: onChoice,
@@ -2121,7 +2122,8 @@ struct ChatView: View {
                     Task { await requests.respondToConnection(action, answer) }
                 },
                 questionDraft: requests.questionDraft,
-                compact: maximumExpandedHeight < 240
+                compact: maximumExpandedHeight < 240,
+                deadline: requests.deadline(for: request.requestID)
             )
         }
     }
