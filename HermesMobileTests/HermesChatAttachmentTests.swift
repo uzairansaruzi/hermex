@@ -404,9 +404,21 @@ import UIKit
         XCTAssertNil(chat.model.deliveredFollowUpID)
         XCTAssertEqual(chat.model.openMissedQuestions.count, 2)
 
-        serveHistory(missedQuestions + [historyRow(5, "user", followUp.text)])
+        _ = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/sessions/tip/messages" ? .json(500, .object([:])) : nil
+        }
+        chat.turn.engine.suspend()
         await chat.turn.activate()
-        XCTAssertEqual(chat.model.deliveredFollowUpID, followUp.id)
+        XCTAssertEqual(chat.model.openMissedQuestions.count, 2, "the old history still shows the question as open")
+        let resent = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+        XCTAssertFalse(resent)
+        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+
+        serveHistory(missedQuestions + [historyRow(5, "user", followUp.text)])
+        let retried = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+        XCTAssertFalse(retried)
+        XCTAssertNil(chat.model.followUp, "the host already has it")
         XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
         XCTAssertEqual(chat.writes("prompt.submit").count, 1)
     }
@@ -454,6 +466,33 @@ import UIKit
         XCTAssertFalse(accepted)
         XCTAssertEqual(chat.writes("prompt.submit"), [])
         XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+        XCTAssertFalse(chat.model.offersNewApproval, "another prompt moved the chat on")
+    }
+
+    func testAFollowUpNeverReachesTheBotChatThatReplacedItsOwn() async throws {
+        let chat = await openChat(history: missedQuestions)
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+        chat.model.hermesBotChatWasReplaced()
+        serveHistory(missedQuestions)
+        chat.turn.engine.suspend()
+        await chat.turn.activate()
+        let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .queue)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit"), [])
+        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+    }
+
+    func testAnAnswerRetiresAQuestionThatEndsTheSavedHistory() async throws {
+        let chat = await openChat(history: Array(missedQuestions.dropLast()))
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+        let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .queue)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
     }
 
     private func serveHistory(_ rows: [BotJSON]) {

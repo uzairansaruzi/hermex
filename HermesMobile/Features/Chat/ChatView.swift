@@ -578,7 +578,8 @@ struct ChatView: View {
 
     private var followUpOffers: ChatFollowUpOffers? {
         guard isHermesSession, viewModel.followUp == nil, !session.isSessionReadOnly else { return nil }
-        return ChatFollowUpOffers(questions: viewModel.openMissedQuestions, isPaused: composerHidesStop, model: viewModel)
+        return ChatFollowUpOffers(questions: viewModel.openMissedQuestions, asksAgain: viewModel.offersNewApproval,
+                                  isPaused: composerHidesStop, model: viewModel)
     }
 
     private func followUpBegan() {
@@ -688,6 +689,7 @@ struct ChatView: View {
                 Task { await sendVoiceNote(audioData: data, filename: filename) }
             },
             onCancel: {
+                guard !viewModel.mayBeSecondTapOnFollowUp else { return }
                 Task { await cancelStream() }
             },
             onSelectModel: { option in
@@ -3184,7 +3186,7 @@ struct ChatView: View {
     }
 
     private func sendDraftMessage(behavior: StreamingSendBehavior?, followUpID: UUID?) async {
-        guard viewModel.followUp?.id == followUpID else { return }
+        guard viewModel.followUp?.id == followUpID, followUpID != nil || !viewModel.mayBeSecondTapOnFollowUp else { return }
         chatFind.close()
         guard !attachmentSendInProgress, !viewModel.isUploadingAttachment else { return }
         viewModel.clearSteerFailure()

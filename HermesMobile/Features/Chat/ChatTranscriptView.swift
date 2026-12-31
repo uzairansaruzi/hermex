@@ -607,7 +607,9 @@ struct ChatTranscriptView: View {
             turnOutcome
             if let requestWithdrawal {
                 BotRequestWithdrawalNote(withdrawal: requestWithdrawal,
-                                         onAskAgain: followUpOffers.map { offers in { offers.model.askForNewApproval() } })
+                                         onAskAgain: followUpOffers.flatMap { offers in
+                                             offers.asksAgain ? { offers.model.askForNewApproval() } : nil
+                                         })
                     .disabled(followUpOffers?.isPaused == true)
             }
             turnChangesCard

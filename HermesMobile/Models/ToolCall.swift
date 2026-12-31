@@ -12,6 +12,7 @@ struct ToolCall: Identifiable, Equatable {
     let startedAt: Double
     var imagePath: String?
     var savedCallID: String?
+    var rowID: Int?
 
     init(
         id: String = "live-tool-\(UUID().uuidString)",
@@ -24,7 +25,8 @@ struct ToolCall: Identifiable, Equatable {
         isCompleted: Bool = false,
         startedAt: Double = Date().timeIntervalSince1970,
         imagePath: String? = nil,
-        savedCallID: String? = nil
+        savedCallID: String? = nil,
+        rowID: Int? = nil
     ) {
         self.id = id
         self.presentationID = presentationID ?? id
@@ -37,6 +39,7 @@ struct ToolCall: Identifiable, Equatable {
         self.startedAt = startedAt
         self.imagePath = imagePath
         self.savedCallID = savedCallID
+        self.rowID = rowID
     }
 
     var callID: String { savedCallID ?? id }
@@ -683,7 +686,8 @@ struct ToolCallGroup: Identifiable, Equatable {
             isCompleted: existing.isCompleted || fallback.isCompleted,
             startedAt: min(existing.startedAt, fallback.startedAt),
             imagePath: existing.imagePath ?? fallback.imagePath,
-            savedCallID: existing.savedCallID ?? fallback.savedCallID
+            savedCallID: existing.savedCallID ?? fallback.savedCallID,
+            rowID: existing.rowID ?? fallback.rowID
         )
     }
 
