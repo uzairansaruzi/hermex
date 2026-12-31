@@ -92,6 +92,10 @@ import SwiftUI
 
     private var usesSplit: Bool { home != nil && homeUsesSplit }
 
+    private var isCovered: Bool {
+        !usesSplit && (inbox.selection.profile != nil || inbox.selection.room != nil || editSelection != nil)
+    }
+
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
             SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: home?.isSidebar == true,
@@ -306,7 +310,7 @@ import SwiftUI
     }
 
     private var chrome: some ViewModifier {
-        BotsInboxChrome(home: home, isOffline: inbox.connection == nil, search: { showingSearch = true },
+        BotsInboxChrome(home: home, isCovered: isCovered, isOffline: inbox.connection == nil, search: { showingSearch = true },
                         openSetup: { showingSetup = true }, filter: { filterMenu }, newChat: { newChatMenu })
     }
 
@@ -800,21 +804,23 @@ extension BotsInboxView {
 
 private struct BotsInboxChrome<Filter: View, NewChat: View>: ViewModifier {
     let home: HermesHome?
+    let isCovered: Bool
     let isOffline: Bool
     let search: () -> Void
     let openSetup: () -> Void
     @ViewBuilder let filter: Filter
     @ViewBuilder let newChat: NewChat
 
-    init(home: HermesHome?, isOffline: Bool, search: @escaping () -> Void, openSetup: @escaping () -> Void,
+    init(home: HermesHome?, isCovered: Bool, isOffline: Bool, search: @escaping () -> Void, openSetup: @escaping () -> Void,
          @ViewBuilder filter: () -> Filter, @ViewBuilder newChat: () -> NewChat) {
-        self.home = home; self.isOffline = isOffline; self.search = search; self.openSetup = openSetup
+        self.home = home; self.isCovered = isCovered; self.isOffline = isOffline; self.search = search; self.openSetup = openSetup
         self.filter = filter(); self.newChat = newChat()
     }
 
     func body(content: Content) -> some View {
         if let home {
-            content.modifier(HermesHomeChrome(home: home, search: HermesHomeSearch(label: "Search bots and messages",
+            content.modifier(HermesHomeChrome(home: home, isListCovered: isCovered,
+                                               search: HermesHomeSearch(label: "Search bots and messages",
                                                                                isDisabled: isOffline, open: search),
                                                filter: { filter }, newChat: { newChat }))
         } else {
