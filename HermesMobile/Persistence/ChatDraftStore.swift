@@ -678,6 +678,7 @@ final class ChatDraftStore {
         }
     }
 
+    @discardableResult
     func claimComposer(for key: ChatDraftKey) -> UUID {
         let claim = UUID()
         composerClaims[key] = claim

@@ -3319,6 +3319,7 @@ struct ChatView: View {
 
         let stagedIDs = Set(viewModel.pendingAttachments.map(\.id))
         let unstagedAttachments = lastSyncedDraftAttachments.filter { !stagedIDs.contains($0.id) }
+        if isHermesSession { composerClaim = draftStore.claimComposer(for: draftKey) }
         draftStore.setContent(submittedContent, for: draftKey)
         draftMessage = ""
         draftQuotes = []

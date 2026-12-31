@@ -5613,8 +5613,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             isReplyChatUnavailable = hermesTurn.engine.connectionState != .recovering
             return nil
         }
-        if saved?.isEmpty != false, let rowKey = rowReplyDraftKey(for: context), drafts.hasReplyDraft(for: rowKey) {
-            saved = drafts.moveDraft(from: rowKey, to: key)
+        if let rowKey = rowReplyDraftKey(for: context) {
+            if saved?.isEmpty != false, drafts.hasReplyDraft(for: rowKey) { saved = drafts.moveDraft(from: rowKey, to: key) }
+            drafts.claimComposer(for: rowKey)
         }
         if saved?.isEmpty != false { drafts.setQuotes([ComposerQuote(text: reply)], for: key) }
         if let folder = saved?.replyFolder, case .new(let profile, _, let model, let reply) = chat.target {
