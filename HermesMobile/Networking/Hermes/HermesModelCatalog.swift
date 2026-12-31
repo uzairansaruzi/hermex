@@ -48,10 +48,11 @@ struct HermesFallbackEntry: Identifiable, Equatable, Sendable {
     let isManual: Bool
     let saved: BotJSON?
 
-    fileprivate init(id: Int, row: BotJSON, keepsSaved: Bool) {
+    fileprivate init(id: Int, row: BotJSON, keepsSaved: Bool, known: Set<String>? = nil) {
+        func name(_ key: String) -> String? { row[key].routeName.flatMap { known?.contains($0) == false ? nil : $0 } }
         self.id = id
-        model = row["model"].routeName
-        provider = row["provider"].routeName
+        model = name("model")
+        provider = name("provider")
         isManual = row.fields.map { Set($0.keys) } != ["provider", "model"] || model == nil || provider == nil
         saved = keepsSaved ? row : nil
     }
@@ -66,9 +67,9 @@ struct HermesFallbackEntry: Identifiable, Equatable, Sendable {
         option.matchesSelection(modelID: model, providerID: provider)
     }
 
-    static func list(_ value: BotJSON, keepsSaved: Bool) -> [HermesFallbackEntry] {
+    static func list(_ value: BotJSON, keepsSaved: Bool, known: Set<String>? = nil) -> [HermesFallbackEntry] {
         let rows = value.list ?? (value.isBlankFallback ? [] : [value])
-        return rows.enumerated().map { HermesFallbackEntry(id: $0.offset, row: $0.element, keepsSaved: keepsSaved) }
+        return rows.enumerated().map { HermesFallbackEntry(id: $0.offset, row: $0.element, keepsSaved: keepsSaved, known: known) }
     }
 }
 
@@ -104,6 +105,8 @@ struct HermesModelRouting: Equatable, Sendable {
         let isCustom: Bool
         let hasEndpoint: Bool
 
+        fileprivate static let withheld = Delegation(.bool(false))
+
         var isSeparate: Bool { model != nil || provider != nil || hasEndpoint }
 
         fileprivate init(_ value: BotJSON) {
@@ -112,6 +115,7 @@ struct HermesModelRouting: Equatable, Sendable {
             let isReadable = (value == .null || value.fields != nil)
                 && ["model", "provider"].allSatisfy { value[$0].isBlankText || value[$0].routeName != nil }
                 && (value["backend"].isBlankText || value["backend"].text != nil)
+                && value["profile"].isBlankText && value["fallback_providers"].isUsableChain
             isCustom = !isReadable || value["backend"].filledText.map { $0.lowercased() != "default" } ?? false
             hasEndpoint = ["base_url", "api_key", "api", "key_env", "api_key_env", "api_mode"].contains {
                 ![.null, .string("")].contains(value[$0])
@@ -144,20 +148,25 @@ struct HermesModelRouting: Equatable, Sendable {
     init(saved: [String: BotJSON], effective: [String: BotJSON]) {
         let isSavedCopy = BotJSON.object(saved).isSavedForm(of: .object(effective))
         let list = saved["fallback_providers"] ?? .null
-        let entries = Self.chain(saved, keepsSaved: false), active = Self.chain(effective, keepsSaved: false)
+        let rows = Self.chain(saved), activeRows = Self.chain(effective)
+        let entries = HermesFallbackEntry.list(.array(rows), keepsSaved: false)
+        let active = HermesFallbackEntry.list(.array(activeRows), keepsSaved: false)
         let isActive = entries.map { [$0.provider, $0.model] } == active.map { [$0.provider, $0.model] }
         canEditFallbacks = isSavedCopy && isActive && (saved["fallback_model"] ?? .null).isBlankFallback
             && (list == .null || list.list?.allSatisfy(\.isSafeFallback) == true)
-        fallbacks = canEditFallbacks ? Self.chain(saved, keepsSaved: true)
-            : isActive || ["fallback_providers", "fallback_model"].contains { saved[$0]?.namesPlaceholder == true } ? entries : active
+        let known = Set(entries.flatMap { [$0.model, $0.provider].compactMap { $0 } })
+        fallbacks = canEditFallbacks ? HermesFallbackEntry.list(.array(rows), keepsSaved: true)
+            : isActive || ["fallback_providers", "fallback_model"].contains { saved[$0]?.namesPlaceholder == true } ? entries
+            : HermesFallbackEntry.list(.array(activeRows), keepsSaved: false, known: known)
 
-        let savedBlock = saved["delegation"] ?? .null
+        let savedBlock = saved["delegation"] ?? .null, activeBlock = effective["delegation"] ?? .null
         let savedDelegation = Delegation(savedBlock)
-        let activeDelegation = Delegation(effective["delegation"] ?? .null)
+        let activeDelegation = Delegation(activeBlock)
         let runsAsSaved = savedDelegation.runs(like: activeDelegation)
         let hidesNames = savedBlock.namesPlaceholder || savedBlock["fallback_providers"].namesPlaceholder
-        delegation = runsAsSaved || hidesNames ? savedDelegation : activeDelegation
+        delegation = runsAsSaved || hidesNames ? savedDelegation : .withheld
         canEditDelegation = isSavedCopy && runsAsSaved && !savedDelegation.isCustom && !savedDelegation.hasEndpoint
+            && ![savedBlock, activeBlock].contains { $0["request_overrides"].carriesCredential }
     }
 
     func canApply(_ edit: Edit) -> Bool {
@@ -184,16 +193,16 @@ struct HermesModelRouting: Equatable, Sendable {
         }
     }
 
-    private static func chain(_ config: [String: BotJSON], keepsSaved: Bool) -> [HermesFallbackEntry] {
+    private static func chain(_ config: [String: BotJSON]) -> [BotJSON] {
         func rows(_ key: String) -> [BotJSON] {
             let value = config[key] ?? .null
             return value.list ?? (value.isBlankFallback ? [] : [value])
         }
         let current = rows("fallback_providers")
         let older = rows("fallback_model").filter { row in
-            !current.contains { $0["model"] == row["model"] && $0["provider"] == row["provider"] }
+            !current.contains { $0.route == row.route }
         }
-        return HermesFallbackEntry.list(.array(current + older), keepsSaved: keepsSaved)
+        return current + older
     }
 }
 
@@ -201,6 +210,7 @@ struct HermesModelRouting: Equatable, Sendable {
     let http: HermesConnection
 
     func read(profile: String) async throws -> HermesModelRouting {
+        guard profile.lowercased() != "current" else { throw BotFailure.unsupported }
         async let saved = config(profile: profile, includeDefaults: false)
         async let effective = config(profile: profile, includeDefaults: true)
         return try await HermesModelRouting(saved: saved, effective: effective)
@@ -231,7 +241,7 @@ private extension JSONValue {
         if let mine = list, let theirs = effective.list {
             return zip(mine, theirs).contains { $0.isSavedForm(of: $1) }
         }
-        return text?.contains("${") == true && self != effective
+        return text?.contains("${") == true && effective.text?.contains("${") == false
     }
 
     var isBlankText: Bool { self == .null || text != nil && filledText == nil }
@@ -249,7 +259,27 @@ private extension JSONValue {
     }
 
     var isSafeFallback: Bool {
-        canReturnToHost && ["model", "provider"].allSatisfy { self[$0].text == nil || self[$0].isBlankText || self[$0].routeName != nil }
+        canReturnToHost && ["model", "provider"].allSatisfy { self[$0].routeName != nil }
+    }
+
+    var isUsableChain: Bool {
+        guard self != .null else { return true }
+        return list?.allSatisfy { row in ["model", "provider"].allSatisfy { row[$0].filledText != nil } } == true
+    }
+
+    var route: [String] {
+        let endpoint = self["base_url"].filledText ?? ""
+        return ["provider", "model"].map { self[$0].filledText?.lowercased() ?? "" }
+            + [String(endpoint.reversed().drop { $0 == "/" }.reversed()).lowercased()]
+    }
+
+    var carriesCredential: Bool {
+        if let fields {
+            return fields.contains { key, value in
+                (Self.namesHeaders(key) || Self.namesSecret(key)) && !value.isBlankFallback || value.carriesCredential
+            }
+        }
+        return list?.contains(where: \.carriesCredential) ?? !canReturnToHost
     }
 
     var canReturnToHost: Bool {
@@ -288,7 +318,8 @@ private extension JSONValue {
     }
 
     private static func looksSecret(_ text: String) -> Bool {
-        text.contains(/(?:^|[^A-Za-z0-9])(?:sk-|ctx7sk-|gh[oprsu]_|github_pat_|xapp-|xox[abprs]-|AIza|GOCSPX-|ya29\.|AQ\.|1\/\/0|pplx-|fal_|fc-|bb_live_|gAAAA|AKIA|[rs]k_|SG\.|hf_|r8_|npm_|pypi-|do[op]_v1_|am_|tvly-|eyJ)[A-Za-z0-9_.\-]*?[A-Za-z0-9]{10}/)
+        text.contains(/(?:^|[^A-Za-z0-9])(?:sk-|ctx7sk-|gh[oprsu]_|github_pat_|xapp-|xox[abprs]-|AIza|GOCSPX-|ya29\.|AQ\.|1\/\/0|pplx-|fal_|fc-|bb_live_|gAAAA|AKIA|[rs]k_|SG\.|hf_|r8_|npm_|pypi-|do[op]_v1_|am_|tvly-|eyJ|exa_|gsk_|syt_|retaindb_|hsk-|mem0_|brv_|ntn_|fpk_|gl[a-z]{2,5}-|GR1348941|gl(?:sa|c)_|pk-lf-)[A-Za-z0-9_.\-]*?[A-Za-z0-9]{10}/.ignoresCase())
+            || text.contains(/(?:^|[^A-Za-z0-9])(?:xai-|fw[\-_])[A-Za-z0-9]{30}/.ignoresCase())
             || text.contains(/(?:^|[^A-Za-z0-9])[A-Fa-f0-9]{32}/)
     }
 

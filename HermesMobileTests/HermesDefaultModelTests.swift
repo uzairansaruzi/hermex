@@ -189,7 +189,7 @@ import XCTest
             entry("api_key", .string("literal")), entry("note", .string("«redacted:ab…yz»")), entry("note", .string("sk-…")),
             entry("note", .string("Bearer ab...wxyz")), entry("extra_headers", .object(["X-Custom": .string("literal")])),
             entry("base_url", .string("https://user:pass@demo.invalid")), entry("model", .string("https://user:pass@demo.invalid")),
-            entry("model", .string("${DEMO_MODEL}")),
+            entry("model", .string("${DEMO_MODEL}")), entry("model", .null),
             ["fallback_model": .object(["provider": .string("x"), "model": .string("y")])]
         ]
         for config in locked {
@@ -212,15 +212,15 @@ import XCTest
     }
 
     func testANameThatMayHoldACredentialIsNeverShown() {
-        let secret = "sk-proj-abcdefghijklmnop1234"
+        let key = "gsk_Abcdefghijklmnop1234", expanded = "opaque-value"
         func config(_ name: String) -> [String: BotJSON] {
             let row = ["provider": BotJSON.string("x"), "model": .string(name)]
             return ["fallback_providers": .array([.object(row)]),
                     "delegation": .object(row.merging(["fallback_providers": .array([.object(row)])]) { $1 })]
         }
-        for saved in ["${DEMO_MODEL}", secret, "sk-…"] {
-            let routing = HermesModelRouting(saved: config(saved), effective: RoutingHost.effective(config(secret)))
-            XCTAssertFalse(String(reflecting: routing).contains(secret))
+        for (saved, active) in [("${DEMO_MODEL}", expanded), ("pinned-by-an-administrator", expanded), (key, key)] {
+            let routing = HermesModelRouting(saved: config(saved), effective: RoutingHost.effective(config(active)))
+            XCTAssertFalse(String(reflecting: routing).contains(active))
             XCTAssertFalse(routing.canEditFallbacks || routing.canEditDelegation)
         }
     }
@@ -260,6 +260,8 @@ import XCTest
         let save = Task { await routes.save(.delegatedFallbacks(off: true), owner: routes.serial) }
         await fulfillment(of: [reading])
         host.parks = false
+        _ = routes.begin("work")
+        XCTAssertTrue(routes.isBusy, "The first save still blocks another one after coming back")
         await routes.load(owner: routes.begin("research"))
         HermesHostFixture.releaseParked(.json(200, .object([:])))
         await save.value
@@ -272,7 +274,9 @@ import XCTest
 
     private static let lockedDelegations: [BotJSON] = [
         .string("unreadable"), .array([]), .object(["model": .object(["name": .string("x")])]),
-        .object(["backend": .string("model_map")]), .object(["base_url": .string("https://demo.invalid")])
+        .object(["backend": .string("model_map")]), .object(["profile": .string("research")]),
+        .object(["fallback_providers": .array([.string("loose")])]),
+        .object(["request_overrides": .object(["extra_headers": .object(["X-Custom": .string("${DEMO_KEY}")])])]), .object(["base_url": .string("https://demo.invalid")])
     ]
     private static let plain = BotJSON.object(["provider": .string("openai"), "model": .string("primary-spare")])
     private static let manual = BotJSON.object(["provider": .string("custom"), "model": .string("trail-mapper"),

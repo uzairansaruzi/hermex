@@ -15,9 +15,7 @@ import SwiftUI
     private(set) var profile: String?
     private(set) var current: ModelCatalogOption?
     private(set) var modelGroups: [ModelCatalogGroup] = []
-    private(set) var saving: ModelCatalogOption? {
-        didSet { routes.isPaused = saving != nil }
-    }
+    private(set) var saving: ModelCatalogOption?
     private(set) var saveError: String?
     private(set) var confirmation: Confirmation?
     let routes: HermesModelRoutes
@@ -60,8 +58,10 @@ import SwiftUI
 
     func save(_ option: ModelCatalogOption, owner: Int, confirmed: Bool = false) async -> Bool {
         guard owner == serial, state == .loaded, let name = profile, let provider = option.providerID,
-              saving == nil, routes.saving == nil else { return false }
+              saving == nil, !routes.isBusy else { return false }
         saving = option; saveError = nil; confirmation = nil
+        routes.profilesSavingDefault.insert(name)
+        defer { routes.profilesSavingDefault.remove(name) }
         var changes = HermesCall.ProfileChanges(name: name)
         changes.model = HermesCall.Model(id: option.id, provider: provider)
         changes.confirmExpensiveModel = confirmed
@@ -199,19 +199,22 @@ import SwiftUI
     private(set) var saving: Edit?
     private(set) var serial = 0
     private var isOpen = false
-    fileprivate(set) var isPaused = false
+    fileprivate var profilesSavingDefault: Set<String> = []
     private var draft: Draft?
     private var problem: Problem?
 
     private let client: HermesModelRoutingClient
-    @ObservationIgnored private var profile: String?
-    @ObservationIgnored private var writes: [String: Task<Void, Never>] = [:]
+    private var profile: String?
+    private var writes: [String: Task<Void, Never>] = [:]
 
     init(client: HermesModelRoutingClient) { self.client = client }
 
     var routing: HermesModelRouting? { if case .loaded(let routing) = state { routing } else { nil } }
     var isEditing: Bool { draft != nil }
-    var acceptsChanges: Bool { isOpen && !isPaused && saving == nil && routing != nil }
+    var acceptsChanges: Bool { isOpen && !isBusy && routing != nil }
+    var isBusy: Bool {
+        saving != nil || profile.map { writes[$0] != nil || profilesSavingDefault.contains($0) } == true
+    }
     var isSavingFallbacks: Bool { saving?.concernsFallbacks == true }
     var isSavingDelegation: Bool { saving?.concernsFallbacks == false }
     var canRetry: Bool { problem?.canRetry == true && acceptsChanges }
@@ -513,7 +516,7 @@ struct HermesDefaultModelView: View {
             },
             inFlightKey: savingCustom ? nil : model.saving?.favoriteKey,
             isCommittingCustom: savingCustom && model.saving != nil,
-            isSelectionDisabled: model.saving != nil || model.routes.saving != nil || model.state != .loaded,
+            isSelectionDisabled: model.saving != nil || model.routes.isBusy || model.state != .loaded,
             errorMessage: model.saveError,
             onSelect: { option in save(option) },
             onCommitCustom: { option in save(option, custom: true) }
