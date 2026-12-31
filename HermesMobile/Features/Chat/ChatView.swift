@@ -441,6 +441,7 @@ struct ChatView: View {
     @State private var hostNoticeHeight: CGFloat = 0
     @State private var composerIsFocused = false
     @State private var didHydrateDraft = false
+    @State private var composerClaim: UUID?
     @State private var hasRequestedSkillsForTranscriptChips = false
     @State private var isRestoringDraftAttachments = false
     @State private var draftAttachmentsAwaitingRestore: [ChatDraftAttachment] = []
@@ -3336,7 +3337,7 @@ struct ChatView: View {
             draftWasEdited: draftRevision != submittedDraftRevision,
             preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated
                 || (isHermesSession && !submittedContent.quotes.isEmpty),
-            composerIsGone: isHermesSession && !isOnScreen,
+            composerIsReplaced: isHermesSession && draftStore.isComposerReplaced(composerClaim, for: draftKey),
             for: draftKey
         )
         draftMessage = resolvedContent.text
@@ -3550,6 +3551,7 @@ struct ChatView: View {
             draftStore.setQuotes(quotesBeforeHydration, for: draftKey)
         }
         didHydrateDraft = true
+        composerClaim = draftStore.claimComposer(for: draftKey)
         textOrigin = persistedDraft?.textOrigin
 
         restoredDraftSettings = persistedDraft?.settings

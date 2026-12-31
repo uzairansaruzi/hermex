@@ -393,6 +393,7 @@ final class ChatDraftStore {
     private var drafts: [ChatDraftKey: ChatDraft] = [:]
     private var changesBeforeLoad: [(inout [ChatDraftKey: ChatDraft]) -> Void] = []
     private var deletedSessionKeys: Set<ChatDraftKey> = []
+    private var composerClaims: [ChatDraftKey: UUID] = [:]
     private var loadTask: Task<[ChatDraftKey: ChatDraft], any Error>?
     private var persistTask: Task<Void, Never>?
     private var isLoaded = false
@@ -677,16 +678,26 @@ final class ChatDraftStore {
         }
     }
 
+    func claimComposer(for key: ChatDraftKey) -> UUID {
+        let claim = UUID()
+        composerClaims[key] = claim
+        return claim
+    }
+
+    func isComposerReplaced(_ claim: UUID?, for key: ChatDraftKey) -> Bool {
+        claim != nil && composerClaims[key] != claim
+    }
+
     func resolveSubmission(
         submitted: ComposerDraftContent,
         current: ComposerDraftContent,
         didStart: Bool,
         draftWasEdited: Bool,
         preserveRejectedSubmission: Bool = false,
-        composerIsGone: Bool = false,
+        composerIsReplaced: Bool = false,
         for key: ChatDraftKey
     ) -> ComposerDraftContent {
-        if !didStart, composerIsGone {
+        if !didStart, composerIsReplaced {
             let saved = drafts[key].map { ComposerDraftContent(text: $0.text, quotes: $0.quotes) } ?? .empty
             guard saved == submitted || (!saved.isEmpty && saved == current) else { return current }
         }
@@ -745,6 +756,7 @@ final class ChatDraftStore {
         for lease in retentionLeases.compactMap(\.value) where lease.key == sourceKey {
             lease.key = targetKey
         }
+        if let claim = composerClaims.removeValue(forKey: sourceKey) { composerClaims[targetKey] = claim }
         let movedDraft = Self.applyMove(from: sourceKey, to: targetKey, in: &drafts, timestamp: now)
         sessionDraftChanges.revision &+= 1
         schedulePersist()
