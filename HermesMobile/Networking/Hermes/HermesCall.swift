@@ -33,6 +33,10 @@ enum HermesCall: Equatable, Sendable {
 
     case mcpServersStatus(profile: String)
     case mcpServerTest(name: String, profile: String)
+    case mcpOAuthStart(name: String, profile: String, redirect: String)
+    case mcpOAuthCallback(name: String, profile: String, sessionID: String, callback: HermesLoopbackCallback)
+    case mcpOAuthPoll(name: String, profile: String, sessionID: String)
+    case mcpOAuthCancel(name: String, profile: String, sessionID: String)
 
     case pluginsList(profile: String?)
     case pluginsToggle(profile: String, key: String, enable: Bool)
@@ -313,6 +317,10 @@ enum HermesCall: Equatable, Sendable {
         case .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate, .pluginsSettings: return "plugins.manage"
         case .mcpServersStatus: return "mcp.servers.status"
         case .mcpServerTest: return "mcp.servers.test"
+        case .mcpOAuthStart: return "mcp.servers.oauth.start"
+        case .mcpOAuthCallback: return "mcp.servers.oauth.callback"
+        case .mcpOAuthPoll: return "mcp.servers.oauth.poll"
+        case .mcpOAuthCancel: return "mcp.servers.oauth.cancel"
         case .connectedAppsCatalog: return "connectors.catalog"
         case .connectedAppsList: return "connectors.list"
         case .connectedAppsConnect: return "connectors.connect"
@@ -428,6 +436,17 @@ enum HermesCall: Equatable, Sendable {
         case .mcpServersStatus(let profile): return ["profile": .string(profile)]
         case .mcpServerTest(let name, let profile):
             return ["name": .string(name), "profile": .string(profile), "refresh": .bool(true)]
+        case .mcpOAuthStart(let name, let profile, let redirect):
+            return ["name": .string(name), "profile": .string(profile), "client_redirect_uri": .string(redirect)]
+        case .mcpOAuthCallback(let name, let profile, let sessionID, let callback):
+            var params: [String: BotJSON] = ["name": .string(name), "profile": .string(profile), "session_id": .string(sessionID),
+                                             "state": .string(callback.state)]
+            params["code"] = callback.code.map(BotJSON.string)
+            params["error"] = callback.error.map(BotJSON.string)
+            params["iss"] = callback.issuer.map(BotJSON.string)
+            return params
+        case .mcpOAuthPoll(let name, let profile, let sessionID), .mcpOAuthCancel(let name, let profile, let sessionID):
+            return ["name": .string(name), "profile": .string(profile), "session_id": .string(sessionID)]
         case .pluginsList(let profile):
             return profile.map { ["action": .string("list"), "profile": .string($0)] } ?? ["action": .string("list")]
         case .pluginsToggle(let profile, let key, let enable):
@@ -699,6 +718,10 @@ enum HermesCall: Equatable, Sendable {
         case .profilesDescribe(let name): valid = !name.isEmpty
         case .pluginsList(let profile): valid = profile?.isEmpty != true
         case .mcpServerTest(let name, let profile): valid = !name.isEmpty && !profile.isEmpty
+        case .mcpOAuthStart(let name, let profile, let redirect): valid = !name.isEmpty && !profile.isEmpty && !redirect.isEmpty
+        case .mcpOAuthCallback(let name, let profile, let sessionID, _), .mcpOAuthPoll(let name, let profile, let sessionID),
+             .mcpOAuthCancel(let name, let profile, let sessionID):
+            valid = !name.isEmpty && !profile.isEmpty && !sessionID.isEmpty
         case .mcpServersStatus(let profile), .connectedAppsCatalog(let profile), .connectedAppsList(let profile),
              .connectedAppsAccounts(let profile):
             valid = !profile.isEmpty

@@ -754,7 +754,7 @@ identity is its `key`, never its name.
 
 The MCP Servers screen (Settings → Server → MCP Servers, #1736) shows each of one Profile's MCP
 servers and tests one on request, over `mcp.servers.status {profile}` and
-`mcp.servers.test {name, profile, refresh: true}`. Nothing is cached and nothing polls. Verified on
+`mcp.servers.test {name, profile, refresh: true}`. Nothing is cached, and only an open sign-in polls. Verified on
 `scripts/local-hermes` 1.0.0 in both modes (its install lacks Hermes's `mcp` extra, so no server
 connects until that is added). The rules the app follows are in ADR 0186.
 
@@ -763,8 +763,25 @@ connects until that is added). The rules the app follows are in ADR 0186.
   `configured` for the servers of any other; a gateway knows every Profile it serves.
 - **Test connects, lists the tools and disconnects**, bounded by the server's `connect_timeout`
   (30 s unless set). `{ok: false, error}` carries the reason, which can be empty.
-- **Never send `reload.mcp`.** It rebuilds every live session's tools and voids their prompt cache,
-  and a gateway's Webapp refuses it.
+- **Never send `reload.mcp`.** It rebuilds every live session's tools and voids their prompt cache.
+  Nothing on the host prevents it: with `confirm: true` a gateway's Webapp runs it too.
+
+### MCP sign-in (#1737)
+
+Sign In replaces Test on a server that needs it. The phone owns the redirect, as in Browser sign-in,
+over `mcp.servers.oauth.start {name, profile, client_redirect_uri}`,
+`.callback {name, profile, session_id, code | error, state, iss}`, `.poll` and `.cancel`
+`{name, profile, session_id}`. The sheet shares Safari's sign-ins. Verified on local 1.0.0 with a
+disposable OAuth MCP server.
+
+- **Send the same `profile` on every call.** Another Profile's flow is refused as a mismatch.
+- **It doesn't reconnect the agent.** Status stays `needs_auth: true` until the host's own retry,
+  after 5 minutes and then up to an hour apart, or a restart. Test passes at once.
+- **Every failed start is 5024.** "Already in progress" is told apart by its message, and follows our
+  own cancel for about 8 s.
+- **Always end with `approved` or a cancel**, also after a denial (ADR 0186).
+- **To try it,** the pinned install needs Hermes's `mcp` extra (`uv sync --extra mcp` into an
+  environment of your own, never the shared cache) and an MCP server with `auth: oauth`.
 
 ## Messaging access
 
