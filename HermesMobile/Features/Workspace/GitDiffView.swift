@@ -66,6 +66,9 @@ struct GitDiffView: View {
     @ViewBuilder var body: some View {
         if onReload != nil {
             surface
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) { diffActionsMenu }
+                }
         } else {
             NavigationStack {
                 surface
@@ -152,6 +155,9 @@ struct GitDiffView: View {
 
     private var diffActionsMenu: some View {
         Menu {
+            if onReload != nil, files.count > 1 {
+                Button("Changed files", systemImage: "list.bullet") { isShowingFileJump = true }
+            }
             Toggle("Wrap Lines", systemImage: "text.justify.leading", isOn: $wrapsLines)
         } label: {
             Image(systemName: "ellipsis.circle")

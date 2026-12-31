@@ -75,6 +75,8 @@ import Observation
                 self.checkout("/repo/.worktrees/cache", branch: "offline-routes", worker: "a", goal: "Cache routes"),
                 self.checkout("/repo/.worktrees/cache", branch: "offline-routes", worker: "b", goal: "Add tests"),
                 self.checkout("/repo/.worktrees/trip", branch: nil, worker: "a", goal: "Cache routes"),
+                self.checkout("/repo/.worktrees/caf\u{e9}", branch: "menu", worker: "a", goal: "Add menu"),
+                self.checkout("/repo/.worktrees/cafe\u{301}", branch: "menu", worker: "b", goal: "Test menu"),
                 .object(["future": .bool(true)])
             ])])
         }
@@ -86,6 +88,8 @@ import Observation
         XCTAssertEqual(model.checkouts, [
             HermesWorkerCheckout(path: "/repo/.worktrees/cache", branch: "offline-routes", workers: ["Cache routes", "Add tests"]),
             HermesWorkerCheckout(path: "/repo/.worktrees/trip", branch: nil, workers: ["Cache routes"]),
+            HermesWorkerCheckout(path: "/repo/.worktrees/caf\u{e9}", branch: "menu", workers: ["Add menu"]),
+            HermesWorkerCheckout(path: "/repo/.worktrees/cafe\u{301}", branch: "menu", workers: ["Test menu"]),
             HermesWorkerCheckout(path: "/repo/.worktrees/map", branch: "map-refresh", workers: [])
         ])
     }

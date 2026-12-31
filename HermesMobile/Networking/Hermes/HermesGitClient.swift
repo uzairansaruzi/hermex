@@ -12,6 +12,7 @@ import Foundation
     private let writeOwner: WriteOwner?
     let writeLock: GitWriteLock?
     private var root: String?
+    private let checkoutRoot: String?
 
     static let maximumDiffBytes = 512 * 1024
     static let messageDiffCharacters = 12_000
@@ -21,6 +22,7 @@ import Foundation
          writeOwner: WriteOwner? = nil, root: String? = nil) {
         self.context = context
         self.root = root
+        checkoutRoot = root
         reviewScope = "\(context.server.absoluteString)|hermes|\(context.profile)|\(context.storedKey)|\(context.cwd)"
         self.http = http
         self.writeMessage = writeMessage
@@ -55,12 +57,14 @@ import Foundation
         let path = file.displayPath
         let wholeChange = file.staged == true && file.unstaged == nil
         let kind = wholeChange ? nil : file.preferredDiffKind
-        let request: HermesREST = wholeChange ? .gitFileDiff(repository: root, file: path)
-            : .gitDiff(repository: root, file: path, staged: kind == "staged")
+        let target = checkoutRoot == nil ? path : root + "/" + path
+        let request: HermesREST = wholeChange ? .gitFileDiff(repository: root, file: target)
+            : .gitDiff(repository: root, file: target, staged: kind == "staged")
         let text = try Self.json(try await send(request))["diff"].text
         if wholeChange, text?.isEmpty != false, file.changeKind == .added {
             return try await currentContent(of: path, root: root)
         }
+        if kind != "staged", try await !isCheckoutsOwn(diff: text, path: path, root: root) { return nil }
         return Self.diff(text, path: path, kind: kind)
     }
 
@@ -105,6 +109,21 @@ import Foundation
         return Self.diff(text, path: path, kind: nil)
     }
 
+    private func isCheckoutsOwn(diff: String?, path: String, root: String) async throws -> Bool {
+        guard checkoutRoot != nil, let diff, diff.utf8.count <= Self.maximumDiffBytes else { return true }
+        let header = diff[..<(diff.range(of: "\n@@")?.lowerBound ?? diff.endIndex)]
+        guard header.split(separator: "\n").contains("--- /dev/null") else { return true }
+        do { return try await ownText(of: path, root: root) != nil } catch is HermesGitUnavailable { return false }
+    }
+
+    private func ownText(of path: String, root: String) async throws -> BotJSON? {
+        let profile = checkoutRoot == nil ? nil : context.profile
+        let file = try Self.json(try await send(.fsReadText(path: root + "/" + path, profile: profile)))
+        guard checkoutRoot != nil else { return file }
+        let expected = root.hasPrefix("/") ? root + "/" + path : (root + "/" + path).replacingOccurrences(of: "/", with: "\\")
+        return file["path"].text?.hasSameBytes(as: expected) == true ? file : nil
+    }
+
     nonisolated static func branchReview(summary: BotJSON, changes: BotJSON) -> GitBranchReview? {
         guard summary.fields != nil else { return nil }
         let files = (changes["files"].list ?? []).compactMap { row -> GitFile? in
@@ -122,8 +141,8 @@ import Foundation
                        tooLarge: tooLarge, diff: tooLarge ? nil : text)
     }
 
-    private func currentContent(of path: String, root: String) async throws -> GitDiff {
-        let file = try Self.json(try await send(.fsReadText(path: root + "/" + path)))
+    private func currentContent(of path: String, root: String) async throws -> GitDiff? {
+        guard let file = try await ownText(of: path, root: root) else { return nil }
         let binary = file["binary"].flag == true
         let tooLarge = file["truncated"].flag == true
         let diff = file["text"].text.map { text in
@@ -152,6 +171,10 @@ import Foundation
             return target.dropFirst(base.count).joined(separator: "/")
         }
         return nil
+    }
+
+    nonisolated static func contains(_ folder: String, in root: String) -> Bool {
+        canonicalAlias(components(folder)).starts(with: canonicalAlias(components(root)))
     }
 
     private nonisolated static func canonicalAlias(_ parts: [String]) -> [String] {
@@ -333,7 +356,7 @@ import Foundation
                 let path = file.path ?? file.displayPath
                 let change = try Self.json(try await send(.gitFileDiff(repository: root, file: path)))["diff"].text ?? ""
                 diff += change.isEmpty && file.changeKind == .added
-                    ? try await currentContent(of: path, root: root).diff ?? "" : change
+                    ? try await currentContent(of: path, root: root)?.diff ?? "" : change
             }
             diff = String(diff.prefix(Self.selectedDiffCharacters))
         }
@@ -401,8 +424,8 @@ import Foundation
     }
 
     func checkoutHead() async throws -> HermesCheckoutHead {
-        let found = try Self.json(try await send(.gitRoot(path: context.cwd)))["root"].text
-        guard found == context.cwd else { throw HermesCheckoutFailure.removed }
+        let found = try Self.json(try await send(.gitRoot(path: context.cwd, profile: context.profile)))["root"].text
+        guard found?.hasSameBytes(as: context.cwd) == true else { throw HermesCheckoutFailure.removed }
         let summary = try Self.json(try await send(.gitStatus(repository: context.cwd)))
         if let branch = Self.text(summary["branch"]) { return .branch(branch) }
         guard summary["detached"].flag == true, let sha = try await headSHA() else { throw HermesGitUnavailable() }
@@ -411,7 +434,7 @@ import Foundation
 
     func pullRequest(on branch: String) async throws -> GitPullRequest? {
         let reply = try Self.json(try await send(.gitPullRequests(repository: context.cwd, branch: branch)))
-        guard let row = reply["prs"].list?.first(where: { $0["branch"].text == branch }) else { return nil }
+        guard let row = reply["prs"].list?.first(where: { $0["branch"].text?.hasSameBytes(as: branch) == true }) else { return nil }
         return Self.pullRequest(row)
     }
 
@@ -551,6 +574,17 @@ import Foundation
 enum HermesCheckoutHead: Equatable, Sendable {
     case branch(String)
     case detached(sha: String)
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        switch (lhs, rhs) {
+        case (.branch(let left), .branch(let right)), (.detached(let left), .detached(let right)): left.hasSameBytes(as: right)
+        default: false
+        }
+    }
+}
+
+extension String {
+    func hasSameBytes(as other: String) -> Bool { utf8.elementsEqual(other.utf8) }
 }
 
 enum HermesCheckoutFailure: LocalizedError, Equatable {
@@ -568,6 +602,7 @@ enum HermesCheckoutFailure: LocalizedError, Equatable {
 @MainActor final class HermesCheckoutReader: GitDataClient {
     let head: HermesCheckoutHead
     nonisolated let reviewScope: String
+    var onFailure: ((HermesCheckoutFailure) -> Void)?
     private let git: HermesGitClient
 
     init(git: HermesGitClient) async throws {
@@ -589,11 +624,29 @@ enum HermesCheckoutFailure: LocalizedError, Equatable {
     }
 
     private func confirmHead() async throws {
-        guard try await git.checkoutHead() == head else { throw HermesCheckoutFailure.branchChanged }
+        do {
+            guard try await git.checkoutHead() == head else { throw HermesCheckoutFailure.branchChanged }
+        } catch let failure as HermesCheckoutFailure {
+            onFailure?(failure)
+            throw failure
+        }
     }
 
     func changes() async throws -> (status: GitStatus?, branch: GitBranchReview?) {
-        try await confirmed { (try await git.status(), try await git.branchReview()) }
+        try await confirmed {
+            let (status, branch) = (try await git.status(), try await git.branchReview())
+            if let status { try requireHead(branch: status.branch, detached: status.detached == true) }
+            if let branch { try requireHead(branch: branch.branch, detached: branch.detached) }
+            return (status, branch)
+        }
+    }
+
+    private func requireHead(branch: String?, detached: Bool) throws {
+        let matches = switch head {
+        case .branch: !detached && branch.map(HermesCheckoutHead.branch) == head
+        case .detached: detached
+        }
+        guard matches else { throw HermesCheckoutFailure.branchChanged }
     }
 
     func pullRequest() async throws -> GitPullRequest? {

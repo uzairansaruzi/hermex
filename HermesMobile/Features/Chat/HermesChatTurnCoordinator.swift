@@ -650,7 +650,7 @@ struct HermesLostTurn: Equatable {
     }
 
     func checkoutGit(_ checkout: HermesWorkerCheckout) -> HermesGitClient? {
-        guard let key = engine.storedKey, let http = (engine.wire as? BotClient)?.http else { return nil }
+        guard terminalBackend != "ssh", let key = engine.storedKey, let http = (engine.wire as? BotClient)?.http else { return nil }
         let context = HermesWorkspaceContext(server: engine.server, profile: engine.target.profile, storedKey: key,
                                              cwd: checkout.path, terminalBackend: terminalBackend)
         return HermesGitClient(context: context, http: http, root: checkout.path)

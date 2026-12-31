@@ -406,7 +406,7 @@ struct HermesWorkerCheckoutsRow: View {
         }
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
-        .onChange(of: path) { if !path.isEmpty { detent = .large } }
+        .onChange(of: path) { if path.isEmpty { checkouts.refreshSoon() } else { detent = .large } }
         .onChange(of: checkouts.replacements) { path = [] }
     }
 
@@ -586,7 +586,7 @@ private struct HermesCheckoutLabel: View {
     init(checkout: HermesWorkerCheckout, git: HermesGitClient?, progress: ReviewProgressStore) {
         self.checkout = checkout
         self.progress = progress
-        _review = State(initialValue: HermesCheckoutReview(git: git))
+        _review = State(initialValue: HermesCheckoutReview(git: git, listedBranch: checkout.branch))
     }
 
     var body: some View {
