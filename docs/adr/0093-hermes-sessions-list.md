@@ -42,11 +42,11 @@ Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `Herme
 
 ## Prove who owns a waiting chat on a dashboard that doesn't say
 
-On a dashboard with in-process sessions, `HermesRuntimeOwners` marks a waiting row or bot only after `GET /api/sessions/{id}?profile=` finds that exact id in no other Profile. The host also matches id prefixes, so a longer `id` from the Profile asked counts as absent. So do a 404 and the 503 "Session store is not initialized" a never-used Profile answers, or one unused Profile would hide every waiting chat. A 404 for a missing route, a reply without an id or naming another Profile, or any other failure leaves the wait unmarked, and the `statusPollInterval` read tries again (checked on 1.0.0 and the older `3b421578`).
+On a dashboard with in-process sessions, `HermesRuntimeOwners` marks a waiting row or bot only after `GET /api/sessions/{id}?profile=` finds that exact id in no other Profile. The host also matches id prefixes, so a longer `id` from the Profile asked counts as absent. So do the 404s "Session not found" and "Profile '…' does not exist." and the 503 "Session store is not initialized" a never-used Profile answers, or one unused Profile would hide every waiting chat. Any other 404, a reply without an id or naming another Profile, or any other failure leaves the wait unmarked, and the `statusPollInterval` read tries again (checked on 1.0.0 and the older `3b421578`).
 
-The proof is kept by the runtime's own `id`, not the chat's: a runtime never changes Profile, so it holds until that runtime ends or a Profile the lookups didn't cover appears. An id found in two Profiles is never remembered. Remembering shared ids was tried and dropped: it helped only after both Profiles had been opened, and kept hiding a waiting chat once its twin was deleted.
+The proof is kept by the runtime's own `id`, not the chat's: a runtime never changes Profile, so it holds until that runtime ends or a Profile the lookups didn't cover appears, which also drops the waiting marks until they are proved again. An id found in two Profiles is never remembered. Remembering shared ids was tried and dropped: it helped only after both Profiles had been opened, and kept hiding a waiting chat once its twin was deleted.
 
-Only waiting rows are looked up. A gateway, or a host with one Profile, needs no lookup. `session.status` does name the owner's home folder, but only inside text written for people.
+Only waiting rows are looked up, a few at once, and each shows as soon as its own lookups finish. A gateway, or a host with one Profile, needs no lookup. `session.status` does name the owner's home folder, but only inside text written for people.
 
 Lives in: `HermesMobile/Features/Hermes/HermesSessionLookup.swift`, `HermesMobile/Networking/Bots/BotClient.swift`
 

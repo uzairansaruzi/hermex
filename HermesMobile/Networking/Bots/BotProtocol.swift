@@ -364,6 +364,11 @@ extension BotJSON {
         self["detail"].text?.hasPrefix("No such API endpoint") == true || self["error"].text?.hasPrefix("Headless backend") == true
     }
 
+    var isMissingSession: Bool {
+        guard let detail = self["detail"].text else { return false }
+        return detail == "Session not found" || detail.hasPrefix("Profile '") && detail.hasSuffix("' does not exist.")
+    }
+
     var isUninitializedSessionStore: Bool {
         self["detail"].text?.hasPrefix("Session store is not initialized") == true
     }

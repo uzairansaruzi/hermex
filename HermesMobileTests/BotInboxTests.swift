@@ -610,7 +610,7 @@ import SwiftUI
 
         wire.roster.append(row("aa", lastActive: 1100, look: section("sec-1", "Clients")))
         wire.emit("sessions.changed")
-        await settle(inbox) { $0.profiles.count == 10 }
+        await settle(inbox) { $0.profiles.count == 10 && $0.liveStatuses["a"] == .waiting }
         XCTAssertEqual(chatIDs(inbox), ["bot:b", "bot:a", "bot:c", "bot:aa", "bot:y", "bot:x", "bot:w"],
                        "a later arrival goes after an earlier one whatever its name")
 

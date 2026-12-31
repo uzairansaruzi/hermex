@@ -651,6 +651,9 @@ import UIKit
         if !client.speaksCanonicalProtocol {
             let shared = BotLiveStatus.botsSharingAChat(in: Array(previous.values))
             for (key, bots) in BotLiveStatus.botsSharingAChat(in: profiles) where shared[key] == nil { outdated.formUnion(bots) }
+            if !roots.keys.allSatisfy({ previous[$0] != nil }) {
+                outdated.formUnion(liveStatuses.keys.filter { liveStatuses[$0] == .waiting })
+            }
         }
         clearLiveStatuses(of: outdated)
     }
@@ -690,7 +693,7 @@ import UIKit
     }
 
     private func readLiveStatuses(naming profile: String?, on client: any BotTransport,
-                                  while current: @MainActor () -> Bool) async {
+                                  while current: @escaping @MainActor () -> Bool) async {
         do {
             let reply = try await client.call(.sessionActiveList(profile: profile))
             guard current() else { return }
@@ -700,11 +703,10 @@ import UIKit
             }
             runtimeOwners.forgetOutdated(listing: items, among: profiles.map(\.id))
             showProvenStatuses(items)
-            guard hasUnprovenWaits else { return }
-            await runtimeOwners.prove(items, owners: BotLiveStatus.ownersByKey(in: profiles), among: profiles.map(\.id), on: client)
-            guard current() else { return }
-            runtimeOwners.forgetOutdated(listing: items, among: profiles.map(\.id))
-            showProvenStatuses(items)
+            let unproven = runtimeOwners.unproven(items, owners: BotLiveStatus.ownersByKey(in: profiles))
+            await runtimeOwners.prove(unproven, among: profiles.map(\.id), on: client) { _ in
+                if current() { self.showProvenStatuses(items) }
+            }
         } catch {
             guard current() else { return }
             if error as? BotFailure == .rejected(-32601) {
@@ -718,7 +720,7 @@ import UIKit
 
     private func showProvenStatuses(_ items: [BotJSON]) {
         let owners = BotLiveStatus.ownersByKey(in: profiles)
-        hasUnprovenWaits = runtimeOwners.hasUnproven(items, owners: owners)
+        hasUnprovenWaits = !runtimeOwners.unproven(items, owners: owners).isEmpty
         setLiveStatuses(BotLiveStatus.statuses(runtimeOwners.hidingUnproven(items, owners: owners), profiles: profiles))
     }
 

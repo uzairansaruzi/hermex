@@ -125,6 +125,7 @@ enum HermesSessionLinkOutcome: Equatable {
 @MainActor final class HermesRuntimeOwners {
     private var profilesByRuntime: [String: String] = [:]
     private var searchedProfiles: Set<String> = []
+    private static let concurrentProofs = 4
 
     func forgetOutdated(listing items: [BotJSON], among profiles: [String]) {
         if !searchedProfiles.isSuperset(of: profiles) { profilesByRuntime = [:] }
@@ -139,21 +140,29 @@ enum HermesSessionLinkOutcome: Equatable {
         }
     }
 
-    func hasUnproven(_ items: [BotJSON], owners: [String: HermesSessionOwner]) -> Bool {
-        hidingUnproven(items, owners: owners).count < items.count
+    func unproven(_ items: [BotJSON], owners: [String: HermesSessionOwner]) -> [HermesSessionOwner: [String]] {
+        let waits = items.compactMap { Self.wait($0, owners: owners) }
+        return Dictionary(grouping: waits, by: \.owner).compactMapValues { waits in
+            let unproven = waits.filter { $0.runtime.flatMap { profilesByRuntime[$0] } != $0.owner.profile }
+            return unproven.isEmpty ? nil : unproven.compactMap(\.runtime)
+        }
     }
 
-    func prove(_ items: [BotJSON], owners: [String: HermesSessionOwner], among profiles: [String],
-               on wire: any BotTransport) async {
+    func prove(_ waits: [HermesSessionOwner: [String]], among profiles: [String], on wire: any BotTransport,
+               whenProved: @escaping @MainActor (HermesSessionOwner) async -> Void) async {
         searchedProfiles = Set(profiles)
-        let waits = items.compactMap { Self.wait($0, owners: owners) }
-        for (owner, waits) in Dictionary(grouping: waits, by: \.owner) {
-            let runtimes = waits.compactMap(\.runtime).filter { profilesByRuntime[$0] != owner.profile }
-            guard !runtimes.isEmpty else { continue }
-            let isOnly = await Self.isOnly(owner, among: profiles, on: wire)
-            guard !Task.isCancelled else { return }
-            guard isOnly else { continue }
-            for runtime in runtimes { profilesByRuntime[runtime] = owner.profile }
+        var rest = waits.filter { !$0.value.isEmpty }.makeIterator()
+        await withTaskGroup(of: Void.self) { group in
+            func proveNext() {
+                guard !Task.isCancelled, let (owner, runtimes) = rest.next() else { return }
+                group.addTask { @MainActor in
+                    guard await Self.isOnly(owner, among: profiles, on: wire), !Task.isCancelled else { return }
+                    for runtime in runtimes { self.profilesByRuntime[runtime] = owner.profile }
+                    await whenProved(owner)
+                }
+            }
+            for _ in 0..<Self.concurrentProofs { proveNext() }
+            while await group.next() != nil { proveNext() }
         }
     }
 
