@@ -1387,6 +1387,7 @@ struct SessionInteractiveRow: View {
     let selectedSessionID: String?
     let actions: SessionListRowActions
     var searchText: String = ""
+    var approvalPreview: SessionApprovalPreview?
 
     var body: some View {
         let isSelected = selectedSessionID.map { $0 == session.sessionId || $0 == session.hermes?.lineageRoot } ?? false
@@ -1403,6 +1404,7 @@ struct SessionInteractiveRow: View {
                 hasDraft: !isSelected && actions.hasDraft(session),
                 attentionState: viewModel.attentionState(for: session),
                 isAttentionStale: viewModel.isAttentionStale(for: session),
+                approvalPreview: approvalPreview,
                 searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?
                     .preview(hidingAttachmentPaths: hidesAttachmentPaths),
                 labelsArchived: true,
@@ -1626,7 +1628,8 @@ struct NeedsYouSessionsSection: View {
                 showsMessageCount: showsMessageCount,
                 showsWorkspace: showsWorkspace,
                 selectedSessionID: selectedSessionID,
-                actions: actions
+                actions: actions,
+                approvalPreview: viewModel.approvalPreview(for: session)
             )
         }
     }

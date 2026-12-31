@@ -792,6 +792,108 @@ extension SessionListViewModel {
         XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .approval])
     }
 
+    func testANeedsYouRowDescribesOnlyItsOwnCurrentRecognizedApproval() async {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        func approval(_ id: String, _ description: String) -> BotJSON {
+            .object(["request_id": .string(id), "command": .string("deploy --token hunter2"), "description": .string(description)])
+        }
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page(["twin", "many", "plugin", "odd", "ask"].map { HermesSessionRow(id: $0) })]]
+        wire.activeByProfile = ["default": [live("twin", "waiting", runtime: "r-default")],
+                                "research": ["twin", "many", "plugin", "odd", "ask"].map { live($0, "waiting", runtime: "r-\($0)") }]
+        wire.approvals = ["r-default": [approval("1", "package manager uninstall")],
+                          "r-twin": [approval("2", "recursive delete")],
+                          "r-many": [approval("3", "recursive delete"), approval("4", "send hunter2 to the vendor")],
+                          "r-plugin": [approval("5", "send hunter2 to the vendor")],
+                          "r-odd": [.object(["request_id": .string("6"), "description": .string("recursive delete"), "kind": .number(1)])]]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func preview(_ key: String, in profile: String = "research") -> SessionApprovalPreview? {
+            list.sessions.first { $0.sessionId == key && $0.profile == profile }.flatMap(list.approvalPreview)
+        }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("approvals read") {
+            preview("twin", in: "default") != nil && list.states(in: "research")["plugin"] == .approval
+        }
+        XCTAssertEqual(preview("twin", in: "default"), .action(.uninstallPackages))
+        XCTAssertEqual(preview("twin"), .action(.deleteRecursively))
+        XCTAssertEqual(preview("many"), .several(2))
+        XCTAssertNil(preview("plugin"))
+        XCTAssertNil(preview("odd"))
+        XCTAssertNil(preview("ask"))
+
+        wire.activeByProfile["research"] = [live("twin", "waiting", runtime: "r-next"), live("many", "waiting", runtime: "r-many")]
+        wire.failingApprovals = ["r-next"]
+        wire.emit("sessions.changed")
+        await waitUntil("another runtime waits") { preview("twin") == nil }
+        XCTAssertEqual(list.states(in: "research")["twin"], .approval)
+        XCTAssertEqual(preview("many"), .several(2))
+
+        wire.failingActive = ["research"]
+        wire.emit("sessions.changed")
+        await waitUntil("research went stale") { list.hermesStaleProfiles == ["research"] }
+        XCTAssertNil(preview("many"))
+        XCTAssertEqual(preview("twin", in: "default"), .action(.uninstallPackages))
+
+        let asked = wire.requested.filter { $0.method == "approval.pending" }.count
+        wire.holdsApprovals = true
+        wire.emit("sessions.changed")
+        await waitUntil("the next lookup parked") { wire.requested.filter { $0.method == "approval.pending" }.count > asked }
+        XCTAssertEqual(preview("twin", in: "default"), .action(.uninstallPackages))
+        list.coverHermes(byChat: owned("twin"))
+        wire.holdsApprovals = false
+        wire.release()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertNil(preview("twin", in: "default"), "an answer given in the chat leaves no old description")
+    }
+
+    func testAHostListingEveryProfileDescribesAProvedApprovalWhileOtherOwnersAreChecked() async {
+        let wire = HermesSessionListWire()
+        wire.pages = ["default": [0: page(["twin", "push", "slow"].map { HermesSessionRow(id: $0) })],
+                      "research": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.active = ["twin", "push", "slow"].map { live($0, "waiting") }
+        for key in ["twin", "push", "slow"] {
+            wire.approvals["runtime-\(key)"] = [.object(["request_id": .string(key), "description": .string("recursive delete")])]
+        }
+        wire.heldRows = owned("slow", by: "research")
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func described() -> Set<String> {
+            Set(list.sessions.filter { list.approvalPreview(for: $0) == .action(.deleteRecursively) }.compactMap(\.sessionId))
+        }
+
+        await list.openHermes()
+        await waitUntil("described while another owner is checked") { described() == ["push"] }
+        wire.release()
+        await waitUntil("the slow check answered") { described() == ["push", "slow"] }
+    }
+
+    func testARefusedApprovalLookupInOneProfileEndsEveryDescription() async {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "push")])], "research": [0: page([HermesSessionRow(id: "ask")])]]
+        wire.activeByProfile = ["default": [live("push", "waiting", runtime: "push")]]
+        wire.approvals["push"] = [.object(["request_id": .string("r1"), "description": .string("recursive delete")])]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func previews() -> [SessionApprovalPreview] { list.sessions.compactMap(list.approvalPreview) }
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("described") { previews() == [.action(.deleteRecursively)] }
+
+        wire.holdsApprovals = true
+        wire.unsupportedApprovals = ["ask"]
+        wire.activeByProfile["research"] = [live("ask", "waiting", runtime: "ask")]
+        wire.emit("sessions.changed")
+        await waitUntil("research refused with the other lookup parked") { previews().isEmpty }
+        wire.release()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(previews(), [])
+    }
+
     func testAHostListingEveryProfileMarksNoRowOfAnIDTwoProfilesShare() async {
         let wire = HermesSessionListWire()
         wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
@@ -2259,6 +2361,7 @@ extension SessionListViewModel {
     var holdsArchivedCount = false
     var holdsProjects: Set<String> = []
     var failingApprovals: Set<String> = []
+    var unsupportedApprovals: Set<String> = []
     var profiles = ["default", "research"]
     var current = "default"
     var removed: Set<String> = []
@@ -2338,6 +2441,7 @@ extension SessionListViewModel {
         case "approval.pending":
             let runtime = params["session_id"]?.text ?? ""
             let isServed = activeByProfile[params["profile"]?.text ?? current]?.contains { $0["id"].text == runtime } == true
+            if unsupportedApprovals.contains(runtime) { throw BotFailure.rejected(-32601) }
             if holdsApprovals { await withCheckedContinuation { held.append($0) } }
             if speaksCanonicalProtocol, !isServed { throw BotFailure.rejected(4001) }
             if failingApprovals.contains(runtime) { throw BotFailure.rejected(500) }

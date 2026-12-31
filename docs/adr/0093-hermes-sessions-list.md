@@ -58,6 +58,18 @@ Until the rest lands, `hermesHeldRows` keeps the cached rows the first read left
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Networking/Hermes/HermesSessionPage.swift`
 
+## Describe a waiting approval only from descriptions Hermex knows
+
+A "Needs you" row says what an approval is for (#2167) from the `approval.pending` reply the list already reads. The host redacts credentials in `description` and `command`, but both can still hold private text: a plugin rule or an MCP server writes its own description, and commands name files and hosts. So `SessionApprovalPreview` matches `description` exactly against fixed strings in the host's `approval/detection/patterns.py` and `approval/gate.py` and shows Hermex's own translated phrase. It never shows the host's text, on screen or to VoiceOver. Anything else keeps the plain Approval label: joined findings, any `kind` other than `command`, unreadable ones included, categories about credentials, and a string a later host rewords. Update the strings with the Hermes pin.
+
+On a dashboard only a proved wait gets a description (see "Prove who owns a waiting chat on a dashboard that doesn't say"). A row whose second waiting runtime is still unproved loses its description until that check finishes; checks on other rows don't touch it.
+
+Several approvals show only their count, and only when each carries its own `request_id`, so no line suggests one answer covers them all.
+
+A description is kept with the runtime it came from. It goes when that runtime stops waiting, a second runtime waits on the same session, the lookup fails, the Profile's states turn stale, or the list stops listening. The Approval label outlives some of these as a last known state; the description doesn't, because an answer given meanwhile could leave it describing a different request. An unchanged runtime keeps it while the next lookup is on its way, or the line would blink on every poll. A reply to a lookup sent before the list stopped listening describes nothing, and once any lookup answers "method not found" every description goes and later replies add none.
+
+Lives in: `HermesMobile/Features/SessionList/SessionRowView.swift`, `HermesMobile/Features/SessionList/SessionListViewModel.swift`
+
 ## Delete sessions over RPC, never REST `DELETE`
 
 `HermesCall.sessionDelete` deletes that exact stored session and its messages under `profile` (#1048). The host refuses with 4023 while a runtime in its process holds the session; REST `DELETE` has no such check, so it is never used.
