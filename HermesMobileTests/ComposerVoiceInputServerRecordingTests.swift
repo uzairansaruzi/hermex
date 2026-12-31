@@ -327,6 +327,20 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
+    func testAProfileSwitchDuringTheFirstAttemptOffersNoRetry() async {
+        let recorder = DictationTestRecorder()
+        let controller = makeController(recorder)
+        controller.transcribe = { [weak controller] _, _ in
+            controller?.profileDidSwitch()
+            return TranscribeResponse(ok: false, transcript: nil, error: "Offline")
+        }
+        await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
+        await finishRecording(controller)
+        XCTAssertNil(controller.failedTake)
+        XCTAssertEqual(controller.errorMessage, "Offline")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+    }
+
     func testOnlyACaptureThatStartsReplacesTheFailedTake() async {
         var allowsMicrophone = true
         let recorder = DictationTestRecorder()

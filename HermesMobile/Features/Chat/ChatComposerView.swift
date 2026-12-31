@@ -767,7 +767,7 @@ struct MessageComposerView: View {
             )
         }
         .onChange(of: selectedProfileName) { previous, _ in
-            if hermesTranscriber == nil, previous != nil { voiceInput.discardFailedTake() }
+            if hermesTranscriber == nil, previous != nil { voiceInput.profileDidSwitch() }
         }
         .onChange(of: isDictating) { _, isDictating in
             if !isDictating { restoreFocusAfterDictation() }
