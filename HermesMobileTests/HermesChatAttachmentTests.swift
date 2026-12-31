@@ -500,6 +500,37 @@ import UIKit
         }
     }
 
+    func testStartingOverSendsTheTextThatWasSentNotLaterEdits() async throws {
+        let chat = await openChat(history: missedQuestions)
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
+        let followUp = ChatFollowUp(answering: try XCTUnwrap(chat.model.openMissedQuestions.first), choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+        let edited = "\(followUp.text) And"
+        let turn = [event(2, "message.start"), event(3, "message.complete", ["status": .string("complete")]),
+                    event(4, "session.info", ["running": .bool(false)])]
+        let history = missedQuestions, answered = history + [historyRow(5, "user", "For “Which color?”, use blue."), historyRow(6, "assistant", "Done.")]
+        let isAnswered = OSAllocatedUnfairLock(initialState: false)
+        _ = HermesHostFixture.configuration { request in
+            if request.url?.path == "/api/git/review/rev-parse", !isAnswered.withLock({ $0 }) {
+                isAnswered.withLock { $0 = true }
+                DispatchQueue.main.sync {
+                    MainActor.assumeIsolated {
+                        chat.model.editFollowUp(followUp.id, text: edited)
+                        turn.forEach { chat.receive($0) }
+                    }
+                }
+            }
+            return request.url?.path == "/api/sessions/tip/messages"
+                ? .json(200, .object(["messages": .array(isAnswered.withLock { $0 } ? answered : history)]))
+                : HermesGitHost.repositoryReply(request, root: "/work/app")
+        }
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit").map { $0["text"]?.text }, [followUp.text])
+        XCTAssertEqual(chat.model.followUp?.text, edited)
+    }
+
     func testAnotherFileIsNotProofOfDelivery() async throws {
         for (file, isDelivered) in [("two.txt", false), ("one.txt", true)] {
             let chat = await openChat(history: missedQuestions)

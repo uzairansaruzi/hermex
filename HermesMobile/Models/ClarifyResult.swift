@@ -356,6 +356,8 @@ struct ChatFollowUp: Equatable, Identifiable {
         #"(?i)//[^/\s?#@"]*:[^\s@"]+@|://[^/\s?#@":]{8,}@"#,
         #"(?i)\b(?:bearer|basic)\s+(?=[^\s]*[0-9=])[A-Za-z0-9._~+/=-]{12,}"#,
         #"(?i)hooks\.slack(?:-gov)?\.com\.?(?::[0-9]+)?/(?:services|workflows|triggers)/\S|discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/\S|(?:webhook|outlook)\.office\.com/webhook\S"#,
+        #"(?i)\b(?:curl|wget)\b[\s\S]{0,300}["'\s](?:-[a-z]*u|--(?:proxy-)?user)["',=\s]*[^\s"':]+:[^\s"']"#,
+        #"(?i)\bsshpass["',\s]+-p|\b(?:mysql(?:dump|admin)?|mariadb)\b[^\n]*\s-p\S|\bredis-cli\b[^\n]*\s-a\s"#,
         #"(?i)\blogin\b[\s\S]{0,300}["'\s]-p"#,
         #"(?i)\b(?:(?:proxy-)?authorization|(?:set-)?cookie|[a-z_-]*api[_-]?key|x-[a-z-]*(?:key|token))["']?\s*:\s*["'`]?[^\s"'`]"#,
         #"(?i)\b(?:pwd|password)\s*=\s*\{[^}\s]"#,

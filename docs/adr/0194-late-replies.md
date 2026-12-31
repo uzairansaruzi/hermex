@@ -78,12 +78,12 @@ which leaves the old rows on screen and the question looking open. A replay can 
 device's turn starting and ending without its prompt. So every follow-up first reads the newest
 rows and is not sent if that fails. The read repeats when a turn ran meanwhile, because its rows
 may predate it. Submitting still reads Git and saves the draft, so a turn or reconnect seen after
-the read (`TurnMark`) starts the check over instead of sending. Delivery also needs the same file
-references, since a prompt of files alone has no text to compare. After a lost acknowledgement
-(`lostFollowUpSend`) it closes if they hold its exact text; edited text stays, and the retired
-question refuses it. The lost send belongs to the chat, so cancelling and answering again checks
-too, but it remembers which follow-up it was (`LostSend.followUpID`), so its delivery never closes
-a later one with the same words.
+the read (`TurnMark`) starts the check over instead of sending, still with the text that was on
+screen at the tap. Delivery also needs the same file references, since a prompt of files alone has
+no text to compare. After a lost acknowledgement (`lostFollowUpSend`) it closes if they hold its
+exact text; edited text stays, and the retired question refuses it. The lost send belongs to the
+chat, so cancelling and answering again checks too, but it remembers which follow-up it was
+(`LostSend.followUpID`), so its delivery never closes a later one with the same words.
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 

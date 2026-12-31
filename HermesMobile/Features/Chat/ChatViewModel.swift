@@ -3476,7 +3476,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     func sendFollowUp(_ id: UUID) async -> Bool {
-        guard let hermesTurn, let sent = followUp, sent.id == id, !sent.isSending, sent.text.nonEmpty != nil else { return false }
+        guard let followUp, followUp.id == id else { return false }
+        return await sendFollowUp(followUp)
+    }
+
+    private func sendFollowUp(_ sent: ChatFollowUp) async -> Bool {
+        let id = sent.id
+        guard let hermesTurn, let followUp, followUp.id == id, !followUp.isSending, sent.text.nonEmpty != nil else { return false }
         guard !isViewingCachedData, !isHermesReconnecting else {
             sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
             return false
@@ -3485,7 +3491,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             sendErrorMessage = String(localized: "Wait for the conversation to finish clearing.")
             return false
         }
-        guard !sent.isFromReplacedChat else {
+        guard !followUp.isFromReplacedChat else {
             sendErrorMessage = Self.notSentToReplacedChat
             return false
         }
@@ -3493,17 +3499,17 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             sendErrorMessage = String(localized: "Hermes is working")
             return false
         }
-        followUp?.isSending = true
+        self.followUp?.isSending = true
         guard let read = await readCurrentHistory(for: sent, on: hermesTurn) else {
-            guard followUp?.id == id else { return false }
-            followUp?.isSending = false
+            guard self.followUp?.id == id else { return false }
+            self.followUp?.isSending = false
             sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
             return false
         }
         let expired = String(localized: "This request was already answered or has expired.")
-        guard followUp?.id == id else { return false }
+        guard self.followUp?.id == id else { return false }
         guard mayStillSend(id, excluding: nil) else {
-            followUp?.isSending = false
+            self.followUp?.isSending = false
             sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
             return false
         }
@@ -3518,11 +3524,11 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
         ) == .started
         if !accepted, isHermesSubmissionUncertain { lostFollowUpSend = attempt }
-        guard followUp?.id == id else { return accepted }
-        followUp?.isSending = false
-        guard readIsCurrent else { return await sendFollowUp(id) }
+        guard self.followUp?.id == id else { return accepted }
+        self.followUp?.isSending = false
+        guard readIsCurrent else { return await sendFollowUp(sent) }
         if accepted {
-            if followUp?.text == sent.text { followUp = nil }
+            if self.followUp?.text == sent.text { self.followUp = nil }
         } else if !wasStillOpen {
             sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
         }
