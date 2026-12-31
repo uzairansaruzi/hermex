@@ -86,7 +86,7 @@ enum HermesSessionLinkOutcome: Equatable {
         return row
     }
 
-    private static func profiles(on wire: any BotTransport) async throws -> [(name: String, isDefault: Bool)] {
+    fileprivate static func profiles(on wire: any BotTransport) async throws -> [(name: String, isDefault: Bool)] {
         guard let rows = try await wire.call(.profilesList(includeSessions: false))["profiles"].list else {
             throw BotFailure.unsupported
         }
@@ -176,8 +176,9 @@ enum HermesSessionLinkOutcome: Equatable {
 
     private func belongsElsewhere(_ runtime: String?, than owner: HermesSessionOwner) -> Bool {
         guard let runtime else { return false }
-        if let proved = provedProfiles[runtime] { return proved != owner.profile }
-        return ruledOutProfiles[runtime]?.contains(owner.profile) == true
+        let ruledOut = ruledOutProfiles[runtime] ?? []
+        if let proved = provedProfiles[runtime], proved != owner.profile, !profiles.contains(proved), !ruledOut.contains(proved) { return true }
+        return ruledOut.contains(owner.profile)
     }
 
     private func unchecked(_ runtime: String, of owner: HermesSessionOwner) -> Set<String> {
@@ -189,6 +190,7 @@ enum HermesSessionLinkOutcome: Equatable {
             guard !Task.isCancelled else { return }
             let lookup = Lookup(wire: ObjectIdentifier(wire), key: owner.key, profile: profile, runtimes: Set(runtimes))
             guard await isAbsent(lookup, on: wire) else { return }
+            if runtimes.contains(where: { provedProfiles[$0] == profile }), await !Self.isListed(profile, on: wire) { return }
             for runtime in runtimes { ruledOutProfiles[runtime, default: []].insert(profile) }
         }
         for runtime in runtimes where isProved(runtime, of: owner) { provedProfiles[runtime] = owner.profile }
@@ -218,6 +220,10 @@ enum HermesSessionLinkOutcome: Equatable {
         guard BotLiveStatus(wire: item["status"].text) == .waiting,
               let owner = item["session_key"].text.flatMap({ owners[$0] }) else { return nil }
         return (owner, item["id"].text?.nonEmpty)
+    }
+
+    private static func isListed(_ profile: String, on wire: any BotTransport) async -> Bool {
+        (try? await HermesSessionLookup.profiles(on: wire).contains { $0.name == profile }) == true
     }
 
     private static func isAbsent(_ key: String, from profile: String, on wire: any BotTransport) async throws -> Bool {

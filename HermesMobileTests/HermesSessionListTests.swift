@@ -1011,15 +1011,36 @@ extension SessionListViewModel {
         await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
 
         wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "added": [0: page([HermesSessionRow(id: "twin")])]]
-        wire.profiles = ["default", "added"]
-        _ = await list.readHostProfiles()
-        for profile in wire.profiles {
-            let reads = activeReads()
-            await list.selectHermesProfile(profile)
-            await waitUntil("read for \(profile)") { activeReads() > reads && !list.sessions.isEmpty }
-            for _ in 0..<5 { await Task.yield() }
-            XCTAssertEqual(list.hermesAttentionStates, [:])
+        for listed in [["default", "research", "added"], ["default", "added"]] {
+            wire.profiles = listed
+            _ = await list.readHostProfiles()
+            wire.profiles = ["default", "added"]
+            for profile in wire.profiles {
+                let reads = activeReads()
+                await list.selectHermesProfile(profile)
+                await waitUntil("read for \(profile)") { activeReads() > reads && !list.sessions.isEmpty }
+                for _ in 0..<20 { await Task.yield() }
+                XCTAssertEqual(list.hermesAttentionStates, [:])
+            }
         }
+    }
+
+    func testAWaitReachesItsOwnerOnceAnOutdatedGuessIsDeleted() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default"]
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "research": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.active = [live("twin", "waiting")]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("credited to the only Profile known") { list.states() == ["twin": .input] }
+        wire.profiles = ["default", "research"]
+        _ = await list.readHostProfiles()
+        await waitUntil("unmarked") { list.states() == [:] }
+
+        wire.pages["default"] = [0: page([])]
+        await list.selectHermesProfile("research")
+        await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
     }
 
     func testAFailedOwnerCheckLeavesOfflineStatesStale() async {
