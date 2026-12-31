@@ -116,9 +116,9 @@ registration too, so the last choice saved under either entry applies to both.
 
 ## Clearing delivered alerts
 
-Loading a Hermes chat clears its delivered `reply` alert if that arrived before the
-load began. An `approval` or `clarify` alert clears once the tool call that asked has
-finished, whichever client answered. Both need an opened preview, because only that
+Reading a Hermes chat's history from the host clears its delivered `reply` alert if that
+arrived before the read began. An `approval` or `clarify` alert clears once that history
+holds the result of the tool call that asked, whichever client answered. Both need an opened preview, because only that
 names the Profile. With previews off, and for webui chats, alerts stay until the user
 clears them. The matching rules and their limits are in
 [ADR 0189](../adr/0189-clearing-delivered-alerts.md) (#2162).

@@ -18,7 +18,7 @@ struct DeliveredPushAlert {
 struct PushAlertMatch {
     enum Evidence {
         case repliesRead(through: Date)
-        case callsFinished([String: Date], stillOpen: Set<String>)
+        case callsFinished(Set<String>, by: Date, stillOpen: Set<String>)
     }
 
     static let requestKinds: Set<String> = ["approval", "clarify"]
@@ -41,13 +41,10 @@ struct PushAlertMatch {
         switch evidence {
         case .repliesRead(let through):
             return kind == "reply" && alert.deliveredAt < through
-        case .callsFinished(let calls, let stillOpen):
-            guard Self.requestKinds.contains(kind), !stillOpen.contains(kind),
+        case .callsFinished(let calls, let finishedBy, let stillOpen):
+            guard Self.requestKinds.contains(kind), !stillOpen.contains(kind), alert.deliveredAt < finishedBy,
                   let eventID = alert.userInfo["event_id"] as? String else { return false }
-            return calls.contains { call, finishedBy in
-                alert.deliveredAt < finishedBy
-                    && eventID == keys.eventID(kind: kind, sessionID: sessionID, reference: call)
-            }
+            return calls.contains { eventID == keys.eventID(kind: kind, sessionID: sessionID, reference: $0) }
         }
     }
 }
@@ -93,9 +90,10 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
         clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID, .repliesRead(through: mark.through))
     }
 
-    func clearRequests(server: URL, profile: String, sessionID: String, finished calls: [String: Date], stillOpen: Set<String>) {
+    func clearRequests(server: URL, profile: String, sessionID: String, finished calls: Set<String>, by date: Date,
+                       stillOpen: Set<String>) {
         guard !calls.isEmpty, !PushAlertMatch.requestKinds.isSubset(of: stillOpen) else { return }
-        clear(server: server, profile: profile, sessionID: sessionID, .callsFinished(calls, stillOpen: stillOpen))
+        clear(server: server, profile: profile, sessionID: sessionID, .callsFinished(calls, by: date, stillOpen: stillOpen))
     }
 
     private func clear(server: URL, profile: String, sessionID: String, _ evidence: PushAlertMatch.Evidence) {

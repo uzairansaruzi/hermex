@@ -10,21 +10,25 @@ Two entries for the same host (LAN and a tunnel) share an install, so reading th
 
 Lives in: `HermesMobile/Push/DeliveredPushAlerts.swift`
 
-## Date the read from before the attach
+## Date the read from the start of the newest history read
 
-The push carries no send time, so the phone compares its own delivery time with the moment the attach began. A reply alert delivered before then is about a turn the host had already saved, so the loaded chat includes it. One delivered later may not be, and stays until the next load. `HermesChatTurnCoordinator.readMark` exists only after a successful attach with loaded history, and is dropped on leaving. `PushPresenceModifier` acts on it only while the chat is visible, the scene active and the app unlocked. Using the end of the load instead would clear a reply that arrived during it.
+The push carries no send time, so the phone compares its own delivery time with the moment its newest successful transcript read began (`newestReadBeganAt`). A reply alert delivered before then is about a turn the host had already saved, so the loaded chat includes it. One delivered later may not be, and stays. Using the end of the read instead would clear a reply that arrived during it.
 
-Only `reply` alerts count as read. A `turn_error` stays.
+Attaching isn't reading. A continuous reattach replays only the events of the phone's own gateway and keeps the old rows, so a reply written by another process would be missing from the chat. The mark then keeps its old date until history is read again, usually when a replayed or live turn finishes. An empty transcript proves nothing either: a missing session also answers with no rows.
+
+`HermesChatTurnCoordinator.readMark` is dropped on leaving. `PushPresenceModifier` acts on it only while the chat is visible, the scene active and the app unlocked. Only `reply` alerts count as read. A `turn_error` stays.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Push/PushNotificationRouter.swift`
 
-## Clear a request alert only when its tool call has finished
+## Clear a request alert only when history shows its tool call's result
 
 An approval or question missing from `open_requests` isn't settled: another process (Desktop's private backend, a TUI) can hold it and this host can't see it. The IDs don't connect either. At Hermes 1.0.0 the gateway's `pre_approval_request` hook carries no `request_id`, and a question's push carries the tool call ID, while the card has its own prompt or `srq-` ID.
 
-Both hooks do carry the tool call ID, and the plugin derives `event_id` from it: HMAC-SHA256 over `event:<kind>:<session>:<tool call ID>`, cut to 32 hex digits, with the key `sha256("hermex-ids-v1:" + install key)`. `PushPreviewKeys.eventID` computes the same value, so a finished call names exactly one alert. The proof is a live or replayed `tool.complete`, or a tool result in history read from the host. A later call that reuses an ID withdraws the earlier proof, and the alert must be older than the proof. While a request of the same kind is open in the chat, no alert of that kind is cleared.
+Both hooks do carry the tool call ID, and the plugin derives `event_id` from it: HMAC-SHA256 over `event:<kind>:<session>:<tool call ID>`, cut to 32 hex digits, with the key `sha256("hermex-ids-v1:" + install key)`. `PushPreviewKeys.eventID` computes the same value, so a finished call names exactly one alert.
 
-So an approval alert goes when the approved command finishes, not when it is approved. Clearing sooner needs the host to pass the prompt's ID to the hook and the plugin to put it in the push. If the plugin's derivation changes, nothing matches and alerts stay.
+The proof is a tool result in history read from the host, and the alert must have been delivered before that read began. Hermes saves a call before running it, so a request still waiting at that point shows as a call without a result, and `finishedCallIDs` lets a later call that reuses an ID withdraw the earlier result. A `tool.complete` event isn't used: a provider can reuse `call_0` after a rewind, and a replayed completion of the old call would clear the alert of the new one. While a request of the same kind is open in the chat, no alert of that kind is cleared.
+
+So an approval alert goes when the turn has finished or the chat is next loaded, not when the approval is answered. Clearing sooner needs the host to pass the prompt's ID to the hook and the plugin to put it in the push. If the plugin's derivation changes, nothing matches and alerts stay.
 
 Lives in: `HermesMobile/Push/DeliveredPushAlerts.swift`, `HermesMobile/Features/Chat/HermesTranscriptHistory.swift`
 

@@ -191,9 +191,7 @@ struct HermesLostTurn: Equatable {
     @ObservationIgnored private var turnToolIDs: Set<String> = []
     private(set) var readMark: PushReadMark?
     @ObservationIgnored private let pushAlerts: DeliveredPushAlerts?
-    @ObservationIgnored private var attachBeganAt = Date()
-    @ObservationIgnored private var finishedCalls: [String: Date] = [:]
-    @ObservationIgnored private var sawApprovalThisTurn = false
+    @ObservationIgnored private var newestReadBeganAt = Date.distantPast
 
     init(engine: HermesConversation, botChatRoot: String? = nil, lineageRoot: String? = nil,
          openedBot: BotProfile? = nil,
@@ -233,11 +231,7 @@ struct HermesLostTurn: Equatable {
         self.segmentDraftKey = segmentDraftKey == draftKey ? nil : segmentDraftKey
         if case .new = engine.target { opensNew = true } else { opensNew = false }
         engine.owner = self
-        requests.onOpenChange = { [weak self] in
-            guard let self else { return }
-            if self.requests.approvalCount > 0 { self.sawApprovalThisTurn = true }
-            self.syncLiveActivityWaiting()
-        }
+        requests.onOpenChange = { [weak self] in self?.syncLiveActivityWaiting() }
         requests.onFailure = { [weak self] in self?.delegate?.hermesRequestDidFail($0) }
         requests.onNeedsReattach = { [weak self] in self?.reattach() }
         sideTasks.onNeedsReattach = { [weak self] in self?.reattach() }
@@ -1089,15 +1083,13 @@ struct HermesLostTurn: Equatable {
         deviceAccess?.turnDidStart()
     }
 
-    private func clearFinishedRequestAlerts() {
-        guard let pushAlerts, let key = engine.storedKey else { return }
-        pushAlerts.clearRequests(server: engine.server, profile: engine.target.profile, sessionID: key,
-                                 finished: finishedCalls, stillOpen: Set(requests.open.map(\.method)))
-    }
-
-    private func markRead(through date: Date) {
-        guard historyFailure == nil, history.newestCoverage != nil, let key = engine.storedKey else { return }
-        readMark = PushReadMark(server: engine.server, profile: engine.target.profile, sessionID: key, through: date)
+    private func settleAlertsFromHistory() {
+        guard historyFailure == nil, !history.rows.isEmpty, let key = engine.storedKey else { return }
+        let profile = engine.target.profile
+        readMark = PushReadMark(server: engine.server, profile: profile, sessionID: key, through: newestReadBeganAt)
+        pushAlerts?.clearRequests(server: engine.server, profile: profile, sessionID: key,
+                                  finished: HermesTranscriptProjection.finishedCallIDs(history.rows),
+                                  by: newestReadBeganAt, stillOpen: Set(requests.open.map(\.method)))
     }
 
     private func ensureTurn() {
@@ -1132,8 +1124,6 @@ struct HermesLostTurn: Equatable {
         activeStreamID = nil; activeRunStartedAt = nil
         turnStartedAt = nil; pendingEnding = nil; endSeenAt = nil; awaitingStart = false; stopRequested = false
         activity.turnDidEnd()
-        sawApprovalThisTurn = false
-        clearFinishedRequestAlerts()
         let liveReplyID = delegate?.streamCoordinatorStreamingAssistantMessageID
         delegate?.streamCoordinatorStreamingAssistantMessageID = nil
         if ending == .completed { delegate?.streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: false) }
@@ -1217,21 +1207,13 @@ struct HermesLostTurn: Equatable {
             let tool = Self.toolEvent(payload, completed: false)
             if live, tool.name == BotScreenUse.toolName, screenUse != .active { screenUse = .active }
             if live { deviceAccess?.toolDidStart(tool.name) }
-            if let id = tool.stableID, !id.isEmpty {
-                finishedCalls[id] = nil
-                if turnToolIDs.insert(id).inserted { syncBotWorkSummary() }
-            }
+            if let id = tool.stableID, !id.isEmpty, turnToolIDs.insert(id).inserted { syncBotWorkSummary() }
             drivenLiveActivity?.update(.toolStarted(name: tool.name))
             delegate?.appendToolCall(tool)
         case "tool.complete":
             ensureTurn()
             drivenLiveActivity?.update(.toolCompleted)
-            let tool = Self.toolEvent(payload, completed: true)
-            delegate?.completeToolCall(tool)
-            if let id = tool.stableID, !id.isEmpty {
-                finishedCalls[id] = Date()
-                if live, sawApprovalThisTurn || tool.name == "clarify" { clearFinishedRequestAlerts() }
-            }
+            delegate?.completeToolCall(Self.toolEvent(payload, completed: true))
         case "session.title":
             if let key = payload["session_id"].text, key != engine.storedKey { return }
             guard let title = payload["title"].text, !title.isEmpty else { return }
@@ -1629,7 +1611,7 @@ struct HermesLostTurn: Equatable {
             history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
             historyRead = (attempt, turns)
             historyFailure = nil
-            HermesTranscriptProjection.noteFinishedCalls(fresh.rows, by: beganAt, in: &finishedCalls)
+            newestReadBeganAt = beganAt
         } catch {
             guard attempt == engine.generation, !Task.isCancelled else { return }
             historyFailure = error
@@ -1646,7 +1628,7 @@ struct HermesLostTurn: Equatable {
     }
 
     private func refreshHistory(after startedAt: Double?, receipt: SavedTurn?, replacing liveReplyID: String?) {
-        let attempt = engine.generation, turns = turnsStarted
+        let attempt = engine.generation, turns = turnsStarted, beganAt = Date()
         historyRefresh?.cancel()
         historyRefresh = Task { [weak self] in
             guard let fresh = try? await self?.settledRows(adding: receipt, attempt: attempt, turns: turns), let self,
@@ -1661,12 +1643,14 @@ struct HermesLostTurn: Equatable {
             }
             self.history = merged
             self.historyRead = (attempt, turns)
+            self.newestReadBeganAt = beganAt
             self.historyFailure = nil
             self.rebuiltRunningTurn = false
             if let liveReplyID {
                 self.moveSpeech(from: liveReplyID, after: startedAt, receipt: receipt, in: transcript)
             }
             self.delegate?.hermesReplaceTranscript(transcript)
+            if self.engine.connectionState == .connected { self.settleAlertsFromHistory() }
         }
     }
 
@@ -1716,10 +1700,12 @@ struct HermesLostTurn: Equatable {
         let attempt = engine.generation, turns = turnsStarted
         do {
             if historyRead.turns != turns || !isIdle || history.needsRecount {
+                let beganAt = Date()
                 let fresh = try await newestRows(attempt: attempt)
                 if turns == turnsStarted, isIdle {
                     history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
                     historyRead = (attempt, turns)
+                    newestReadBeganAt = beganAt
                     historyFailure = nil
                     delegate?.hermesReplaceTranscript(historyTranscript())
                     guard history.hasOlder else { return false }
@@ -1739,6 +1725,7 @@ struct HermesLostTurn: Equatable {
                 if turnToolIDs.count != previous { syncBotWorkSummary() }
             }
             delegate?.hermesPrependHistory(historyTranscript())
+            settleAlertsFromHistory()
             return added
         } catch {
             if attempt == engine.generation, !Task.isCancelled {
@@ -1750,15 +1737,14 @@ struct HermesLostTurn: Equatable {
 
     func retryHistoryIfFailed() async {
         guard historyFailure != nil, engine.connectionState == .connected, activeStreamID == nil else { return }
-        let attempt = engine.generation, beganAt = Date()
+        let attempt = engine.generation
         await readNewestRows(attempt: attempt)
         guard attempt == engine.generation, isIdle else { return }
         if let historyFailure {
             reportHistoryFailure(historyFailure)
         } else {
             delegate?.hermesReplaceTranscript(historyTranscript())
-            markRead(through: beganAt)
-            clearFinishedRequestAlerts()
+            settleAlertsFromHistory()
         }
     }
 
@@ -2039,7 +2025,6 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         followedReplacements += 1
         savedTurn = nil; completedFailed = false; pendingPrompts = []; hiddenQueuedAdmissions = []; queuedImages = [:]; lostTurn = nil; queueHold = queueHold.map { _ in false }; runningAdmission = nil
         turnBase = nil; screenUse = nil
-        finishedCalls = [:]
         finish(.cancelled)
         sideTasks.forgetChat()
         activity.checkouts.forgetChat()
@@ -2054,7 +2039,6 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
 
     func conversationDidReset() {
         readMark = nil
-        attachBeganAt = Date()
         resetAttachmentTransfer()
         endCompaction()
         delegate?.hermesFinishSpeech()
@@ -2113,8 +2097,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
             reportHistoryFailure(historyFailure)
         }
         if attempt == engine.generation, engine.connectionState == .connected {
-            markRead(through: attachBeganAt)
-            clearFinishedRequestAlerts()
+            settleAlertsFromHistory()
         }
         sideTasks.didConnect(runtime: runtime, attempt: attempt)
         Task { [settings] in await settings.connect(runtime: runtime, attempt: attempt) }

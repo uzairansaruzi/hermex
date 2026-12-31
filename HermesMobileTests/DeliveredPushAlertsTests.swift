@@ -62,44 +62,61 @@ import XCTest
             try alert("answered on Desktop", kind: "approval", eventID: eventID("approval", "call-1"), at: Date(timeIntervalSinceNow: -60)),
             try alert("waiting in another process", kind: "approval", eventID: eventID("approval", "reused"), at: Date(timeIntervalSinceNow: -60))
         ]
-        let (turn, model) = await open(wire)
+        let (_, model) = await open(wire)
         defer { model.suspendStreamForBackground() }
         XCTAssertEqual(tray.identifiers, ["waiting in another process"])
-        XCTAssertNotNil(turn.readMark)
     }
 
-    func testAnApprovalAlertStaysUntilItsCallFinishes() async throws {
+    func testAnApprovalAlertStaysUntilTheSavedTurnShowsItsResult() async throws {
         let wire = AlertChatWire()
+        wire.rows = [row(1, "user", ["content": .string("Earlier")])]
         let (_, model) = await open(wire)
         defer { model.suspendStreamForBackground() }
         tray.alerts = [try alert("approval", kind: "approval", eventID: eventID("approval", "call-1"), at: Date(timeIntervalSinceNow: -1))]
         let tool: [String: BotJSON] = ["tool_id": .string("call-1"), "name": .string("terminal")]
         wire.event(1, "message.start")
         wire.event(2, "tool.start", tool)
-        wire.onEvent?(.object(["id": .string("srq-1"), "method": .string("approval"), "params": .object([
-            "session_id": .string("runtime"), "request_id": .string("req-1"), "command": .string("rm -rf build")
-        ])]))
-        wire.event(3, "request.cancel", ["id": .string("srq-1"), "method": .string("approval"), "reason": .string("resolved")])
-        XCTAssertEqual(tray.identifiers, ["approval"], "a withdrawn card names no push")
-        wire.event(4, "tool.complete", tool)
+        wire.event(3, "tool.complete", tool)
+        XCTAssertEqual(tray.identifiers, ["approval"], "a replayed completion can predate a reused ID, so events prove nothing")
+
+        wire.rows += [row(2, "user", ["content": .string("Go")]), call(3, "call-1"), result(4, "call-1"),
+                      row(5, "assistant", ["content": .string("Done")])]
+        let cleared = expectation(description: "the saved turn was read")
+        tray.onRemove = { cleared.fulfill() }
+        wire.event(4, "message.complete", ["text": .string("Done"), "persisted_turn": .object([
+            "row_ids": .array([2, 3, 4, 5].map(BotJSON.number)), "complete": .bool(true),
+            "user_row_id": .number(2), "final_assistant_row_id": .number(5)
+        ])])
+        await fulfillment(of: [cleared], timeout: 5)
         XCTAssertEqual(tray.identifiers, [])
     }
 
-    func testTheReadMarkPredatesTheLoadAndNeedsLoadedHistory() async throws {
+    func testAReadMarkIsOnlyAsRecentAsTheHistoryReadFromTheHost() async throws {
         let wire = AlertChatWire()
+        wire.rows = [row(1, "assistant", ["content": .string("Saved")])]
         var arrivedWhileLoading: Date?
         wire.beforeMessages = { arrivedWhileLoading = Date() }
         let (turn, model) = await open(wire)
-        XCTAssertLessThan(try XCTUnwrap(turn.readMark?.through), try XCTUnwrap(arrivedWhileLoading))
-        model.suspendStreamForBackground()
-        XCTAssertNil(turn.readMark, "leaving ends the claim that this chat is up to date")
+        let through = try XCTUnwrap(turn.readMark?.through)
+        XCTAssertLessThan(through, try XCTUnwrap(arrivedWhileLoading))
 
-        let failing = AlertChatWire()
-        failing.beforeMessages = { throw BotFailure.transport }
-        let (unread, failed) = await open(failing)
-        defer { failed.suspendStreamForBackground() }
-        XCTAssertEqual(unread.engine.connectionState, .connected)
-        XCTAssertNil(unread.readMark)
+        model.suspendStreamForBackground()
+        XCTAssertNil(turn.readMark)
+        await model.reconnectStreamIfNeeded()
+        defer { model.suspendStreamForBackground() }
+        XCTAssertEqual(turn.engine.connectionState, .connected)
+        XCTAssertEqual(turn.readMark?.through, through, "a replay can't show what another process wrote")
+    }
+
+    func testAChatWhoseHistoryFailedOrIsGoneIsNotRead() async {
+        for rows in [Result<[BotJSON]?, BotFailure>.failure(.transport), .success(nil)] {
+            let wire = AlertChatWire()
+            wire.unreadable = rows
+            let (turn, model) = await open(wire)
+            XCTAssertEqual(turn.engine.connectionState, .connected)
+            XCTAssertNil(turn.readMark)
+            model.suspendStreamForBackground()
+        }
     }
 
     private func alerts() -> DeliveredPushAlerts {
@@ -107,7 +124,8 @@ import XCTest
     }
 
     private func clearRequests(stillOpen: Set<String>) {
-        alerts().clearRequests(server: server, profile: "default", sessionID: "tip", finished: ["call-1": opened], stillOpen: stillOpen)
+        alerts().clearRequests(server: server, profile: "default", sessionID: "tip", finished: ["call-1"], by: opened,
+                               stillOpen: stillOpen)
     }
 
     private func eventID(_ kind: String, _ call: String) -> String {
@@ -155,12 +173,19 @@ private final class AlertTray: DeliveredPushAlertStore {
     var alerts: [DeliveredPushAlert] = []
     var identifiers: [String] { alerts.map(\.identifier) }
 
-    func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool) { alerts.removeAll(where: isCovered) }
+    var onRemove: (() -> Void)?
+
+    func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool) {
+        let before = alerts.count
+        alerts.removeAll(where: isCovered)
+        if alerts.count < before { onRemove?() }
+    }
 }
 
 @MainActor private final class AlertChatWire: BotTestWire {
     var rows: [BotJSON] = []
-    var beforeMessages: () throws -> Void = {}
+    var beforeMessages: () -> Void = {}
+    var unreadable: Result<[BotJSON]?, BotFailure>?
 
     func event(_ seq: Int, _ type: String, _ payload: [String: BotJSON] = [:]) {
         onEvent?(.object(["session_id": .string("runtime"), "seq": .number(Double(seq)), "type": .string(type),
@@ -178,7 +203,8 @@ private final class AlertTray: DeliveredPushAlertStore {
     }
 
     override func sessionMessages(_ key: String, profile: String, offset: Int?, limit: Int) async throws -> [BotJSON]? {
-        try beforeMessages()
-        return rows
+        beforeMessages()
+        if let unreadable { return try unreadable.get() }
+        return Array(rows.dropLast(offset ?? 0).suffix(limit))
     }
 }
