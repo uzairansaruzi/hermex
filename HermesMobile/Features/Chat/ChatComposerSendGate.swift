@@ -62,9 +62,10 @@ enum ChatComposerSendBlock: Equatable {
     case compressingSession
     case uploadingAttachment
     case updatingConfiguration
+    case responding
 
     init?(isWaitingForConnection: Bool = false, isOffline: Bool, isSending: Bool, isCompressingSession: Bool,
-          isUploadingAttachment: Bool, isUpdatingConfiguration: Bool) {
+          isUploadingAttachment: Bool, isUpdatingConfiguration: Bool, isResponding: Bool = false) {
         if isWaitingForConnection {
             self = .waitingForConnection
         } else if isOffline {
@@ -77,6 +78,8 @@ enum ChatComposerSendBlock: Equatable {
             self = .uploadingAttachment
         } else if isUpdatingConfiguration {
             self = .updatingConfiguration
+        } else if isResponding {
+            self = .responding
         } else {
             return nil
         }
@@ -90,6 +93,7 @@ enum ChatComposerSendBlock: Equatable {
         case .compressingSession: String(localized: "Compressing context...")
         case .uploadingAttachment: String(localized: "Uploading attachment...")
         case .updatingConfiguration: String(localized: "Updating composer settings...")
+        case .responding: String(localized: "Hermes is working")
         }
     }
 }
@@ -99,14 +103,14 @@ struct ChatComposerSendButton: Equatable {
     let runningBehavior: StreamingSendBehavior?
     let stagedFilesDropSteer: Bool
     let waitsForConnection: Bool
-    private let onlyQueues: Bool
+    private let queuesStagedFilesOnly: Bool
 
     init(isWaitingForStream: Bool, hasText: Bool, hasQuotes: Bool, defaultBehavior: StreamingSendBehavior,
-         stagedFilesDropSteer: Bool = false, onlyQueues: Bool = false, waitsForConnection: Bool = false) {
+         stagedFilesDropSteer: Bool = false, waitsForConnection: Bool = false) {
         showsStop = isWaitingForStream && !hasText && !hasQuotes && !stagedFilesDropSteer
-        self.onlyQueues = onlyQueues || (stagedFilesDropSteer && !hasText && !hasQuotes)
+        queuesStagedFilesOnly = stagedFilesDropSteer && !hasText && !hasQuotes
         let behavior: StreamingSendBehavior =
-            self.onlyQueues || (stagedFilesDropSteer && defaultBehavior == .steer) ? .queue : defaultBehavior
+            stagedFilesDropSteer && (queuesStagedFilesOnly || defaultBehavior == .steer) ? .queue : defaultBehavior
         runningBehavior = isWaitingForStream && !showsStop ? behavior : nil
         self.stagedFilesDropSteer = stagedFilesDropSteer
         self.waitsForConnection = waitsForConnection && hasText && !isWaitingForStream
@@ -125,7 +129,7 @@ struct ChatComposerSendButton: Equatable {
     }
 
     var choices: [StreamingSendBehavior] {
-        guard runningBehavior != nil, !onlyQueues else { return [] }
+        guard runningBehavior != nil, !queuesStagedFilesOnly else { return [] }
         return stagedFilesDropSteer ? [.queue, .interrupt] : [.steer, .queue, .interrupt]
     }
 

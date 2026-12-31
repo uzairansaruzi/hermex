@@ -152,6 +152,7 @@ struct ComposerFollowUp {
     let title: String
     let keepsDraft: Bool
     let isSending: Bool
+    let waitsForResponse: Bool
     let onCancel: () -> Void
 }
 
@@ -1800,12 +1801,11 @@ struct MessageComposerView: View {
 
     private var sendButton: ChatComposerSendButton {
         ChatComposerSendButton(
-            isWaitingForStream: isWaitingForStream,
+            isWaitingForStream: isWaitingForStream && followUp == nil,
             hasText: !trimmedDraftMessage.isEmpty,
             hasQuotes: !quotes.isEmpty,
             defaultBehavior: streamingSendBehavior,
             stagedFilesDropSteer: uploadsAttachmentsOnSend && !pendingAttachments.isEmpty,
-            onlyQueues: followUp != nil,
             waitsForConnection: access.isOffline && sendBlock == nil
         )
     }
@@ -1844,7 +1844,8 @@ struct MessageComposerView: View {
             isSending: isSending,
             isCompressingSession: isCompressingSession,
             isUploadingAttachment: isUploadingAttachment || !selectedPhotos.isEmpty,
-            isUpdatingConfiguration: isUpdatingConfiguration
+            isUpdatingConfiguration: isUpdatingConfiguration,
+            isResponding: followUp?.waitsForResponse == true
         )
     }
 
