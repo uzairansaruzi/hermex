@@ -971,6 +971,14 @@ struct ChatView: View {
                 }
             }
         }
+        let onSkipAll = {
+            guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
+            Task {
+                if await requests.skipApprovals(action) {
+                    AppHaptics.play(.warning)
+                }
+            }
+        }
         return requestInset(
             id: approval.requestID, summary: content.barSummary, kind: .approval(pendingCount: content.pendingCount),
             maximumExpandedHeight: maximumExpandedHeight
@@ -980,21 +988,18 @@ struct ChatView: View {
                 isResponding: !requests.mayAnswer,
                 errorMessage: requests.errorMessage,
                 onChoice: onChoice,
-                onSkipAll: {
-                    guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
-                    Task {
-                        if await requests.skipApprovals(action) {
-                            AppHaptics.play(.warning)
-                        }
-                    }
-                },
+                onSkipAll: onSkipAll,
                 summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd),
-                onToggleJob: { requests.toggleScheduledJob($0, of: approval) }
+                onToggleJob: { requests.toggleScheduledJob($0, of: approval) },
+                pinsReviewActions: true
             )
         } footer: {
             if let selection = content.schedule {
                 ApprovalScheduleFooter(content: content, selection: selection, isResponding: !requests.mayAnswer,
                                        errorMessage: requests.errorMessage, onChoice: onChoice)
+            } else if content.review != nil {
+                ApprovalReviewFooter(content: content, isResponding: !requests.mayAnswer, errorMessage: requests.errorMessage,
+                                     onChoice: onChoice, onSkipAll: onSkipAll)
             }
         }
     }

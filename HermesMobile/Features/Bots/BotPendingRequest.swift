@@ -109,6 +109,7 @@ struct BotApprovalRequest: Equatable {
     let target: Target?
     let risk: String?
     let schedule: ScheduleBatch?
+    let review: ApprovalReview?
 
     var scopeLine: AttributedString? {
         guard target == nil else { return nil }
@@ -130,6 +131,7 @@ struct BotApprovalRequest: Equatable {
         target = Self.target(json)
         risk = target == nil ? nil : json["risk"].text?.nonEmpty
         schedule = ScheduleBatch(json["jobs"], description: consequence)
+        review = target == nil && schedule == nil ? ApprovalReview(json) : nil
         let offered: [Choice]
         let present = json.fields?["choices"]
         if let present, present.list == nil {

@@ -413,6 +413,27 @@ import XCTest
         XCTAssertNil(chat.requests.onScreen)
     }
 
+    func testReviewDetailsSurviveAReconnectAndNeverReachAReplacement() async throws {
+        let plain: [String: BotJSON] = ["kind": .string("approval"), "prompt_id": .string("send"), "execution_generation": .number(1),
+                                        "command": .string("mail"), "choices": .array([.string("once"), .string("deny")])]
+        let effect = BotJSON.object(["action": .string("send"), "recipients": .array([.string("maya@trailclub.example")]),
+                                     "account": .null, "reversible": .bool(false), "unreadable": .array([.string("some recipients")])])
+        let chat = await openChat(canonical: [.object(plain.merging(["effect": effect]) { $1 })])
+        defer { chat.model.suspendStreamForBackground() }
+        chat.model.suspendStreamForBackground()
+        await chat.model.reconnectStreamIfNeeded()
+        let restored = try approval(chat)
+        XCTAssertEqual(restored.review?.effect?.recipients, ["maya@trailclub.example"])
+        XCTAssertEqual(restored.choices, [.once, .deny])
+        let late = try action(chat)
+
+        chat.receive(request("approval", id: "send", ["request_id": .string("next"), "command": .string("mail"),
+                                                      "choices": .array([.string("once"), .string("deny")])], runtime: "tip"))
+        XCTAssertNil(try approval(chat).review)
+        let taken = await chat.requests.respond(late, choice: .once)
+        XCTAssertFalse(taken)
+    }
+
     func testABatchAllowsOnlyTheKeptTasksAfterARefusalAndAReconnect() async throws {
         let chat = await openChat(canonical: [schedulePrompt()])
         chat.host.next("approval.respond", .init(error: 4002))

@@ -564,6 +564,21 @@ and the card cannot be answered at all when the host's `choices` list leaves out
 The shapes are verified against `gateway/session_pending_controls.py`,
 `tools/cronjob_turn_proposals.py` and `tui_gateway/contracts/prompt_voice.py` at `d8778557`.
 
+`ApprovalReview` holds what the host attaches for inspection: `edit` (Hermes 1.0.0) and `file_diff`,
+`effect`, `runs_on`, `boundary` and `why` (1.1.2). Each part is optional and an unreadable one is dropped,
+so the plain command card remains. Three host quirks matter:
+
+- `edit` is not redacted and its `arguments` are the raw tool call. The app only checks whether
+  `old_text` is the call's `old_string`, which means the text is an excerpt and has no real line numbers.
+  Never display, log or notify with `arguments`. With `paths`, `new_text` is a V4A patch, not file content.
+- `file_diff.partial` means the middle was cut: a ` ⋯` row, then the tail, whose line numbers are unknown.
+- `effect.unreadable` mixes attachment names with `some recipients`, `thread recipients` and
+  `draft recipients`, so it never gives a count of hidden recipients.
+
+`approval.pending` omits all of it; only the event, its replay and `session.resume` `prompts` carry it.
+The shapes are verified against `gateway/session_pending_controls.py`, `acp_adapter/edit_approval.py`,
+`tools/builtin/files/guards.py`, `tools/connectors/effects.py` and `approval/boundary.py` at `d8778557`.
+
 It also reads `pattern_keys` (else `[pattern_key]`) and `tool_name`, all
 optional, for the one scope line under the command. `ApprovalScope` (in
 `Models/Approval.swift`, shared with the Sessions approval card) turns the keys into a
