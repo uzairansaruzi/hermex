@@ -9,6 +9,17 @@ import Foundation
         CronJobList(hermesJobs: try JSONDecoder.snakeCase.decode([CronJob].self, from: try await http.body(.cronJobs(profile: nil))))
     }
 
+    func cronJobs(in profile: String) async throws -> [CronJob] {
+        try JSONDecoder.snakeCase.decode([CronJob].self, from: try await http.body(.cronJobs(profile: profile)))
+    }
+
+    func setCronPaused(_ paused: Bool, jobID: String, profile: String,
+                       validateDispatch: @escaping @MainActor () throws -> Void) async throws -> CronJob? {
+        let call: HermesREST = paused ? .cronPause(id: jobID, profile: profile) : .cronResume(id: jobID, profile: profile)
+        let body = try HermesConnection.accepted(try await http.answer(call, validateDispatch: validateDispatch))
+        return try? JSONDecoder.snakeCase.decode(CronJob.self, from: body)
+    }
+
     func cronDeliveryOptions(profile: String?) async throws -> CronDeliveryOptionsResponse {
         let targets = try await http.json(.cronDeliveryTargets(profile: profile))["targets"].list ?? []
         return CronDeliveryOptionsResponse(platforms: targets.compactMap { target in
@@ -109,8 +120,7 @@ import Foundation
             guard answer.owners == [profile] else { throw HermesTaskUnavailable() }
             return
         }
-        let owned = try JSONDecoder.snakeCase.decode([CronJob].self, from: try await http.body(.cronJobs(profile: profile)))
-        let named = owned.filter { $0.jobId == jobID }
+        let named = try await cronJobs(in: profile).filter { $0.jobId == jobID }
         guard named.count == 1, named[0].profile == profile else { throw HermesTaskUnavailable() }
     }
 

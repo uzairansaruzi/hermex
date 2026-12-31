@@ -183,10 +183,20 @@ import Foundation
 
     @discardableResult
     func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
+        try await update(change, key: key, profile: profile, validateDispatch: {})
+    }
+
+    func updateSession(_ change: HermesSessionChange, key: String, profile: String,
+                       validateDispatch: @escaping @MainActor () throws -> Void) async throws {
+        _ = try await update(change, key: key, profile: profile, validateDispatch: validateDispatch)
+    }
+
+    private func update(_ change: HermesSessionChange, key: String, profile: String,
+                        validateDispatch: @escaping @MainActor () throws -> Void) async throws -> String? {
         let attempt = self.attempt
         let identity = try await writeIdentity(key: key, profile: profile, attempt: attempt)
         let (data, status) = try await reply(.updateSession(key: key, profile: profile, change: change, identity: identity),
-                                             attempt: attempt)
+                                             attempt: attempt, validateDispatch: validateDispatch)
         let body = try? JSONDecoder().decode(BotJSON.self, from: data)
         guard status == 200 else {
             if status == 400, let detail = body?["detail"].text?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
@@ -252,10 +262,14 @@ import Foundation
     }
 
     private func reply(_ request: HermesREST, attempt: Int? = nil,
-                       deadline: HermesConnection.Deadline = .standard) async throws -> (body: Data, status: Int) {
+                       deadline: HermesConnection.Deadline = .standard,
+                       validateDispatch: (@MainActor () throws -> Void)? = nil) async throws -> (body: Data, status: Int) {
         guard gateway.isAttached(consumerID) else { throw BotFailure.stale }
         let attempt = attempt ?? self.attempt
-        let reply = try await http.reply(request, deadline: deadline, validateDispatch: { try self.checkOwner(attempt) })
+        let reply = try await http.reply(request, deadline: deadline, validateDispatch: {
+            try self.checkOwner(attempt)
+            try validateDispatch?()
+        })
         try checkOwner(attempt)
         return reply
     }

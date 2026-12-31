@@ -25,6 +25,18 @@ protocol CronDataClient: Sendable {
     func cronModelGroups(profile: String?) async throws -> [ModelCatalogGroup]
     func cronProfiles() async throws -> [ProfileSummary]
     func cronSkills(profile: String?) async throws -> [SkillSummary]
+    func cronJobs(in profile: String) async throws -> [CronJob]
+    func setCronPaused(_ paused: Bool, jobID: String, profile: String,
+                       validateDispatch: @escaping @MainActor () throws -> Void) async throws -> CronJob?
+}
+
+extension CronDataClient {
+    func cronJobs(in _: String) async throws -> [CronJob] { throw BotFailure.unsupported }
+
+    func setCronPaused(_: Bool, jobID _: String, profile _: String,
+                       validateDispatch _: @escaping @MainActor () throws -> Void) async throws -> CronJob? {
+        throw BotFailure.unsupported
+    }
 }
 
 extension CronDataClient {

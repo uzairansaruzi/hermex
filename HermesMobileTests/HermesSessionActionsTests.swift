@@ -272,6 +272,34 @@ import SwiftData
         XCTAssertEqual(archive.sessions.map(\.sessionId), ["old"])
     }
 
+    func testUndoingABulkUnarchivePutsTheRowBackInItsPlace() async throws {
+        let connection = BotSocketHost().connection(record)
+        let page = BotJSON.object(["sessions": .array(["a", "b", "c"].map {
+            .object(["id": .string($0), "title": .string($0), "archived": .bool(true), "hidden": .number(0)])
+        })])
+        _ = HermesHostFixture.configuration { request in
+            if let empty = HermesHostFixture.emptyScheduledPage(request) { return empty }
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/sessions"): return .json(200, page)
+            case ("PATCH", "/api/sessions/b"?): return .json(200, .object(["ok": .bool(true)]))
+            default: return nil
+            }
+        }
+        let archive = ArchivedSessionsViewModel(server: server, hermes: HermesArchiveSource(
+            connection: record, profile: "research", makeWire: { _ in BotClient(http: connection) }, preferences: defaults
+        ))
+        await archive.load()
+        let item = BulkItem(profile: "research", id: "b")
+
+        let restored = await archive.changeArchived(false, item, permit: .always)
+        XCTAssertEqual(restored, .changed)
+        XCTAssertEqual(archive.sessions.map(\.id), ["a", "c"])
+
+        let archivedAgain = await archive.changeArchived(true, item, permit: .always)
+        XCTAssertEqual(archivedAgain, .changed)
+        XCTAssertEqual(archive.sessions.map(\.id), ["a", "b", "c"])
+    }
+
     func testDeletingAnArchivedBotChatClearsItsOwnCachedTranscriptOnly() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)

@@ -14,6 +14,8 @@ struct TasksView: View {
     @State private var runNowTasks: [String: Task<Void, Never>] = [:]
     @State private var stopTasks: [String: Task<Void, Never>] = [:]
     @State private var isShowingAllRecentRuns = false
+    @State private var bulk = BulkSelection()
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let compactRecentRunCount = 3
 
@@ -33,31 +35,41 @@ struct TasksView: View {
 
     var body: some View {
         content
+            .bulkSelectionPanel(bulkList, actions: [.pause, .resume])
             .themedPageBackground()
             .navigationTitle("Tasks")
             .editorNavigationBar()
             .preserveNavigationOnResize(while: viewModel.filter != .all || isShowingAllRecentRuns)
             .onAppear { UsageReports.shared.record(.tasks) }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        viewModel.clearActionError()
-                        isPresentingCreateTask = true
-                    } label: {
-                        Label("New Task", systemImage: "plus")
-                    }
-                    .disabled(viewModel.isMutating)
+                if !bulk.isActive {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button {
+                            viewModel.clearActionError()
+                            isPresentingCreateTask = true
+                        } label: {
+                            Label("New Task", systemImage: "plus")
+                        }
+                        .disabled(viewModel.isMutating)
 
-                    Button {
-                        Task { await loadTasks() }
-                    } label: {
-                        if viewModel.isLoading {
-                            ProgressView()
-                        } else {
-                            Label("Refresh", systemImage: "arrow.clockwise")
+                        Button {
+                            Task { await loadTasks() }
+                        } label: {
+                            if viewModel.isLoading {
+                                ProgressView()
+                            } else {
+                                Label("Refresh", systemImage: "arrow.clockwise")
+                            }
+                        }
+                        .disabled(viewModel.isLoading)
+
+                        if features == .hermes {
+                            Menu("More", systemImage: "ellipsis") {
+                                Button("Select Tasks", systemImage: "checkmark.circle", action: beginSelecting)
+                                    .disabled(viewModel.jobs.isEmpty)
+                            }
                         }
                     }
-                    .disabled(viewModel.isLoading)
                 }
             }
             .sheet(isPresented: $isPresentingCreateTask, onDismiss: {
@@ -123,7 +135,11 @@ struct TasksView: View {
                 await loadTasks()
             }
             .followsHermesChanges(changes) { await viewModel.refresh() }
+            .onChange(of: scenePhase) {
+                if scenePhase == .background { bulk.stop() }
+            }
             .onDisappear {
+                bulk.end()
                 toast.dismiss()
                 runNowTasks.values.forEach { $0.cancel() }
                 runNowTasks = [:]
@@ -158,7 +174,8 @@ struct TasksView: View {
     @ViewBuilder
     private var agenda: some View {
         let sections = viewModel.sections()
-        let showsHistory = viewModel.filter == .all && !viewModel.recentRuns.isEmpty
+        let list = bulkList
+        let showsHistory = viewModel.filter == .all && !viewModel.recentRuns.isEmpty && !bulk.isActive
         let beforeHistory = sections.prefix { $0.group == .now || $0.group == .needsAttention }
         VStack(spacing: 0) {
             filterPicker
@@ -176,11 +193,11 @@ struct TasksView: View {
                     }
 
                     ForEach(beforeHistory) { section in
-                        agendaSection(section)
+                        agendaSection(section, selectingIn: list)
                     }
                     if showsHistory { recentRunsSection }
                     ForEach(sections.dropFirst(beforeHistory.count)) { section in
-                        agendaSection(section)
+                        agendaSection(section, selectingIn: list)
                     }
                 }
                 .listSectionSpacing(.compact)
@@ -191,10 +208,10 @@ struct TasksView: View {
         }
     }
 
-    private func agendaSection(_ section: TaskAgendaSection) -> some View {
+    private func agendaSection(_ section: TaskAgendaSection, selectingIn list: BulkSelectionList?) -> some View {
         Section {
-            ForEach(section.jobs) { job in
-                row(for: job, in: section.group)
+            ForEach(section.jobs, id: \.bulkItem) { job in
+                row(for: job, in: section.group, selectingIn: list)
             }
         } header: {
             HStack(spacing: 6) {
@@ -304,16 +321,48 @@ struct TasksView: View {
         )
     }
 
-    private func row(for job: CronJob, in group: TaskAgendaGroup) -> some View {
+    private var bulkList: BulkSelectionList? {
+        guard bulk.isActive else { return nil }
+        return BulkSelectionList(selection: bulk, candidates: viewModel.bulkCandidates())
+    }
+
+    private func beginSelecting() {
+        toast.dismiss()
+        bulk.begin(BulkSource(
+            candidates: { [viewModel] in viewModel.bulkCandidates() },
+            change: { [viewModel] in await viewModel.change($0, $1, permit: $2) },
+            stillApplies: { [viewModel] in viewModel.isApplied($0, to: $1) },
+            finished: { [viewModel] in Task { await viewModel.refresh() } }
+        ))
+    }
+
+    private func rowContent(for job: CronJob, in group: TaskAgendaGroup) -> some View {
+        CronJobRowView(
+            job: job,
+            group: group,
+            runningElapsed: viewModel.runningElapsed(for: job),
+            profile: features.isProfileScoped ? job.profileLabel : nil
+        )
+    }
+
+    @ViewBuilder
+    private func row(for job: CronJob, in group: TaskAgendaGroup, selectingIn list: BulkSelectionList?) -> some View {
+        if let list {
+            Button { bulk.toggle(job.bulkItem) } label: {
+                BulkSelectableLabel(item: job.bulkItem, list: list) { rowContent(for: job, in: group) }
+            }
+            .buttonStyle(.plain)
+            .bulkSelectable(job.bulkItem, in: list)
+        } else {
+            linkedRow(for: job, in: group)
+        }
+    }
+
+    private func linkedRow(for job: CronJob, in group: TaskAgendaGroup) -> some View {
         NavigationLink {
             detail(for: job)
         } label: {
-            CronJobRowView(
-                job: job,
-                group: group,
-                runningElapsed: viewModel.runningElapsed(for: job),
-                profile: features.isProfileScoped ? job.profileLabel : nil
-            )
+            rowContent(for: job, in: group)
         }
         .swipeActions(edge: .trailing) {
             pauseResumeButton(for: job)
