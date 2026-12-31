@@ -3474,10 +3474,11 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     func endFollowUp(_ id: UUID) {
         guard followUp?.id == id, followUp?.isSending == false else { return }
+        if let lostFollowUpSend, wasDelivered(lostFollowUpSend) { self.lostFollowUpSend = nil }
         followUp = nil
     }
 
-    func sendFollowUp(_ id: UUID, behavior: StreamingSendBehavior) async -> Bool {
+    func sendFollowUp(_ id: UUID) async -> Bool {
         guard let hermesTurn, let sent = followUp, sent.id == id, !sent.isSending, sent.text.nonEmpty != nil else { return false }
         guard !isViewingCachedData, !isHermesReconnecting else {
             sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
@@ -3507,10 +3508,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             sendErrorMessage = expired
             return false
         }
-        let attempt = lostSendMark(for: sent.text)
+        let attempt = lostSendMark(for: sent)
         var wasStillOpen = true
         let accepted = await submitHermesPrompt(
-            sent.text, mode: hermesPromptMode(for: behavior), to: hermesTurn, sendsStagedFiles: false,
+            sent.text, mode: hermesPromptMode(for: .queue), to: hermesTurn, sendsStagedFiles: false,
             mayDispatch: { [weak self] promptID in
                 wasStillOpen = self?.mayStillSend(id, excluding: promptID) == true
                 return wasStillOpen
@@ -3537,7 +3538,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         let isDelivered = wasDelivered(lost)
         guard isDelivered || activeStreamID == nil else { return false }
         lostFollowUpSend = nil
-        if isDelivered, let followUp, followUp.id == sent.id,
+        if isDelivered, let followUp, followUp.id == sent.id, lost.followUpID == sent.id,
            followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text { self.followUp = nil }
         return true
     }
@@ -3572,9 +3573,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         messages.filter { ($0.rowID ?? .max) > rowID && (promptID == nil || $0.messageId != promptID) }.compactMap(\.sentPromptText)
     }
 
-    private func lostSendMark(for draft: String) -> ChatFollowUp.LostSend {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func lostSendMark(for sent: ChatFollowUp) -> ChatFollowUp.LostSend {
+        let text = sent.text.trimmingCharacters(in: .whitespacesAndNewlines)
         return ChatFollowUp.LostSend(
+            followUpID: sent.id,
             text: text,
             lastRowID: lastRowID,
             unsavedCopies: messages.count { $0.rowID == nil && $0.sentPromptText == text },
@@ -3583,7 +3585,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     var deliveredFollowUpID: UUID? {
-        guard let followUp, !followUp.isSending, let lost = lostFollowUpSend,
+        guard let followUp, !followUp.isSending, let lost = lostFollowUpSend, lost.followUpID == followUp.id,
               followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text else { return nil }
         return wasDelivered(lost) ? followUp.id : nil
     }

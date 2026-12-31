@@ -99,14 +99,14 @@ struct ChatComposerSendButton: Equatable {
     let runningBehavior: StreamingSendBehavior?
     let stagedFilesDropSteer: Bool
     let waitsForConnection: Bool
-    private let queuesStagedFilesOnly: Bool
+    private let onlyQueues: Bool
 
     init(isWaitingForStream: Bool, hasText: Bool, hasQuotes: Bool, defaultBehavior: StreamingSendBehavior,
-         stagedFilesDropSteer: Bool = false, waitsForConnection: Bool = false) {
+         stagedFilesDropSteer: Bool = false, onlyQueues: Bool = false, waitsForConnection: Bool = false) {
         showsStop = isWaitingForStream && !hasText && !hasQuotes && !stagedFilesDropSteer
-        queuesStagedFilesOnly = stagedFilesDropSteer && !hasText && !hasQuotes
+        self.onlyQueues = onlyQueues || (stagedFilesDropSteer && !hasText && !hasQuotes)
         let behavior: StreamingSendBehavior =
-            stagedFilesDropSteer && (queuesStagedFilesOnly || defaultBehavior == .steer) ? .queue : defaultBehavior
+            self.onlyQueues || (stagedFilesDropSteer && defaultBehavior == .steer) ? .queue : defaultBehavior
         runningBehavior = isWaitingForStream && !showsStop ? behavior : nil
         self.stagedFilesDropSteer = stagedFilesDropSteer
         self.waitsForConnection = waitsForConnection && hasText && !isWaitingForStream
@@ -125,7 +125,7 @@ struct ChatComposerSendButton: Equatable {
     }
 
     var choices: [StreamingSendBehavior] {
-        guard runningBehavior != nil, !queuesStagedFilesOnly else { return [] }
+        guard runningBehavior != nil, !onlyQueues else { return [] }
         return stagedFilesDropSteer ? [.queue, .interrupt] : [.steer, .queue, .interrupt]
     }
 

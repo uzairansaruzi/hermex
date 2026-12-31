@@ -596,10 +596,10 @@ struct ChatView: View {
         viewModel.endFollowUp(id)
     }
 
-    private func sendFollowUp(_ id: UUID, behavior: StreamingSendBehavior) async {
+    private func sendFollowUp(_ id: UUID) async {
         prepareTranscriptForExplicitSend()
         let startsTurn = viewModel.activeStreamID == nil
-        guard await viewModel.sendFollowUp(id, behavior: behavior) else { return }
+        guard await viewModel.sendFollowUp(id) else { return }
         AppHaptics.play(.light)
         if dismissKeyboardAfterSend, isOnScreen { composerIsFocused = false }
         if startsTurn {
@@ -676,9 +676,9 @@ struct ChatView: View {
             mentionAvatars: viewModel.hermesBotChat?.settings.avatars ?? [:],
             filePathSearch: viewModel.filePathSearch,
             uploadAttachmentErrorMessage: viewModel.uploadAttachmentErrorMessage,
-            steerFailure: viewModel.steerFailureMessage.map { message in
+            steerFailure: followUp != nil ? nil : viewModel.steerFailureMessage.map { message in
                 ComposerRetryableStatus(message: message) {
-                    Task { await sendDraftMessage(behavior: .steer, followUpID: followUp?.id) }
+                    Task { await sendDraftMessage(behavior: .steer, followUpID: nil) }
                 }
             },
             streamingSendBehavior: streamingSendBehavior,
@@ -3191,7 +3191,7 @@ struct ChatView: View {
         guard !attachmentSendInProgress, !viewModel.isUploadingAttachment else { return }
         viewModel.clearSteerFailure()
         if let followUpID {
-            await sendFollowUp(followUpID, behavior: behavior ?? streamingSendBehavior)
+            await sendFollowUp(followUpID)
             return
         }
         let submittedContent = ComposerDraftContent(text: draftMessage, quotes: draftQuotes)
