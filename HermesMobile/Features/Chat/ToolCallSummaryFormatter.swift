@@ -76,7 +76,7 @@ enum ToolCallSummaryFormatter {
             return ToolCallLogRow(
                 icon: "questionmark.bubble",
                 summary: String(localized: "Asked \(clarify.exchanges.count) questions"),
-                detail: compacted("\(first.question) · \(first.answerText ?? String(localized: "No answer"))"),
+                detail: compacted("\(first.question) · \(first.answerText)"),
                 status: rowStatus,
                 diffCounts: nil,
                 clarify: clarify
