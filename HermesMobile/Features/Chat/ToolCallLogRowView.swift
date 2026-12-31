@@ -351,11 +351,13 @@ struct ClarifyAnswerLineView: View {
 
 struct ChatFollowUpOffers: Equatable {
     let questions: [MissedQuestions.Question]
+    let asksAgain: Bool
     let isPaused: Bool
     let model: ChatViewModel
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.model === rhs.model && lhs.isPaused == rhs.isPaused && lhs.questions == rhs.questions
+            && lhs.asksAgain == rhs.asksAgain
     }
 }
 

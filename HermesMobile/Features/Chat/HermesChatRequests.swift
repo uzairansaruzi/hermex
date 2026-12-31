@@ -66,7 +66,10 @@ import Observation
     private(set) var connectionResolution: BotRequestResolution?
     private(set) var answeringRequestID: String?
     private(set) var errorMessage: String?
-    private(set) var withdrawal: BotRequestWithdrawal?
+    private(set) var withdrawal: BotRequestWithdrawal? {
+        didSet { if withdrawal != oldValue { withdrawalDidChange?() } }
+    }
+    @ObservationIgnored var withdrawalDidChange: (() -> Void)?
     @ObservationIgnored private(set) var approvalsSeen = 0
     private(set) var approvalBypass = false
     private(set) var approvalMode: String?

@@ -201,16 +201,23 @@ struct MissedQuestions: Equatable {
               let call = group.toolCalls.last(where: ClarifyResult.isClarify),
               let result = ClarifyResult(toolCall: call), result.outcome == .timedOut else { return nil }
         let batch = Batch(id: call.id, callID: call.callID)
-        questions = result.lines(toolCallID: call.presentationID).compactMap { line in
+        let texts = result.exchanges.map(\.question)
+        questions = result.lines(toolCallID: call.presentationID).enumerated().compactMap { index, line in
             guard line.exchange.wasMissed, !ChatFollowUp.showsCredential(line.exchange.question) else { return nil }
-            return Question(id: line.id, batch: batch, text: line.exchange.question,
+            let isRepeated = texts.count { $0 == texts[index] } > 1
+            let position = texts[...index].count { $0 == texts[index] }
+            return Question(id: line.id, batch: batch, text: isRepeated ? "\(texts[index]) (\(position))" : texts[index],
                             choices: line.exchange.choices.filter { !ChatFollowUp.showsCredential($0) })
         }
         guard !questions.isEmpty else { return nil }
         isOnlyBatchWithItsCallID = (completed + [live]).flatMap(\.toolCalls)
             .count { $0.callID == call.callID && ClarifyResult.isClarify($0) } == 1
         guard let anchor = group.anchorMessageID else {
-            laterPrompts = []
+            laterPrompts = call.rowID.map { row in
+                messages.filter { ($0.rowID ?? .max) > row }.compactMap { message in
+                    message.sentPromptText.map { Prompt(messageID: message.messageId, text: $0) }
+                }
+            } ?? []
             return
         }
         guard let start = messages.indices.last(where: {
@@ -233,6 +240,13 @@ struct MissedQuestions: Equatable {
 
     func isOpen(_ question: Question, queued: [String], excluding messageID: String?) -> Bool {
         open(queued: queued, excluding: messageID).contains { $0.text == question.text && isSameBatch($0.batch, as: question.batch) }
+    }
+
+    func saved(_ question: Question) -> Question? {
+        guard question.batch.id == question.batch.callID else { return nil }
+        return questions.first {
+            $0.text == question.text && $0.batch.id != $0.batch.callID && isSameBatch($0.batch, as: question.batch)
+        }
     }
 
     private func isSameBatch(_ current: Batch, as prepared: Batch) -> Bool {
@@ -279,11 +293,12 @@ struct ChatFollowUp: Equatable, Identifiable {
     }
 
     let id = UUID()
-    let target: Target
+    var target: Target
     let title: String
     var text: String
     var isSending = false
     var lostSend: LostSend?
+    var isFromReplacedChat = false
 
     init(answering question: MissedQuestions.Question, choice: String) {
         self.init(answering: question, response: Self.quotable(choice))
@@ -295,8 +310,8 @@ struct ChatFollowUp: Equatable, Identifiable {
         text = String(localized: "For “\(Self.quotable(question.text))”, use \(response).")
     }
 
-    init(newApprovalAfter mark: PromptMark, requestsSeen: Int) {
-        target = .approval(requestsSeen: requestsSeen, after: mark)
+    init(askingAgainFor expired: Target) {
+        target = expired
         title = String(localized: "Expired approval")
         text = String(localized: "Please send a new approval request for the action whose approval timed out, only if it is still needed. Do not run it before I approve.")
     }
@@ -313,6 +328,9 @@ struct ChatFollowUp: Equatable, Identifiable {
     }
 
     private static let credentialShapes = [
+        #"(?<![A-Za-z0-9])(?:gh[pousr]_|pplx-|fc-|[sr]k_(?:live|test)_|hf_|r8_|npm_|do[op]_v1_|exa_|gsk_|syt_|retaindb_|hsk-|mem0_|brv_|ntn_|glsa_)[A-Za-z0-9]{10,}"#,
+        #"(?<![A-Za-z0-9])(?:(?:ctx7)?sk-|sk_|github_pat_|xapp-|xox[baprs]-|fal_|bb_live_|pypi-|tvly-|GOCSPX-|pk-lf-|GR1348941|gl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|soat|ffct|wt)-)[A-Za-z0-9_-](?:\.?[A-Za-z0-9_-]){7,}"#,
+        #"(?<![A-Za-z0-9])(?:(?:AIza|ya29\.|1//0|gAAAA|am_|xai-|fw[-_]|fpk_|SG\.|AQ\.|glc_eyJ|eyJ)[A-Za-z0-9_.-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16})"#,
         #"(?<![A-Za-z0-9])(?:(?:ctx7)?sk-|[srg]s?k_|gh[pousr]_|github_pat_|xapp-|xox[baprs]-|AIza|GOCSPX-|ya29\.|AQ\.|1//0|AKIA|ASIA|SG\.|hf_|r8_|npm_|pypi-|do[op]_v1_|gl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|soat|ffct|wt)-|gl(?:sa|c)_|pplx-|fal_|fc-|bb_live_|gAAAA|am_|tvly-|exa_|syt_|retaindb_|hsk-|mem0_|brv_|xai-|ntn_|fw[-_]|fpk_|pk-lf-|eyJ)(?=[A-Za-z0-9_.-]*[0-9])[A-Za-z0-9_.-]{10,}"#,
         #"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,}"#,
         #"(?i)(?:api[_-]?key|access[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|passphrase|pwd|_pass|_pw|credential|auth)["']?\s*=\s*["']?[^\s"'$<{]"#,

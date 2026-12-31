@@ -122,6 +122,9 @@ final class ClarifyResultTests: XCTestCase {
         XCTAssertEqual(open([missed], later: ["For “Which Region?”, use the one from Color?"]), ["Region?", "Color?"])
         XCTAssertEqual(open([missed], later: ["For “Region?”, use Oregon.\n\nFor “Color?”, use red."]), ["Which Region?"])
         XCTAssertEqual(open([missed], later: ["Never mind"]), [])
+
+        let twins = batch("c3", [("Region?", "unanswered"), ("Region?", "unanswered")], outcome: "timed_out")
+        XCTAssertEqual(open([twins], later: ["For “Region? (2)”, use Oregon."]), ["Region? (1)"])
     }
 
     func testAMissedQuestionNeverOffersACredential() {
@@ -129,7 +132,7 @@ final class ClarifyResultTests: XCTestCase {
                         "https://example.com/a?page=2", "@scope/pkg@1.2.3", "2e0157dd930767521e3f9ed1a7f61a7b59a0576d", "MAX_TOKENS=4096"]
         let secrets = ["Use sk-proj-abc123DEF456ghi789", "https://ada:hunter2@example.com/x", "postgres://:hunter2@db/app",
                        "API_KEY=abcdef", "password: hunter2", "curl -H 'Authorization: Bearer abcdef1234567890'",
-                       "deploy --token abc123def", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4"]
+                       "deploy --token abc123def", "ghp_abcdefghijKLMNOPQRSTuvwxyzABCDEFGHIJ", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4"]
         func offered(_ question: String, _ choices: [String]) -> [MissedQuestions.Question] {
             let result = JSONValue.object(["outcome": .string("timed_out"), "responses": .array([.object([
                 "question": .string(question), "choices_offered": .array(choices.map(JSONValue.string)),
