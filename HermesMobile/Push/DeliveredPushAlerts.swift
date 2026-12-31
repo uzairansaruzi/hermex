@@ -2,11 +2,23 @@ import CryptoKit
 import Foundation
 import UserNotifications
 
+struct HistoryReadStart: Equatable {
+    let date: Date
+    let instant: ContinuousClock.Instant
+
+    static var now: Self { Self(date: Date(), instant: .now) }
+
+    var clockWentBackSince: Bool {
+        let elapsed = (ContinuousClock.now - instant) / .seconds(1)
+        return Date().timeIntervalSince(date) < elapsed - 1
+    }
+}
+
 struct PushReadMark: Equatable {
     let server: URL
     let profile: String
     let sessionID: String
-    let through: Date
+    let through: HistoryReadStart
 }
 
 struct DeliveredPushAlert {
@@ -87,17 +99,19 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
     }
 
     func clearReplies(_ mark: PushReadMark) {
-        clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID, .repliesRead(through: mark.through))
+        clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID, .repliesRead(through: mark.through.date), since: mark.through)
     }
 
-    func clearRequests(server: URL, profile: String, sessionID: String, finished calls: Set<String>, by date: Date,
+    func clearRequests(server: URL, profile: String, sessionID: String, finished calls: Set<String>, by read: HistoryReadStart,
                        stillOpen: Set<String>) {
         guard !calls.isEmpty, !PushAlertMatch.requestKinds.isSubset(of: stillOpen) else { return }
-        clear(server: server, profile: profile, sessionID: sessionID, .callsFinished(calls, by: date, stillOpen: stillOpen))
+        clear(server: server, profile: profile, sessionID: sessionID, .callsFinished(calls, by: read.date, stillOpen: stillOpen),
+              since: read)
     }
 
-    private func clear(server: URL, profile: String, sessionID: String, _ evidence: PushAlertMatch.Evidence) {
-        guard let pairing = pairing(server) else { return }
+    private func clear(server: URL, profile: String, sessionID: String, _ evidence: PushAlertMatch.Evidence,
+                       since read: HistoryReadStart) {
+        guard !read.clockWentBackSince, let pairing = pairing(server) else { return }
         let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
         let match = PushAlertMatch(keys: keys, profile: profile, sessionID: sessionID, evidence: evidence)
         store.removeDelivered(where: match.covers)

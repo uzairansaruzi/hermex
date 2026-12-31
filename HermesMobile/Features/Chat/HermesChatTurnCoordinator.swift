@@ -191,7 +191,7 @@ struct HermesLostTurn: Equatable {
     @ObservationIgnored private var turnToolIDs: Set<String> = []
     private(set) var readMark: PushReadMark?
     @ObservationIgnored private let pushAlerts: DeliveredPushAlerts?
-    @ObservationIgnored private var newestReadBeganAt = Date.distantPast
+    @ObservationIgnored private var newestReadBeganAt: HistoryReadStart?
 
     init(engine: HermesConversation, botChatRoot: String? = nil, lineageRoot: String? = nil,
          openedBot: BotProfile? = nil,
@@ -1084,7 +1084,7 @@ struct HermesLostTurn: Equatable {
     }
 
     private func settleAlertsFromHistory() {
-        guard historyFailure == nil, !history.rows.isEmpty, let key = engine.storedKey else { return }
+        guard historyFailure == nil, !history.rows.isEmpty, let newestReadBeganAt, let key = engine.storedKey else { return }
         let profile = engine.target.profile
         readMark = PushReadMark(server: engine.server, profile: profile, sessionID: key, through: newestReadBeganAt)
         pushAlerts?.clearRequests(server: engine.server, profile: profile, sessionID: key,
@@ -1604,7 +1604,7 @@ struct HermesLostTurn: Equatable {
     private var isIdle: Bool { activeStreamID == nil && submitsInFlight == 0 }
 
     private func readNewestRows(attempt: Int, through startedAt: Double? = nil, opensSettledChat: Bool = false) async {
-        let turns = turnsStarted, beganAt = Date()
+        let turns = turnsStarted, beganAt = HistoryReadStart.now
         do {
             let fresh = opensSettledChat ? try await openingRows(attempt: attempt)
                 : try await newestRows(attempt: attempt, through: startedAt)
@@ -1628,7 +1628,7 @@ struct HermesLostTurn: Equatable {
     }
 
     private func refreshHistory(after startedAt: Double?, receipt: SavedTurn?, replacing liveReplyID: String?) {
-        let attempt = engine.generation, turns = turnsStarted, beganAt = Date()
+        let attempt = engine.generation, turns = turnsStarted, beganAt = HistoryReadStart.now
         historyRefresh?.cancel()
         historyRefresh = Task { [weak self] in
             guard let fresh = try? await self?.settledRows(adding: receipt, attempt: attempt, turns: turns), let self,
@@ -1700,7 +1700,7 @@ struct HermesLostTurn: Equatable {
         let attempt = engine.generation, turns = turnsStarted
         do {
             if historyRead.turns != turns || !isIdle || history.needsRecount {
-                let beganAt = Date()
+                let beganAt = HistoryReadStart.now
                 let fresh = try await newestRows(attempt: attempt)
                 if turns == turnsStarted, isIdle {
                     history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
@@ -1708,6 +1708,7 @@ struct HermesLostTurn: Equatable {
                     newestReadBeganAt = beganAt
                     historyFailure = nil
                     delegate?.hermesReplaceTranscript(historyTranscript())
+                    settleAlertsFromHistory()
                     guard history.hasOlder else { return false }
                 } else if !history.countNewer(in: fresh.rows) {
                     return false

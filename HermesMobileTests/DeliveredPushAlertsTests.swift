@@ -32,12 +32,20 @@ import XCTest
         ]
         let before = tray.identifiers
 
-        let mark = PushReadMark(server: server, profile: "default", sessionID: "tip", through: opened)
+        let mark = PushReadMark(server: server, profile: "default", sessionID: "tip",
+                                through: HistoryReadStart(date: opened, instant: .now))
         DeliveredPushAlerts(store: tray) { _ in nil }.clearReplies(mark)
         XCTAssertEqual(tray.identifiers, before, "an unpaired server owns no alert")
 
         alerts().clearReplies(mark)
         XCTAssertEqual(tray.identifiers, before.filter { $0 != "read" })
+    }
+
+    func testAReadFromBeforeTheClockWentBackClearsNothing() throws {
+        tray.alerts = [try alert("arrived after the clock went back", at: Date())]
+        let beforeTheChange = HistoryReadStart(date: Date(timeIntervalSinceNow: 600), instant: .now)
+        alerts().clearReplies(PushReadMark(server: server, profile: "default", sessionID: "tip", through: beforeTheChange))
+        XCTAssertEqual(tray.identifiers, ["arrived after the clock went back"])
     }
 
     func testAFinishedCallClearsItsRequestAlertUnlessThatKindIsStillOpen() throws {
@@ -98,7 +106,7 @@ import XCTest
         wire.beforeMessages = { arrivedWhileLoading = Date() }
         let (turn, model) = await open(wire)
         let through = try XCTUnwrap(turn.readMark?.through)
-        XCTAssertLessThan(through, try XCTUnwrap(arrivedWhileLoading))
+        XCTAssertLessThan(through.date, try XCTUnwrap(arrivedWhileLoading))
 
         model.suspendStreamForBackground()
         XCTAssertNil(turn.readMark)
@@ -124,7 +132,7 @@ import XCTest
     }
 
     private func clearRequests(stillOpen: Set<String>) {
-        alerts().clearRequests(server: server, profile: "default", sessionID: "tip", finished: ["call-1"], by: opened,
+        alerts().clearRequests(server: server, profile: "default", sessionID: "tip", finished: ["call-1"], by: HistoryReadStart(date: opened, instant: .now),
                                stillOpen: stillOpen)
     }
 

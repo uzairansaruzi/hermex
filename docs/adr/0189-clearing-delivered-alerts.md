@@ -6,7 +6,7 @@ Area: push
 
 Two Profiles can hold the same session key, and the Profile travels only inside the sealed preview. `PushAlertMatch` therefore opens the preview with the pairing stored now for the chat's server and compares the Profile, the install hash and the session's current stored key. An alert with previews off, a preview the relay dropped for size, no Profile, or a preview sealed for an earlier pairing stays, because nothing on the phone can say whose it is. An empty sealed Profile is the default one: the plugin writes `""` for it.
 
-Two entries for the same host (LAN and a tunnel) share an install, so reading the chat through either clears its alert. An alert from an earlier compression segment names a different session key and stays, as do subagent, webui and local alerts.
+Two entries for the same host (LAN and a tunnel) share an install, so reading the chat through either clears its alert. An alert from an earlier compression segment names a different session key and stays, as do webui and local alerts. A subagent has its own session key, so its alert clears only when that subagent's own chat is read, never when its parent is.
 
 Lives in: `HermesMobile/Push/DeliveredPushAlerts.swift`
 
@@ -15,6 +15,8 @@ Lives in: `HermesMobile/Push/DeliveredPushAlerts.swift`
 The push carries no send time, so the phone compares its own delivery time with the moment its newest successful transcript read began (`newestReadBeganAt`). A reply alert delivered before then is about a turn the host had already saved, so the loaded chat includes it. One delivered later may not be, and stays. Using the end of the read instead would clear a reply that arrived during it.
 
 Attaching isn't reading. A continuous reattach replays only the events of the phone's own gateway and keeps the old rows, so a reply written by another process would be missing from the chat. The mark then keeps its old date until history is read again, usually when a replayed or live turn finishes. An empty transcript proves nothing either: a missing session also answers with no rows.
+
+The mark can outlive a change to the phone's clock. If the clock goes back, an alert that arrives later can look older than the read. `HistoryReadStart` keeps a monotonic instant beside the date, and a read from before such a change clears nothing until history is read again.
 
 `HermesChatTurnCoordinator.readMark` is dropped on leaving. `PushPresenceModifier` acts on it only while the chat is visible, the scene active and the app unlocked. Only `reply` alerts count as read. A `turn_error` stays.
 
