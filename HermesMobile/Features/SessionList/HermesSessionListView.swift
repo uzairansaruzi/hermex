@@ -379,6 +379,7 @@ struct HermesSessionListView: View {
             deleteSession: { session in Task { await delete(session) } },
             deleteProject: { project in Task { _ = await viewModel.delete(project) } }
         ))
+        .onChange(of: showsCronSessions, initial: true) { viewModel.showScheduled(showsCronSessions) }
         .task {
             guard !Task.isCancelled else { return }
             await viewModel.listReaders.enter(listOwner) { [viewModel, modelContext] in

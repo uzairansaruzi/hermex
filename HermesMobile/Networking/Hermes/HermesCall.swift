@@ -56,7 +56,7 @@ enum HermesCall: Equatable, Sendable {
     case approvalPending(sessionID: String)
     case sessionMostRecent(profile: String)
     case setupStatus(profile: String)
-    case inboxList(profile: String)
+    case inboxList(profile: String, limit: Int = HermesCall.inboxLimit)
     case inboxRead(profile: String, sessionID: String, read: Bool)
 
     case sessionNew(profile: String, cwd: String? = nil, model: Model? = nil)
@@ -498,8 +498,8 @@ enum HermesCall: Equatable, Sendable {
         case .sessionMostRecent(let profile), .displayStatus(let profile), .displayStart(let profile),
              .subagentRoster(let profile), .setupStatus(let profile):
             return ["profile": .string(profile)]
-        case .inboxList(let profile):
-            return ["profile": .string(profile), "limit": .number(Double(Self.inboxLimit))]
+        case .inboxList(let profile, let limit):
+            return ["profile": .string(profile), "limit": .number(Double(limit))]
         case .inboxRead(let profile, let sessionID, let read):
             return ["profile": .string(profile), "session_id": .string(sessionID), "read": .bool(read)]
         case .displayStop(let profile, let force):
@@ -753,7 +753,7 @@ enum HermesCall: Equatable, Sendable {
              .subagentRoster(let profile), .setupStatus(let profile): valid = !profile.isEmpty
         case .sessionNew(let profile, let cwd, let model):
             valid = !profile.isEmpty && cwd?.isEmpty != true && model?.isAdmissible != false
-        case .inboxList(let profile): valid = !profile.isEmpty
+        case .inboxList(let profile, let limit): valid = !profile.isEmpty && (1...Self.inboxLimit).contains(limit)
         case .inboxRead(let profile, let sessionID, _): valid = !profile.isEmpty && !sessionID.isEmpty
         case .sessionCompress(let runtime, let focus, let profile):
             valid = !runtime.isEmpty && !profile.isEmpty && focus?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true

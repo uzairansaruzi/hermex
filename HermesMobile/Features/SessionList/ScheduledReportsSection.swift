@@ -31,14 +31,14 @@ struct ScheduledReportsSection: View {
             failure(profile)
         }
         if reports.isEmpty && viewModel.reports.failedProfiles.isEmpty {
-            if !query.isEmpty {
-                empty(String(localized: "No matching sessions"))
-            } else if viewModel.reports.hasRead {
-                empty(filter == .unread ? String(localized: "No unread reports") : String(localized: "No delivered reports"))
-            } else {
+            if !viewModel.reports.hasRead {
                 ProgressView()
                     .frame(maxWidth: .infinity, minHeight: 88)
                     .sessionsScreenListRow()
+            } else if !query.isEmpty {
+                empty(String(localized: "No matching sessions"))
+            } else {
+                empty(filter == .unread ? String(localized: "No unread reports") : String(localized: "No delivered reports"))
             }
         }
     }

@@ -69,6 +69,10 @@ struct HermesReportList: Equatable {
         lists[owner.profile]?.reports.contains { $0.id == owner } == true
     }
 
+    func hasReports(in profile: String) -> Bool? {
+        failedProfiles.contains(profile) ? nil : lists[profile].map { !$0.reports.isEmpty }
+    }
+
     func settle(_ owner: HermesSessionOwner, unread: Bool) {
         settledWrites += 1
         lists[owner.profile]?.settle(owner, unread: unread)

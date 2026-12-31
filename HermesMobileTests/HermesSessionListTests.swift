@@ -222,6 +222,52 @@ import Observation
         XCTAssertTrue(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false))
     }
 
+    func testReportsPastTheLoadedPagesKeepScheduledReachableWithoutRepeatedLookups() async {
+        let wire = HermesSessionListWire()
+        for profile in ["default", "research"] {
+            wire.pages[profile] = [0: HermesSessionPage(rows: (0..<100).map { HermesSessionRow(id: "\(profile)-\($0)") })]
+        }
+        wire.inbox["default"] = [.init(key: "replied", deliveredAt: 1)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        let showsScheduled = {
+            list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false)
+        }
+        let lookups = { wire.requested.filter { $0.method == "inbox.list" }.map(\.profile) }
+
+        await list.openHermes()
+        await waitUntil("the report was found") { showsScheduled() }
+        XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).totalScheduledCount, 0)
+
+        await list.selectHermesProfile("research")
+        await waitUntil("the empty Inbox was asked") { lookups().count == 2 }
+        await list.openHermes()
+        XCTAssertFalse(showsScheduled())
+
+        await list.selectHermesProfile("default")
+        await list.openHermes()
+        XCTAssertTrue(showsScheduled())
+        XCTAssertEqual(lookups(), ["default", "research"])
+
+        wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "new", source: "cron")], total: 1)]
+        await list.openHermes()
+        await list.selectHermesProfile("research")
+        await list.openHermes()
+        XCTAssertEqual(lookups().count, 2, "a run in one Profile leaves the other's answer alone")
+
+        wire.failingInboxes = ["research"]
+        await list.refreshHermes()
+        await waitUntil("the refresh asked again") { lookups().count == 3 }
+        await list.openHermes()
+        XCTAssertEqual(lookups().count, 3, "a failed lookup waits for a reconnect or a refresh")
+
+        wire.failingInboxes = []
+        wire.inbox["research"] = [.init(key: "later", deliveredAt: 2)]
+        list.closeHermes()
+        await list.openHermes()
+        await waitUntil("the reconnect asked again") { showsScheduled() }
+    }
+
     func testAReportIsReadOnlyOnceItsChatOpensAndARefusedMarkRollsBack() async throws {
         let wire = HermesSessionListWire()
         wire.inbox["default"] = [.init(key: "run", deliveredAt: 1)]

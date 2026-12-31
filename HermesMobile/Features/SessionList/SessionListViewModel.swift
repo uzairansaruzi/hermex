@@ -183,6 +183,10 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesOpeningRuns: Set<HermesSessionOwner> = []
     @ObservationIgnored private var hermesReportsTask: Task<Void, Never>?
     @ObservationIgnored private var hermesReadsReports = true
+    @ObservationIgnored private var hermesReportLookup: Task<Void, Never>?
+    private var hermesHasReports: [String: Bool] = [:]
+    @ObservationIgnored private var hermesFailedLookups: Set<String> = []
+    @ObservationIgnored private var hermesShowsScheduled = true
     @ObservationIgnored private var hermesWire: (any BotTransport)?
     @ObservationIgnored private var hermesConnectingWire: (any BotTransport)?
     @ObservationIgnored private var hermesIsListening = false
@@ -343,6 +347,7 @@ final class SessionListViewModel {
         } else {
             scheduledTotal = live ? hermesScheduledTotal : sessions.filter { $0.isCronSession && $0.archived != true }.count
         }
+        let hasUnlistedReports = scheduledTotal == 0 && hermesListedProfiles.contains { hermesHasReports[$0] == true }
         return ScheduledSessionGroups(
             partitioning: visibleSessions(
                 searchText: searchText,
@@ -352,7 +357,7 @@ final class SessionListViewModel {
                 draftRows: draftRows
             ),
             totalScheduledCount: scheduledTotal,
-            hasMoreScheduledPages: live && automatedVisibility.showsCron && hasMoreScheduledSessions,
+            hasMoreScheduledPages: live && automatedVisibility.showsCron && (hasMoreScheduledSessions || hasUnlistedReports),
             needsInput: liftsWaiting ? { [.input, .approval].contains(self.attentionState(for: $0)) } : nil
         )
     }
@@ -777,6 +782,7 @@ final class SessionListViewModel {
     private func startReportsRead(_ wire: any BotTransport) {
         let profiles = hermesListedProfiles
         guard reports.isShowing, hermesReadsReports, !profiles.isEmpty else { return }
+        stopReportLookup()
         hermesReportsTask?.cancel()
         hermesReportsTask = Task { [weak self] in
             guard let reports = self?.reports else { return }
@@ -784,6 +790,50 @@ final class SessionListViewModel {
             guard let self, !Task.isCancelled, self.hermesWire === wire else { return }
             self.hermesReportsTask = nil
             if !supported { self.hermesReadsReports = false }
+            for profile in profiles {
+                if let found = reports.hasReports(in: profile) { self.hermesHasReports[profile] = found }
+            }
+        }
+    }
+
+    func showScheduled(_ shows: Bool) {
+        hermesShowsScheduled = shows
+        guard shows else { return stopReportLookup() }
+        if hasReadHermes, let wire = hermesWire, wire !== hermesConnectingWire { lookForUnlistedReports(wire) }
+    }
+
+    private func stopReportLookup() {
+        hermesReportLookup?.cancel()
+        hermesReportLookup = nil
+    }
+
+    private func lookForUnlistedReports(_ wire: any BotTransport) {
+        guard hermesScheduledTotal == 0 else {
+            for profile in hermesListedProfiles where hermesHasReports[profile] == false {
+                let listsRuns = hermesScheduledPages[profile].totalCount > 0
+                    || sessions.contains { $0.profile == profile && $0.isCronSession }
+                if listsRuns { hermesHasReports[profile] = nil }
+            }
+            return stopReportLookup()
+        }
+        let profiles = hermesListedProfiles
+        guard hermesShowsScheduled, hermesPages.hasMore, hermesReadsReports, !reports.isShowing, hermesReportLookup == nil,
+              !profiles.contains(where: { hermesHasReports[$0] == true }) else { return }
+        let unasked = profiles.filter { hermesHasReports[$0] == nil && !hermesFailedLookups.contains($0) }
+        guard !unasked.isEmpty else { return }
+        hermesReportLookup = Task { [weak self] in
+            for profile in unasked {
+                var found: Bool?, supported = true
+                do {
+                    let reply = try await wire.call(.inboxList(profile: profile, limit: 1))
+                    found = try !HermesReportList(reply, profile: profile).reports.isEmpty
+                } catch { supported = error as? BotFailure != .rejected(-32601) }
+                guard let self, !Task.isCancelled, self.hermesWire === wire else { return }
+                if !supported { self.hermesReadsReports = false; break }
+                if let found { self.hermesHasReports[profile] = found } else { self.hermesFailedLookups.insert(profile) }
+                if found == true { break }
+            }
+            self?.hermesReportLookup = nil
         }
     }
 
@@ -1851,6 +1901,7 @@ final class SessionListViewModel {
         hermesProjectsReadTask?.cancel(); hermesProjectsReadTask = nil; hermesProjectsReadWanted = false
         hermesArchivedCountTask?.cancel(); hermesArchivedCountTask = nil
         hermesReportsTask?.cancel(); hermesReportsTask = nil
+        stopReportLookup(); hermesFailedLookups = []
         hermesReadSerial += 1
         isLoading = false; isLoadingMoreSessions = false; isLoadingMoreScheduledSessions = false
         hermesWire?.close(); hermesWire = nil; hermesConnectingWire = nil
@@ -1861,6 +1912,8 @@ final class SessionListViewModel {
 
     func refreshHermes(modelContext: ModelContext? = nil) async {
         if activeRemoteSearchQuery?.isEmpty == false { hermesSearchAwaitsConnect = true }
+        stopReportLookup()
+        hermesHasReports = hermesHasReports.filter(\.value); hermesFailedLookups = []
         await openHermes(modelContext: modelContext)
         await hermesReportsTask?.value
     }
@@ -1986,6 +2039,8 @@ final class SessionListViewModel {
             }
             await runAwaitedHermesSearch()
             await rest
+            guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
+            lookForUnlistedReports(wire)
         } catch {
             guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
             if error as? BotFailure == .stale { return dropHermes(error) }
@@ -2210,6 +2265,7 @@ final class SessionListViewModel {
         sessions = []; hasMoreSessions = false; isLoadingMoreSessions = false; isViewingCachedData = false
         hermesUnreadMarks = [:]; hermesReturnedFrom = [:]
         hermesReportsTask?.cancel(); hermesReportsTask = nil
+        stopReportLookup()
         reports.clear()
         projects = []; hermesProjectOwners = [:]; hermesProjectsRead = false; archivedCount = nil
         clearHermesSearchMatches()
@@ -2250,6 +2306,7 @@ final class SessionListViewModel {
         sessions = []; hasMoreSessions = false; isViewingCachedData = false
         hermesUnreadMarks = [:]; hermesReturnedFrom = [:]
         hermesReportsTask?.cancel(); hermesReportsTask = nil
+        stopReportLookup()
         reports.clear()
         projects = []; hermesProjectOwners = [:]; hermesProjectsRead = false; archivedCount = nil
         clearHermesSearchMatches()
