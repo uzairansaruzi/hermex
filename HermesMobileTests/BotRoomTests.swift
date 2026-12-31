@@ -889,6 +889,32 @@ import XCTest
         XCTAssertEqual(action(nil).approval?.choices, [.once, .deny])
     }
 
+    func testARoomScheduleBatchCanOnlyBeDeniedAndOnlyWhenTheHostOffersDeny() {
+        func action(jobs: BotJSON, choices: BotJSON?) -> BotRoomAction {
+            var body: [String: BotJSON] = ["description": .string("Schedule these jobs?"), "jobs": jobs]
+            if let choices { body["choices"] = choices }
+            return BotRoomAction(.object(["kind": .string("approval"), "member_id": .string("chief"),
+                "task_id": .string("task:1"), "execution_generation": .number(1), "request_id": .string("approval:1"),
+                "approval": .object(body)]))
+        }
+        let ordinary = BotJSON.array([.string("once"), .string("deny")])
+        let row = BotJSON.object(["index": .number(1), "name": .string("Digest"), "summary": .string("Daily")])
+        for jobs: BotJSON in [.array([row]), .array([]), .string("unreadable")] {
+            for choices in [ordinary, nil] {
+                let batch = action(jobs: jobs, choices: choices)
+                XCTAssertEqual(batch.approval?.choices, [.deny], "\(jobs)")
+                XCTAssertNil(batch.call(roomID: "fixture-room", choice: .once), "\(jobs)")
+                XCTAssertNotNil(batch.call(roomID: "fixture-room", choice: .deny), "\(jobs)")
+            }
+            for excluded: BotJSON in [.array([.string("once")]), .array([])] {
+                let batch = action(jobs: jobs, choices: excluded)
+                XCTAssertFalse(batch.isAnswerable, "\(jobs)")
+                XCTAssertNil(batch.call(roomID: "fixture-room", choice: .deny), "\(jobs)")
+            }
+        }
+        XCTAssertEqual(action(jobs: .null, choices: ordinary).approval?.choices, [.once, .deny])
+    }
+
     func testStaleApprovalFailsAtActualWriteAndRejectsPermanentChoices() async throws {
         let wire = RoomWire(); wire.driverStatus = RoomFixture.status(actions: [RoomFixture.approval])
         let reader = makeReader(wire); await reader.open()

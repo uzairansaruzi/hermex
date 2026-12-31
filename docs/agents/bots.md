@@ -554,7 +554,13 @@ refuses `include` on any other approval; Deny omits it. `HermesChatRequests` kee
 with the exact request, so a reconnect restores it and a changed proposal starts again with every
 Task kept, as Desktop does. A job without a readable, unique, positive `index` is never listed or sent, and
 the card then shows the host's whole description. "Skip all this session" is not offered, because
-YOLO never covers schedule cards. A room approval drops `jobs`: `groups.approve` has no `include`.
+YOLO never covers schedule cards.
+
+In a room the same batch can only be denied, because `groups.approve` has no `include`. A canonical
+host refuses that allow; a legacy one reads the missing `include` as every job and saves them all.
+`BotRoomAction` therefore offers Deny alone whenever `jobs` is present and not null, readable or not,
+and the card cannot be answered at all when the host's `choices` list leaves out `deny`.
+
 The shapes are verified against `gateway/session_pending_controls.py`,
 `tools/cronjob_turn_proposals.py` and `tui_gateway/contracts/prompt_voice.py` at `d8778557`.
 
