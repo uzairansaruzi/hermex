@@ -752,7 +752,7 @@ struct MessageComposerView: View {
             selectedPhotos = []
             photoImportError = nil
             restoresFocusAfterDictation = false
-            voiceInput.stopBeforeSubmittingDraft()
+            voiceInput.leaveComposer()
             cancelVoiceNote()
             voiceNoteRecorder.dismissError()
             voiceInput.dismissError()
@@ -993,7 +993,7 @@ struct MessageComposerView: View {
         .onDisappear {
             selectedPhotos = []
             restoresFocusAfterDictation = false
-            voiceInput.stopBeforeSubmittingDraft()
+            voiceInput.leaveComposer()
             cancelVoiceNote()
             cancelScheduledSendChoices()
             cardFallback?.cancel()
@@ -1033,6 +1033,7 @@ struct MessageComposerView: View {
 
     private var usesCardLayout: Bool {
         isExpanded || followUp != nil || !pendingAttachments.isEmpty || !draftMessage.isEmpty
+            || voiceInput.failedTake != nil
     }
 
     private var canExpandDraft: Bool {
@@ -1136,7 +1137,16 @@ struct MessageComposerView: View {
             .padding(.vertical, usesCardLayout ? 0 : pillInset)
 
             if showsCard {
-                if isDictating { ComposerDictationPreview(voiceInput: voiceInput) }
+                if isDictating {
+                    ComposerDictationPreview(voiceInput: voiceInput)
+                } else if let take = voiceInput.failedTake {
+                    ComposerFailedTakeStrip(
+                        take: take,
+                        canRetry: !isReadOnly && !isSending,
+                        onDiscard: voiceInput.discardFailedTake,
+                        onRetry: { voiceInput.retryFailedTake(draftState: voiceDraftState, updateDraft: updateVoiceDraft) }
+                    )
+                }
 
                 Group {
                     if isDictating {
@@ -1366,9 +1376,7 @@ struct MessageComposerView: View {
     private func pickSendBehavior(_ behavior: StreamingSendBehavior) {
         closeSendChoices()
         guard sendChoices.contains(behavior) else { return }
-        if voiceInput.isListening {
-            voiceInput.stopBeforeSubmittingDraft()
-        }
+        voiceInput.prepareToSubmitDraft()
         onSend(behavior)
     }
 
@@ -1865,9 +1873,7 @@ struct MessageComposerView: View {
         if showsStopButton {
             onCancel()
         } else {
-            if voiceInput.isListening {
-                voiceInput.stopBeforeSubmittingDraft()
-            }
+            voiceInput.prepareToSubmitDraft()
             onSend(sendButton.runningBehavior)
         }
     }
@@ -1918,17 +1924,20 @@ struct MessageComposerView: View {
             UIApplication.shared.sendAction(#selector(ComposerChipTextView.resignForDictation), to: nil, from: nil, for: nil)
             isFocused = false
         }
-        let start = voiceInput.scheduleToggle(
-            draftState: { ComposerVoiceDraftState(text: draftMessage, selection: composerSelection) },
-            updateDraft: { update in
-                editDraft(update.text)
-                composerSelection = composerSelection.moved(to: update.caret)
-            }
-        )
+        let start = voiceInput.scheduleToggle(draftState: voiceDraftState, updateDraft: updateVoiceDraft)
         Task {
             await start.value
             if !isDictating { restoreFocusAfterDictation() }
         }
+    }
+
+    private func voiceDraftState() -> ComposerVoiceDraftState {
+        ComposerVoiceDraftState(text: draftMessage, selection: composerSelection)
+    }
+
+    private func updateVoiceDraft(_ update: ComposerVoiceDraftUpdate) {
+        editDraft(update.text)
+        composerSelection = composerSelection.moved(to: update.caret)
     }
 
     private func restoreFocusAfterDictation() {

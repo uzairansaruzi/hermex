@@ -229,7 +229,110 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         controller.transcribe = { _, _ in TranscribeResponse(ok: false, transcript: nil, error: "STT is disabled") }
         await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
         await finishRecording(controller)
-        XCTAssertEqual(controller.errorMessage, "STT is disabled")
+        XCTAssertEqual(controller.failedTake?.reason, "STT is disabled")
+        controller.leaveComposer()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+    }
+
+    func testRetryAfterRepeatedFailureAddsTheSameTakeOnceToTheEditedDraftThroughItsFirstProvider() async {
+        let recorder = DictationTestRecorder()
+        let controller = makeController(recorder)
+        var replies = [
+            TranscribeResponse(ok: false, transcript: nil, error: "Offline"),
+            TranscribeResponse(ok: false, transcript: nil, error: "Still offline")
+        ]
+        var uploads: [Data] = []
+        let host = HeldTranscriber()
+        controller.transcribe = { audio, _ in
+            uploads.append(audio)
+            return replies.isEmpty ? try await host.reply() : replies.removeFirst()
+        }
+        var writes: [String] = []
+        let draft = DictationTestDraft("Day hikes work.") { writes.append($0) }
+        await controller.toggle(draft: draft)
+        await finishRecording(controller)
+        XCTAssertEqual(controller.failedTake?.reason, "Offline")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recorder.url.path))
+
+        controller.transcribe = { _, _ in
+            XCTFail("A settings change must not reroute the kept recording")
+            return TranscribeResponse(ok: true, transcript: "rerouted", error: nil)
+        }
+        controller.providerPreference = .onDeviceOnly
+        controller.retryFailedTake(draft: draft)
+        await waitUntil("Second failure") { controller.failedTake?.reason == "Still offline" }
+
+        controller.retryFailedTake(draft: draft)
+        controller.retryFailedTake(draft: draft)
+        await fulfillment(of: [host.asked], timeout: 2)
+        draft.type("Day hikes work. Keep maps too.")
+        draft.selection.range = NSRange(location: (draft.text as NSString).length, length: 0)
+        host.answer("Show the last update.")
+        await waitUntil("Retry lands") { controller.failedTake == nil }
+
+        XCTAssertEqual(writes, ["Day hikes work. Keep maps too. Show the last update."])
+        XCTAssertEqual(uploads, Array(repeating: Data("interrupted-clip".utf8), count: 3))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+    }
+
+    func testSendingDiscardingOrLeavingDuringARetryDropsItsLateWords() async {
+        let exits: [(end: (ComposerVoiceInputController) -> Void, keepsTake: Bool)] = [
+            ({ $0.prepareToSubmitDraft() }, true),
+            ({ $0.discardFailedTake() }, false),
+            ({ $0.leaveComposer() }, false)
+        ]
+        for exit in exits {
+            let recorder = DictationTestRecorder()
+            let controller = makeController(recorder)
+            let host = HeldTranscriber()
+            var hasFailed = false
+            controller.transcribe = { _, _ in
+                guard hasFailed else {
+                    hasFailed = true
+                    return TranscribeResponse(ok: false, transcript: nil, error: "Offline")
+                }
+                defer { host.returned.fulfill() }
+                return try await host.reply()
+            }
+            let draft = DictationTestDraft("Sent") { _ in XCTFail("Late words must not land") }
+            await controller.toggle(draft: draft)
+            await finishRecording(controller)
+            controller.retryFailedTake(draft: draft)
+            await fulfillment(of: [host.asked], timeout: 2)
+            exit.end(controller)
+            host.answer("late words")
+            await fulfillment(of: [host.returned], timeout: 2)
+            await Task.yield()
+            XCTAssertEqual(controller.failedTake?.isRetrying, exit.keepsTake ? false : nil)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: recorder.url.path), exit.keepsTake)
+            controller.leaveComposer()
+        }
+    }
+
+    func testOnlyACaptureThatStartsReplacesTheFailedTake() async {
+        var allowsMicrophone = true
+        let recorder = DictationTestRecorder()
+        let controller = ComposerVoiceInputController(
+            speechRecognizerFactory: { _ in nil }, microphonePermission: { allowsMicrophone },
+            serverRecorder: recorder, mayRecord: { true })
+        controller.transcribe = { _, _ in TranscribeResponse(ok: false, transcript: nil, error: "Offline") }
+        let draft = DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") }
+        await controller.toggle(draft: draft)
+        await finishRecording(controller)
+        let failed = recorder.url
+
+        allowsMicrophone = false
+        await controller.toggle(draft: draft)
+        XCTAssertNotNil(controller.failedTake)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: failed.path))
+
+        allowsMicrophone = true
+        recorder.url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
+        await controller.toggle(draft: draft)
+        XCTAssertNil(controller.failedTake)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: failed.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recorder.url.path))
+        controller.leaveComposer()
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
@@ -250,6 +353,8 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertEqual(authorizations, 1)
         XCTAssertEqual(controller.deniedPermission, .speechRecognition)
         XCTAssertNotNil(controller.errorMessage)
+        XCTAssertEqual(controller.failedTake?.reason, "STT is disabled")
+        controller.leaveComposer()
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
@@ -531,7 +636,7 @@ private final class OnDeviceTestRecognizer: ComposerSpeechRecognizing {
 @MainActor
 private final class DictationTestRecorder: ComposerServerRecording {
     var onFinish: (() -> Void)?
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
+    var url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
     var isRecording = false
     var starts = 0
     func start() throws -> URL {
@@ -588,6 +693,25 @@ private final class DictationTestLive: ComposerLiveTranscribing {
 }
 
 @MainActor
+private final class HeldTranscriber {
+    let asked = XCTestExpectation(description: "Upload in flight")
+    let returned = XCTestExpectation(description: "Late reply delivered")
+    private var waiter: CheckedContinuation<TranscribeResponse, Error>?
+
+    func reply() async throws -> TranscribeResponse {
+        try await withCheckedThrowingContinuation {
+            waiter = $0
+            asked.fulfill()
+        }
+    }
+
+    func answer(_ transcript: String) {
+        waiter?.resume(returning: TranscribeResponse(ok: true, transcript: transcript, error: nil))
+        waiter = nil
+    }
+}
+
+@MainActor
 private final class DictationTestDraft {
     var text: String
     var selection: ComposerSelection
@@ -615,6 +739,13 @@ private final class DictationTestDraft {
 private extension ComposerVoiceInputController {
     func toggle(draft: DictationTestDraft) async {
         await toggle(
+            draftState: { ComposerVoiceDraftState(text: draft.text, selection: draft.selection) },
+            updateDraft: draft.write
+        )
+    }
+
+    func retryFailedTake(draft: DictationTestDraft) {
+        retryFailedTake(
             draftState: { ComposerVoiceDraftState(text: draft.text, selection: draft.selection) },
             updateDraft: draft.write
         )

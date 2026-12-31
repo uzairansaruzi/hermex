@@ -7,10 +7,19 @@ enum HermesTranscription {
                                        connections: HermesConnections? = nil) -> ComposerTranscriber {
         let (saved, server, profile) = (chat.connection, chat.server, chat.target.profile)
         let connections = connections ?? .shared
+        var opened: HermesConnection?
         return { audio, _ in
-            let http = connections.connection(for: saved, server: server)
-            let upload = try await Self.request(audio, profile: profile, base: http.connection.address)
-            return try Self.response(try await http.reply(upload, deadline: .provisioning))
+            let http = opened ?? connections.connection(for: saved, server: server)
+            opened = http
+            guard !http.isRetired else { throw BotFailure.stale }
+            let address = http.connection.address
+            let upload = try await Self.request(audio, profile: profile, base: address)
+            do {
+                return try Self.response(try await http.reply(upload, deadline: .provisioning))
+            } catch let error as URLError where error.code != .cancelled {
+                return TranscribeResponse(ok: false, transcript: nil,
+                                          error: BotConnectionAdvice.message(for: error, address: address))
+            }
         }
     }
 

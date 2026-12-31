@@ -20,6 +20,19 @@ protocol ComposerLiveTranscribing: AnyObject, Sendable {
     func cancel()
 }
 
+struct ComposerVoiceRecording {
+    let url: URL
+    let transcribe: ComposerTranscriber
+    let providerPreference: ComposerSTTProviderPreference
+    var duration: TimeInterval = 0
+}
+
+struct ComposerFailedTake {
+    let recording: ComposerVoiceRecording
+    var reason: String?
+    var isRetrying = false
+}
+
 @MainActor
 @Observable
 final class ComposerVoiceInputController {
@@ -41,8 +54,12 @@ final class ComposerVoiceInputController {
                 stopMetering()
                 dictationPreview = nil
             }
+            if state == .listening || state == .serverListening { discardFailedTake() }
+            isTryingOnDevice = false
         }
     }
+    private(set) var isTryingOnDevice = false
+    private(set) var failedTake: ComposerFailedTake?
     private(set) var dictationPreview: String?
     private(set) var errorMessage: String?
     private(set) var deniedPermission: ComposerVoicePermission?
@@ -59,7 +76,7 @@ final class ComposerVoiceInputController {
     private let serverRecorder: any ComposerServerRecording
     private let liveAudioCapture: any ComposerLiveAudioCapturing
     private var liveTranscription: (any ComposerLiveTranscribing)?
-    private var recordingURL: URL?
+    private var recording: ComposerVoiceRecording?
     private var draftUpdateSession = ComposerVoiceDraftUpdateSession()
     private var draftState: (() -> ComposerVoiceDraftState)?
     private var updateDraft: ((ComposerVoiceDraftUpdate) -> Void)?
@@ -172,6 +189,7 @@ final class ComposerVoiceInputController {
         case .serverListening:
             cancelLiveTranscription()
             stopAudio(cancelTask: true)
+            noteRecordingDuration()
             state = .transcribing
         case .listening, .requestingPermission:
             stopKeepingTranscript()
@@ -185,8 +203,8 @@ final class ComposerVoiceInputController {
         isSuspended = false
         resumeWaiter?.resume()
         resumeWaiter = nil
-        if state == .transcribing, transcriptionTask == nil, let recordingURL {
-            beginTranscription(recordingURL: recordingURL)
+        if state == .transcribing, transcriptionTask == nil, let recording {
+            beginTranscription(of: recording)
         }
     }
 
@@ -219,6 +237,43 @@ final class ComposerVoiceInputController {
             updateDraft(restored)
         }
         stopBeforeSubmittingDraft()
+    }
+
+    func retryFailedTake(
+        draftState: @escaping () -> ComposerVoiceDraftState,
+        updateDraft: @escaping (ComposerVoiceDraftUpdate) -> Void
+    ) {
+        guard state == .idle, transcriptionTask == nil, let recording = failedTake?.recording else { return }
+        dismissError()
+        self.draftState = draftState
+        self.updateDraft = updateDraft
+        failedTake = ComposerFailedTake(recording: recording, isRetrying: true)
+        beginTranscription(of: recording)
+    }
+
+    func discardFailedTake() {
+        guard let failedTake else { return }
+        if failedTake.isRetrying { interruptRetry() }
+        try? FileManager.default.removeItem(at: failedTake.recording.url)
+        self.failedTake = nil
+    }
+
+    func prepareToSubmitDraft() {
+        if isListening {
+            stopBeforeSubmittingDraft()
+        } else if failedTake?.isRetrying == true {
+            interruptRetry()
+        }
+    }
+
+    func leaveComposer() {
+        stopBeforeSubmittingDraft()
+        discardFailedTake()
+    }
+
+    private func interruptRetry() {
+        cancelServerTranscription()
+        stopAcceptingDraftUpdates()
     }
 
     func dismissError() {
@@ -300,8 +355,13 @@ final class ComposerVoiceInputController {
             return
         }
 
+        guard let transcribe else {
+            fail(String(localized: "Server speech-to-text is not configured."))
+            return
+        }
+
         do {
-            try startServerRecording()
+            try startServerRecording(transcribe: transcribe)
             state = .serverListening
         } catch {
             await fallbackOrFail(from: .server, message: error.localizedDescription)
@@ -407,7 +467,7 @@ final class ComposerVoiceInputController {
         return try dataLoader()
     }
 
-    private func startServerRecording() throws {
+    private func startServerRecording(transcribe: @escaping ComposerTranscriber) throws {
         stopAudio(cancelTask: true)
         let id = startID
         serverRecorder.onFinish = { [weak self] in
@@ -415,7 +475,9 @@ final class ComposerVoiceInputController {
             if self.mayRecord() { self.stopKeepingTranscript() }
             else { self.suspend() }
         }
-        recordingURL = try serverRecorder.start()
+        recording = ComposerVoiceRecording(
+            url: try serverRecorder.start(), transcribe: transcribe, providerPreference: providerPreference
+        )
         ownsAudioCapture = true
         ComposerAudioCaptureState.shared.setCapturing(true)
         logger.info("Server voice input recording started")
@@ -466,45 +528,39 @@ final class ComposerVoiceInputController {
         }
     }
 
-    private func completeServerTranscription(_ transcript: String, recordingURL: URL, transcriptionID: UUID) {
+    private func completeTranscription(_ transcript: String, of recording: ComposerVoiceRecording) {
         if !transcript.isEmpty {
+            if failedTake != nil, let draftState { draftUpdateSession.beginInserting(atCaretOf: draftState()) }
             writeTranscript(transcript)
         }
         stopAcceptingDraftUpdates()
-        cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
+        finishTranscription(deleting: recording)
         state = .idle
     }
 
     private func stopServerRecordingAndTranscribe() {
-        guard let recordingURL else { return }
+        guard recording != nil else { return }
         stopAudio(cancelTask: true)
+        noteRecordingDuration()
         state = .transcribing
-        beginTranscription(recordingURL: recordingURL)
+        if let recording { beginTranscription(of: recording) }
     }
 
-    private func beginTranscription(recordingURL: URL) {
+    private func noteRecordingDuration() {
+        if let captureStartedAt { recording?.duration = Date().timeIntervalSince(captureStartedAt) }
+    }
+
+    private func beginTranscription(of recording: ComposerVoiceRecording) {
         let transcriptionID = UUID()
         activeTranscriptionID = transcriptionID
         transcriptionTask = Task { [weak self] in
-            await self?.finishServerRecording(
-                recordingURL: recordingURL,
-                transcriptionID: transcriptionID
-            )
+            await self?.finishServerRecording(recording, transcriptionID: transcriptionID)
         }
     }
 
-    private func finishServerRecording(recordingURL: URL, transcriptionID: UUID) async {
+    private func finishServerRecording(_ recording: ComposerVoiceRecording, transcriptionID: UUID) async {
         await waitUntilResumed()
-        guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            return
-        }
-
-        guard let transcribe else {
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(String(localized: "Server speech-to-text is not configured."))
-            return
-        }
+        guard isActiveTranscription(transcriptionID) else { return }
 
         if let live = liveTranscription {
             var streamed: String?
@@ -512,151 +568,127 @@ final class ComposerVoiceInputController {
             do { streamed = try await streamedTranscript(from: live) } catch { retiredConnection = error }
             if liveTranscription === live { liveTranscription = nil }
             await waitUntilResumed()
-            guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
-                cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-                return
-            }
+            guard isActiveTranscription(transcriptionID) else { return }
             if let retiredConnection {
-                await fallbackFromServerFailure(recordingURL: recordingURL, transcriptionID: transcriptionID,
-                                                message: retiredConnection.localizedDescription)
+                await fallbackFromServerFailure(
+                    of: recording, transcriptionID: transcriptionID,
+                    message: retiredConnection.localizedDescription, canRetry: false
+                )
                 return
             }
             if let streamed {
-                completeServerTranscription(streamed, recordingURL: recordingURL, transcriptionID: transcriptionID)
+                completeTranscription(streamed, of: recording)
                 return
             }
         }
 
         let fileSize: Int
         do {
-            fileSize = try Self.serverRecordingFileSize(at: recordingURL)
+            fileSize = try Self.serverRecordingFileSize(at: recording.url)
         } catch {
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
+            finishTranscription(deleting: recording)
             fail(error.localizedDescription)
             return
         }
 
-        let audioData: Data?
+        let failure: String
+        var canRetry = true
         do {
-            audioData = try Self.loadServerRecordingForUpload(
+            guard let audioData = try Self.loadServerRecordingForUpload(
                 fileSize: fileSize,
-                dataLoader: {
-                    try Data(contentsOf: recordingURL)
-                }
-            )
-        } catch {
-            await fallbackFromServerFailure(
-                recordingURL: recordingURL,
-                transcriptionID: transcriptionID,
-                message: error.localizedDescription
-            )
-            return
-        }
-
-        guard let audioData else {
-            await fallbackFromServerFailure(
-                recordingURL: recordingURL,
-                transcriptionID: transcriptionID,
-                message: CocoaError(.fileReadTooLarge).localizedDescription
-            )
-            return
-        }
-
-        do {
-            let response = try await transcribe(audioData, recordingURL.lastPathComponent)
+                dataLoader: { try Data(contentsOf: recording.url) }
+            ) else { throw CocoaError(.fileReadTooLarge) }
+            let response = try await recording.transcribe(audioData, recording.url.lastPathComponent)
 
             await waitUntilResumed()
-            guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
-                cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-                return
-            }
+            guard isActiveTranscription(transcriptionID) else { return }
 
             let transcript = response.transcript?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !transcript.isEmpty || (response.ok == true && response.error == nil) else {
-                await fallbackFromServerFailure(
-                    recordingURL: recordingURL,
-                    transcriptionID: transcriptionID,
-                    message: response.error ?? String(localized: "Transcription returned no text.")
-                )
+            if !transcript.isEmpty || (response.ok == true && response.error == nil) {
+                completeTranscription(transcript, of: recording)
                 return
             }
-            completeServerTranscription(transcript, recordingURL: recordingURL, transcriptionID: transcriptionID)
+            failure = response.error ?? String(localized: "Transcription returned no text.")
+            canRetry = response.error != nil
         } catch {
             await waitUntilResumed()
-            guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
-                cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-                return
-            }
-
-            await fallbackFromServerFailure(
-                recordingURL: recordingURL,
-                transcriptionID: transcriptionID,
-                message: error.localizedDescription
-            )
+            guard isActiveTranscription(transcriptionID) else { return }
+            failure = error.localizedDescription
+            if case BotFailure.stale = error { canRetry = false }
         }
+        await fallbackFromServerFailure(
+            of: recording, transcriptionID: transcriptionID, message: failure, canRetry: canRetry
+        )
     }
 
     private func fallbackFromServerFailure(
-        recordingURL: URL,
+        of recording: ComposerVoiceRecording,
         transcriptionID: UUID,
-        message: String
+        message: String,
+        canRetry: Bool
     ) async {
         guard ComposerSTTProviderPolicy.fallbackProvider(
             after: .server,
-            preference: providerPreference,
-            serverConfigured: transcribe != nil,
+            preference: recording.providerPreference,
+            serverConfigured: true,
             onDeviceSupported: onDeviceSpeechRecognizerForRecording() != nil
         ) == .onDevice,
               let speechRecognizer = onDeviceSpeechRecognizerForRecording()
         else {
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(message)
+            failTranscription(of: recording, message: message, retryReason: canRetry ? message : nil)
             return
         }
 
-        await waitUntilResumed()
-        guard isActiveTranscription(transcriptionID), !Task.isCancelled else { return }
         let speechStatus = await speechAuthorization()
-        guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            return
-        }
+        guard isActiveTranscription(transcriptionID) else { return }
         guard speechStatus == .authorized else {
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(Self.speechAuthorizationMessage(for: speechStatus),
-                 denied: speechStatus == .denied ? .speechRecognition : nil)
+            failTranscription(
+                of: recording, message: Self.speechAuthorizationMessage(for: speechStatus),
+                denied: speechStatus == .denied ? .speechRecognition : nil,
+                retryReason: canRetry ? message : nil
+            )
             return
         }
 
+        if state == .transcribing { isTryingOnDevice = true }
+        var fallbackFailure = String(localized: "Transcription returned no text.")
         do {
-            let transcript = try await recognizeRecordedFile(
-                recordingURL,
-                speechRecognizer: speechRecognizer
-            )
+            let transcript = try await recognizeRecordedFile(recording.url, speechRecognizer: speechRecognizer)
             await waitUntilResumed()
-            guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
-                cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
+            guard isActiveTranscription(transcriptionID) else { return }
+            if !transcript.isEmpty {
+                completeTranscription(transcript, of: recording)
                 return
             }
-
-            guard !transcript.isEmpty else {
-                cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-                fail(String(localized: "Transcription returned no text."))
-                return
-            }
-            writeTranscript(transcript)
-            stopAcceptingDraftUpdates()
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            state = .idle
         } catch {
             await waitUntilResumed()
-            guard isActiveTranscription(transcriptionID), !Task.isCancelled else {
-                cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-                return
-            }
+            guard isActiveTranscription(transcriptionID) else { return }
+            fallbackFailure = error.localizedDescription
+        }
+        failTranscription(of: recording, message: fallbackFailure, retryReason: canRetry ? message : nil)
+    }
 
-            cleanupRecordingFile(recordingURL, transcriptionID: transcriptionID)
-            fail(error.localizedDescription)
+    private func failTranscription(
+        of recording: ComposerVoiceRecording,
+        message: String,
+        denied: ComposerVoicePermission? = nil,
+        retryReason: String?
+    ) {
+        guard let retryReason else {
+            finishTranscription(deleting: recording)
+            fail(message, denied: denied)
+            return
+        }
+        logger.error("Voice input kept a failed recording")
+        self.recording = nil
+        activeTranscriptionID = nil
+        transcriptionTask = nil
+        stopAcceptingDraftUpdates()
+        failedTake = ComposerFailedTake(recording: recording, reason: retryReason)
+        state = .idle
+        if let denied {
+            deniedPermission = denied
+            errorMessage = message
         }
     }
 
@@ -664,20 +696,20 @@ final class ComposerVoiceInputController {
         _ recordingURL: URL,
         speechRecognizer: any ComposerSpeechRecognizing
     ) async throws -> String {
-        try await withTaskCancellationHandler {
+        let resumeBox = SpeechRecognitionContinuationBox()
+        return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let request = SFSpeechURLRecognitionRequest(url: recordingURL)
                 request.requiresOnDeviceRecognition = true
                 request.shouldReportPartialResults = false
 
-                let resumeBox = SpeechRecognitionContinuationBox()
-                recognitionTask = speechRecognizer.recognitionTask(with: request) { [weak self] result, error in
+                resumeBox.recognition = speechRecognizer.recognitionTask(with: request) { result, error in
                     Task { @MainActor in
-                        guard let self, !resumeBox.didResume else { return }
+                        guard !resumeBox.didResume else { return }
 
                         if let error {
                             resumeBox.didResume = true
-                            self.recognitionTask = nil
+                            resumeBox.recognition = nil
                             continuation.resume(throwing: error)
                             return
                         }
@@ -686,16 +718,13 @@ final class ComposerVoiceInputController {
                         let transcript = result.bestTranscription.formattedString
                             .trimmingCharacters(in: .whitespacesAndNewlines)
                         resumeBox.didResume = true
-                        self.recognitionTask = nil
+                        resumeBox.recognition = nil
                         continuation.resume(returning: transcript)
                     }
                 }
             }
         } onCancel: {
-            Task { @MainActor in
-                self.recognitionTask?.cancel()
-                self.recognitionTask = nil
-            }
+            Task { @MainActor in resumeBox.recognition?.cancel() }
         }
     }
 
@@ -703,13 +732,12 @@ final class ComposerVoiceInputController {
         activeTranscriptionID == transcriptionID
     }
 
-    private func cleanupRecordingFile(_ recordingURL: URL, transcriptionID: UUID) {
-        try? FileManager.default.removeItem(at: recordingURL)
-        if isActiveTranscription(transcriptionID) {
-            self.recordingURL = nil
-            activeTranscriptionID = nil
-            transcriptionTask = nil
-        }
+    private func finishTranscription(deleting recording: ComposerVoiceRecording) {
+        try? FileManager.default.removeItem(at: recording.url)
+        if failedTake?.recording.url == recording.url { failedTake = nil }
+        self.recording = nil
+        activeTranscriptionID = nil
+        transcriptionTask = nil
     }
 
     private func startRecognition(speechRecognizer: any ComposerSpeechRecognizing) throws {
@@ -882,10 +910,11 @@ final class ComposerVoiceInputController {
         activeTranscriptionID = nil
         resumeWaiter?.resume()
         resumeWaiter = nil
-        if let recordingURL {
-            try? FileManager.default.removeItem(at: recordingURL)
-            self.recordingURL = nil
+        if let recording {
+            try? FileManager.default.removeItem(at: recording.url)
+            self.recording = nil
         }
+        if failedTake?.isRetrying == true { failedTake?.isRetrying = false }
     }
 
     private func onDeviceSpeechRecognizerForRecording() -> (any ComposerSpeechRecognizing)? {
@@ -935,8 +964,10 @@ final class ComposerVoiceInputController {
     }
 }
 
+@MainActor
 private final class SpeechRecognitionContinuationBox {
     var didResume = false
+    var recognition: SFSpeechRecognitionTask?
 }
 
 enum ComposerVoiceAudioSessionConfiguration {
@@ -1150,6 +1181,10 @@ struct ComposerVoiceDraftUpdateSession {
 
     mutating func begin(_ draft: ComposerVoiceDraftState) {
         ownership = Ownership(draft, range: draft.selection.range)
+    }
+
+    mutating func beginInserting(atCaretOf draft: ComposerVoiceDraftState) {
+        ownership = Ownership(insertingAtCaretOf: draft)
     }
 
     mutating func stopAcceptingUpdates() {

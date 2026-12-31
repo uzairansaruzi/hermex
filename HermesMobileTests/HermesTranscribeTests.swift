@@ -83,6 +83,22 @@ import XCTest
         }
     }
 
+    func testAKeptRecordingNeverUploadsAfterItsSignInIsRemoved() async throws {
+        let (transcribe, connections) = transcriber { request in
+            request.url?.path == "/api/audio/transcribe" ? .json(500, .object(["detail": .string("boom")])) : nil
+        }
+        _ = try await transcribe(Data("clip".utf8), "dictation.m4a")
+        connections.retire(server: server)
+
+        do {
+            _ = try await transcribe(Data("clip".utf8), "dictation.m4a")
+            XCTFail("A removed sign-in must not receive the recording")
+        } catch {
+            XCTAssertEqual(error as? BotFailure, .stale)
+        }
+        XCTAssertEqual(HermesHostFixture.count("/api/audio/transcribe"), 1)
+    }
+
     func testLiveDictationStreamsToTheChatsProfileWithoutReadingVoiceConfig() async throws {
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { _ in nil } })
         var upgrades: [URLRequest] = []

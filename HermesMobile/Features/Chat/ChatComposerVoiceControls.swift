@@ -95,6 +95,84 @@ struct ComposerDictationPreview: View {
     }
 }
 
+struct ComposerFailedTakeStrip: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let take: ComposerFailedTake
+    let canRetry: Bool
+    let onDiscard: () -> Void
+    let onRetry: () -> Void
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
+        VStack(spacing: 6) {
+            Divider()
+            layout {
+                status
+                HStack(spacing: 2) {
+                    Button(action: onDiscard) {
+                        Text("Discard")
+                            .foregroundStyle(.appSecondary)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    if !take.isRetrying {
+                        Button(action: onRetry) {
+                            Text("Retry")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.appPrimary)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 34)
+                                .background(Color(.appFillTertiary), in: Capsule())
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .disabled(!canRetry)
+                    }
+                }
+                .font(AppFont.subheadline())
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.bottom, 6)
+    }
+
+    private var status: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(AppFont.subheadline())
+                .foregroundStyle(.appPrimary)
+            Text(verbatim: [AudioDurationFormatter.string(from: duration), take.reason]
+                .compactMap { $0 }.joined(separator: " · "))
+                .font(AppFont.footnote().monospacedDigit())
+                .foregroundStyle(.appSecondary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(Text(verbatim: [spokenDescription, take.reason].compactMap { $0 }.joined(separator: ". ")))
+    }
+
+    private var title: LocalizedStringKey {
+        take.isRetrying ? "Transcribing again..." : "Couldn't transcribe"
+    }
+
+    private var duration: TimeInterval { take.recording.duration }
+
+    private var spokenDescription: String {
+        let length = Duration.seconds(duration.rounded(.down))
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+        return String(localized: "Saved voice recording, \(length), not transcribed")
+    }
+}
+
 struct ComposerDictationRow: View {
     let voiceInput: ComposerVoiceInputController
     let circleSize: CGFloat
@@ -167,9 +245,10 @@ struct ComposerDictationRow: View {
     }
 
     private var waitingLabel: String {
-        voiceInput.state == .transcribing
-            ? String(localized: "Transcribing...")
-            : String(localized: "Requesting voice permissions...")
+        guard voiceInput.state == .transcribing else { return String(localized: "Requesting voice permissions...") }
+        return voiceInput.isTryingOnDevice
+            ? String(localized: "Trying on this device...")
+            : String(localized: "Transcribing...")
     }
 }
 

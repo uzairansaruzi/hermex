@@ -40,6 +40,16 @@ The host's `{"type": "partial", "text": ...}` frames carry the whole take so far
 
 Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`, `HermesMobile/Features/Chat/ChatComposerVoiceControls.swift`, `HermesMobile/Networking/Hermes/HermesTranscription.swift`, `HermesMobileTests/ComposerVoiceInputServerRecordingTests.swift`
 
+## Keep one failed take in the composer that recorded it
+
+When the server and any on-device fallback both fail, `ComposerVoiceInputController` keeps the recording as `failedTake` and the composer offers Retry and Discard (#2163). Each recording carries the transcriber and provider preference it started with, so a settings change before Retry cannot send the audio anywhere new. The Hermes transcriber also stays on the `HermesConnection` of its first upload: once that connection is retired (the sign-in was removed or changed), the retry fails as stale and the recording is deleted instead of uploading through a fresh connection.
+
+A retry leaves the controller `idle`, so the draft stays editable and sendable. The words go in once, at the caret when they arrive, and never replace a selection. Sending the draft stops a retry in flight but keeps the recording, so late words cannot reach the next draft. The recording is deleted on success, on Discard, when a new capture actually starts (a refused microphone keeps it), and when the composer goes away or changes session. Failures a retry cannot fix, such as an empty reply without an error or a retired connection, keep the plain error notice.
+
+The strip shows why the server attempt failed, because the last error comes from the on-device fallback and says nothing about the connection.
+
+Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`, `HermesMobile/Features/Chat/ChatComposerVoiceControls.swift`, `HermesMobile/Networking/Hermes/HermesTranscription.swift`, `HermesMobileTests/ComposerVoiceInputServerRecordingTests.swift`, `HermesMobileTests/HermesTranscribeTests.swift`
+
 ## Schedule the voice note ticker in .common run loop mode
 
 `ComposerVoiceNoteRecorder` schedules its ticker timer in the `.common` run loop mode so it keeps firing while the transcript scrolls. In the default mode the timer pauses during scroll tracking.
