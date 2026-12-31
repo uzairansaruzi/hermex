@@ -109,6 +109,35 @@ import XCTest
         XCTAssertEqual(parts.queryItems?.first { $0.name == "ticket" }?.value, "ticket")
     }
 
+    func testAHostWithoutLiveSpeechGetsTheWholeTakeOnOnePreviewSocket() async throws {
+        let connections = HermesConnections(configuration: { HermesHostFixture.configuration { _ in nil } })
+        let live = DictationTestSocket()
+        live.refuseAfterFirstAudio()
+        let preview = DictationTestSocket()
+        let chunks = [Data([1, 2]), Data([3, 4]), Data([5, 6]), Data([7, 8])]
+        let replayed = expectation(description: "Take reached the preview")
+        preview.onSend = { if case .data(Data([7, 8])) = $0 { replayed.fulfill() } }
+        var upgrades: [URLRequest] = []
+        let factory = HermesTranscription.liveTranscriber(for: chat, connections: connections) { request, _ in
+            upgrades.append(request)
+            return upgrades.count == 1 ? live : preview
+        }
+        let stream = factory(24_000)
+        for chunk in chunks { stream.push(chunk) }
+        await fulfillment(of: [replayed], timeout: 2)
+
+        let transcript = try await stream.finish()
+
+        XCTAssertEqual(transcript, "", "The recording is still uploaded for the final text")
+        XCTAssertEqual(live.sent, [.text(#"{"sample_rate":24000}"#), .audio(chunks[0])])
+        XCTAssertEqual(preview.sent, [.text(#"{"sample_rate":24000}"#)] + chunks.map { .audio($0) })
+        let queries = upgrades.map { URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems ?? [] }
+        XCTAssertEqual(queries.map { $0.first { $0.name == "mode" }?.value }, [nil, "preview"])
+        XCTAssertEqual(queries.map { $0.first { $0.name == "profile" }?.value }, ["research", "research"])
+        XCTAssertEqual(HermesHostFixture.count("/api/auth/ws-ticket"), 2, "A ticket opens one socket")
+        XCTAssertEqual(HermesHostFixture.count("/api/audio/voice-config"), 0, "voice-config can carry provider keys")
+    }
+
     func testRetiringTheConnectionEndsItsLiveDictation() async throws {
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration { _ in nil } })
         let socket = DictationTestSocket()
@@ -153,7 +182,7 @@ import XCTest
             }
         }
         let opened = AsyncStream<Void>.makeStream()
-        let stream = HermesDictationStream(sampleRate: 24_000) { _ in
+        let stream = HermesDictationStream(sampleRate: 24_000) { _, _ in
             for await _ in opened.stream {}
             return socket
         }
@@ -175,10 +204,10 @@ import XCTest
     func testAHostErrorOrDroppedSocketFailsTheStreamAndStopsCapture() async {
         for drops in [false, true] {
             let socket = DictationTestSocket()
-            let stream = HermesDictationStream(sampleRate: 16_000) { _ in socket }
+            let stream = HermesDictationStream(sampleRate: 16_000) { _, _ in socket }
             let stopped = expectation(description: "Capture told to stop")
             stream.onFailure = { stopped.fulfill() }
-            if drops { socket.drop() } else { socket.enqueue(#"{"type":"error","message":"no live STT for the configured provider"}"#) }
+            if drops { socket.drop() } else { socket.enqueue(#"{"type":"error","message":"live transcription timed out"}"#) }
             await fulfillment(of: [stopped], timeout: 2)
             stream.push(Data([1, 2]))
 
@@ -190,9 +219,50 @@ import XCTest
         }
     }
 
+    func testAHostThatAlsoRefusesThePreviewIsAskedOnce() async {
+        var modes: [HermesDictationStream.Mode] = []
+        let stream = HermesDictationStream(sampleRate: 16_000) { _, mode in
+            modes.append(mode)
+            let socket = DictationTestSocket()
+            socket.enqueue(DictationTestSocket.noLiveProvider)
+            return socket
+        }
+        let stopped = expectation(description: "Capture told to stop")
+        stream.onFailure = { stopped.fulfill() }
+        for _ in 0..<4 { stream.push(Data([1, 2])) }
+        await fulfillment(of: [stopped], timeout: 2)
+        XCTAssertEqual(modes, [.live, .preview])
+    }
+
+    func testThePreviewStopsSendingAtItsLimitButKeepsItsWords() async throws {
+        let preview = DictationTestSocket()
+        let stream = HermesDictationStream(sampleRate: 1) { _, mode in
+            guard mode == .live else { return preview }
+            let live = DictationTestSocket()
+            live.enqueue(DictationTestSocket.noLiveProvider)
+            live.drop()
+            return live
+        }
+        let limit = HermesDictationStream.previewSeconds * 2
+        let first = Data(repeating: 1, count: limit - 2)
+        let full = expectation(description: "Audio up to the limit sent")
+        preview.onSend = { if case .data(first) = $0 { full.fulfill() } }
+        let words = expectation(description: "Last words shown")
+        stream.onPartial = { if $0 == "last words" { words.fulfill() } }
+        stream.onFailure = { XCTFail("The words must stay") }
+        stream.push(first)
+        stream.push(Data([2, 2, 2, 2]))
+        stream.push(Data([3, 3]))
+        await fulfillment(of: [full], timeout: 2)
+        preview.enqueue(#"{"type":"partial","text":"last words"}"#)
+        await fulfillment(of: [words], timeout: 2)
+        _ = try await stream.finish()
+        XCTAssertEqual(preview.sent.dropFirst(), [.audio(first)])
+    }
+
     func testAHostThatNeverAnswersTimesOut() async {
         let socket = DictationTestSocket()
-        let stream = HermesDictationStream(sampleRate: 16_000, resultDeadline: .zero) { _ in socket }
+        let stream = HermesDictationStream(sampleRate: 16_000, resultDeadline: .zero) { _, _ in socket }
         do {
             _ = try await stream.finish()
             XCTFail("No final frame")
@@ -204,6 +274,7 @@ import XCTest
 }
 
 final class DictationTestSocket: BotSocket, @unchecked Sendable {
+    static let noLiveProvider = #"{"type":"error","message":"no live STT for the configured provider"}"#
     private let lock = NSLock()
     private var inbox: [URLSessionWebSocketTask.Message] = []
     private var waiter: CheckedContinuation<URLSessionWebSocketTask.Message, Error>?
@@ -242,6 +313,14 @@ final class DictationTestSocket: BotSocket, @unchecked Sendable {
     }
 
     func drop() { cancel() }
+
+    func refuseAfterFirstAudio() {
+        onSend = { [weak self] message in
+            guard case .data = message else { return }
+            self?.enqueue(Self.noLiveProvider)
+            self?.drop()
+        }
+    }
 
     func cancel() {
         lock.lock()

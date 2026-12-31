@@ -21,10 +21,13 @@ enum HermesTranscription {
         let (saved, server, profile) = (chat.connection, chat.server, chat.target.profile)
         let connections = connections ?? .shared
         return { sampleRate in
-            HermesDictationStream(sampleRate: sampleRate) { stream in
-                let http = connections.connection(for: saved, server: server)
+            var opened: HermesConnection?
+            return HermesDictationStream(sampleRate: sampleRate) { stream, mode in
+                let http = opened ?? connections.connection(for: saved, server: server)
+                opened = http
                 http.trackDictation(stream)
-                let upgrade = try await http.audioStreamUpgrade(.transcribeStream, profile: profile)
+                let upgrade = try await http.audioStreamUpgrade(.transcribeStream, profile: profile,
+                                                                isPreview: mode == .preview)
                 try Task.checkCancellation()
                 guard !http.isRetired else { throw BotFailure.stale }
                 return socket(upgrade, http)
@@ -66,11 +69,23 @@ enum HermesTranscription {
         case closed
     }
 
+    enum Mode { case live, preview }
+    private enum Stage { case live, liveRefused, preview, previewFull }
+
     static let backlogChunks = 512
+    static let previewSeconds = 30
+    static let noLiveProvider = "no live STT for the configured provider"
+    private static let closeGrace = Duration.seconds(1)
     nonisolated static let resultDeadline = Duration.seconds(30)
 
     private nonisolated let input: (stream: AsyncStream<Data>, continuation: AsyncStream<Data>.Continuation)
     private let resultDeadline: Duration
+    private let open: @MainActor (HermesDictationStream, Mode) async throws -> any BotSocket
+    private let sampleRate: Int
+    private var stage = Stage.live
+    private var isFinishing = false
+    private var replay: [Data]? = []
+    private var previewBytesLeft: Int
     private var socket: (any BotSocket)?
     private var writer: Task<Void, Never>?
     private var reader: Task<Void, Never>?
@@ -81,22 +96,23 @@ enum HermesTranscription {
     var onFailure: (() -> Void)?
 
     init(sampleRate: Int, resultDeadline: Duration = HermesDictationStream.resultDeadline,
-         open: @escaping @MainActor (HermesDictationStream) async throws -> any BotSocket) {
+         open: @escaping @MainActor (HermesDictationStream, Mode) async throws -> any BotSocket) {
         input = AsyncStream.makeStream(bufferingPolicy: .bufferingOldest(Self.backlogChunks))
         self.resultDeadline = resultDeadline
+        self.open = open
+        self.sampleRate = sampleRate
+        previewBytesLeft = Self.previewSeconds * sampleRate * MemoryLayout<Int16>.size
         writer = Task { [weak self, audio = input.stream] in
             do {
-                guard let owner = self else { return }
-                let socket = try await open(owner)
-                guard !Task.isCancelled, let self else { socket.cancel(); return }
-                self.listen(to: socket)
-                try await socket.send(.string(#"{"sample_rate":\#(sampleRate)}"#))
+                try await self?.connect(.live)
                 for await chunk in audio {
                     try Task.checkCancellation()
-                    try await socket.send(.data(chunk))
+                    guard let self else { return }
+                    try await self.forward(chunk)
                 }
                 try Task.checkCancellation()
-                try await socket.send(.string(#"{"eos":true}"#))
+                guard let self, self.stage == .live else { return }
+                try await self.send(.string(#"{"eos":true}"#))
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.settle(.failure(error))
@@ -118,11 +134,16 @@ enum HermesTranscription {
     }
 
     nonisolated func abandon() {
-        Task { @MainActor [weak self] in self?.settle(.failure(Failure.lostAudio)) }
+        Task { @MainActor [weak self] in
+            guard let self, self.stage != .previewFull else { return }
+            self.settle(.failure(Failure.lostAudio))
+        }
     }
 
     func finish() async throws -> String {
+        isFinishing = true
         input.continuation.finish()
+        if outcome == nil, stage != .live { settle(.success("")) }
         if let outcome { return try outcome.get() }
         guard waiter == nil else { throw Failure.closed }
         let resultDeadline = resultDeadline
@@ -147,6 +168,66 @@ enum HermesTranscription {
         settle(.failure(BotFailure.stale))
     }
 
+    private func connect(_ mode: Mode) async throws {
+        let socket = try await open(self, mode)
+        guard !Task.isCancelled, outcome == nil else {
+            socket.cancel()
+            throw CancellationError()
+        }
+        listen(to: socket)
+        try await send(.string(#"{"sample_rate":\#(sampleRate)}"#))
+    }
+
+    private func forward(_ chunk: Data) async throws {
+        if stage == .liveRefused { try await openPreview() }
+        let fitsPreview = chunk.count <= previewBytesLeft
+        switch stage {
+        case .live where fitsPreview:
+            previewBytesLeft -= chunk.count
+            replay?.append(chunk)
+        case .live:
+            replay = nil
+        case .preview where fitsPreview:
+            previewBytesLeft -= chunk.count
+        case .preview:
+            stage = .previewFull
+            input.continuation.finish()
+            return
+        case .liveRefused, .previewFull:
+            return
+        }
+        try await send(.data(chunk))
+    }
+
+    private func openPreview() async throws {
+        stage = .preview
+        let taken = replay ?? []
+        replay = nil
+        try await connect(.preview)
+        for chunk in taken {
+            try await send(.data(chunk))
+        }
+    }
+
+    private func canPreview(after refusal: String?) -> Bool {
+        refusal == Self.noLiveProvider && stage == .live && replay != nil && !isFinishing
+    }
+
+    private func send(_ message: URLSessionWebSocketTask.Message) async throws {
+        guard let socket else { return }
+        do {
+            try await socket.send(message)
+        } catch {
+            let closing = Task {
+                try await Task.sleep(for: Self.closeGrace)
+                socket.cancel()
+            }
+            await reader?.value
+            closing.cancel()
+        }
+        try Task.checkCancellation()
+    }
+
     private func listen(to socket: any BotSocket) {
         self.socket = socket
         reader = Task { [weak self] in
@@ -168,10 +249,15 @@ enum HermesTranscription {
               let frame = try? JSONDecoder().decode(BotJSON.self, from: Data(text.utf8)) else { return false }
         switch frame["type"].text {
         case "partial":
+            if stage == .live { replay = nil }
             if let text = frame["text"].text { onPartial?(text) }
             return false
-        case "final":
+        case "final" where stage == .live:
             settle(.success(frame["transcript"].text ?? ""))
+        case "error" where canPreview(after: frame["message"].text):
+            stage = .liveRefused
+            socket?.cancel()
+            socket = nil
         case "error":
             settle(.failure(Failure.refused(frame["message"].text)))
         default:
@@ -183,6 +269,7 @@ enum HermesTranscription {
     private func settle(_ result: Result<String, Error>) {
         guard outcome == nil else { return }
         outcome = result
+        replay = nil
         input.continuation.finish()
         writer?.cancel()
         reader?.cancel()

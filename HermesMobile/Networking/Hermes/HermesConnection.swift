@@ -443,12 +443,12 @@ import OSLog
         dictations.add(stream)
     }
 
-    func audioStreamUpgrade(_ socket: HermesREST.Socket, profile: String) async throws -> URLRequest {
+    func audioStreamUpgrade(_ socket: HermesREST.Socket, profile: String, isPreview: Bool = false) async throws -> URLRequest {
         try await signIn()
         try Task.checkCancellation()
         let ticket: HermesREST = servesWebapp ? .profileTicket(profile: profile, socket: socket) : .ticket
         return try await upgrade(recordsLiveStages: false, ticket: ticket) {
-            try HermesREST.audioStreamUpgrade(base: connection.address, socket: socket, profile: profile, pass: $0)
+            try HermesREST.audioStreamUpgrade(base: connection.address, socket: socket, profile: profile, isPreview: isPreview, pass: $0)
         }
     }
 

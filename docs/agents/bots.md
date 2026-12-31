@@ -853,8 +853,9 @@ the chat's Profile on the `.provisioning` deadline, never the webui's multipart
 nothing fails. The host's `{detail}` is the failure Server first falls back on-device
 from. There is no capability probe, because `/api/audio/voice-config` returns provider
 keys. Server first also streams the take to `WS /api/audio/transcribe-stream` while
-recording (#1938) and uses its final text when it has any; a host without live STT
-answers the socket with an error, and every failure uploads the recording as before
+recording (#1938) and uses its final text when it has any. A host without live STT
+answers the socket with an error; Hermex then asks once for `?mode=preview`, which only
+shows words. Without a final text the recording uploads as before
 (`docs/adr/0031-voice-input.md`).
 
 A bot's chat keeps its draft under the `.bot` key: server + connection UUID + Profile.

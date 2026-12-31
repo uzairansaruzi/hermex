@@ -544,10 +544,12 @@ enum HermesREST: Equatable, Sendable {
         URLRequest(url: try url(base.appendingPathComponent(path), query, scheme: base.scheme == "https" ? "wss" : "ws"))
     }
 
-    static func audioStreamUpgrade(base: URL, socket: Socket, profile: String, pass: UpgradePass) throws -> URLRequest {
+    static func audioStreamUpgrade(base: URL, socket: Socket, profile: String, isPreview: Bool = false, pass: UpgradePass) throws -> URLRequest {
         guard socket != .gateway, !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw BotFailure.invalidAddress }
-        return try upgrade(base, "api/audio/\(socket.rawValue)", [URLQueryItem(name: "profile", value: profile), pass.queryItem])
+        let mode = isPreview ? [URLQueryItem(name: "mode", value: "preview")] : []
+        return try upgrade(base, "api/audio/\(socket.rawValue)",
+                           [URLQueryItem(name: "profile", value: profile)] + mode + [pass.queryItem])
     }
 
     static func gatewayUpgrade(base: URL, pass: UpgradePass, profile: String? = nil) throws -> URLRequest {
