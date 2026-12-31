@@ -352,7 +352,7 @@ struct ChatFollowUp: Equatable, Identifiable {
         #"(?i)["'][\w.-]*(?:pass|pw|(?<!max[_-])token|secret|credential|auth|bearer|cookie|key)[\w.-]*\\*["']\s*:\s*\\*["']?[^\s\\"']"#,
         #"(?im)^[ \t]*(?:[0-9]+[ \t]*[:|\t-][ \t]*)?(?:(?:db[ \t]+)?field[ \t]+)?[\w.-]*(?:passw(?:or)?d|passphrase|pwd|(?<!max[_-])token|secret|credential|(?:api|access|private|signing|encryption|master|hmac)[ _.-]?key|client[ _.-]?key[ _.-]?data)[\w.-]*["']?:[ \t]*["']?[^\s"']"#,
         #"(?i)(?:passw(?:or)?d|passphrase|pwd)["']?\s*:\s*["']?(?=[^\s"']*[0-9])[^\s"']{4,}"#,
-        #"(?i)[?&#](?:key|sig|signature|x-(?:amz|goog)-signature|code|jwt|session|ticket)=[^\s&]"#,
+        #"(?i)[?&#][\w-]*(?:key|sig|signature|x-(?:amz|goog)-signature|code|jwt|session|ticket)=[^\s&]|hermes-session=\S|eyJ[A-Za-z0-9_-]{10}"#,
         #"(?i)//[^/\s?#@"]*:[^\s@"]+@|://[^/\s?#@":]{8,}@"#,
         #"(?i)\b(?:bearer|basic)\s+(?=[^\s]*[0-9=])[A-Za-z0-9._~+/=-]{12,}"#,
         #"(?i)hooks\.slack(?:-gov)?\.com\.?(?::[0-9]+)?/(?:services|workflows|triggers)/\S|discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/\S|(?:webhook|outlook)\.office\.com/webhook\S"#,

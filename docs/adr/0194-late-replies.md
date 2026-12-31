@@ -67,7 +67,8 @@ so a later batch that reuses the ID after a compaction is not mistaken for it. A
 refused once Hermes has replaced its Bot Chat. Ask Again stays open while no newer approval
 arrived (the cancel of one this phone never saw counts, and so does a replay with missing frames)
 and the prompts above the highest row ID known when it was prepared, saved or not, are the same
-list.
+list. Prompts are compared as a saved row shows them (`ChatMessage.sentPromptText`): the host's
+file references become attachments there, so the text typed on this phone is reduced the same way.
 
 When the acknowledgement is lost, Send waits for the reattach, as for any prompt. The follow-up
 closes when the host then shows the same text in a row above the highest row ID known at the send,
@@ -75,11 +76,11 @@ or as a new queue entry (`deliveredFollowUpID`). Counting copies in the loaded h
 mistake an older page for a delivery. The connection can return while the history read fails,
 which leaves the old rows on screen and the question looking open. A replay can also show another
 device's turn starting and ending without its prompt. So every follow-up first reads the newest
-rows and is not sent if that fails. After a lost acknowledgement (`lostFollowUpSend`) it closes if
-they hold its exact text; edited text stays, and the retired question refuses it. The lost send
-belongs to the chat, so cancelling and answering again checks too, but it remembers which
-follow-up it was (`LostSend.followUpID`), so its delivery never closes a later one with the same
-words.
+rows and is not sent if that fails. The read repeats when a turn ran meanwhile, because its rows
+may predate it. After a lost acknowledgement (`lostFollowUpSend`) it closes if they hold its exact
+text; edited text stays, and the retired question refuses it. The lost send belongs to the chat,
+so cancelling and answering again checks too, but it remembers which follow-up it was
+(`LostSend.followUpID`), so its delivery never closes a later one with the same words.
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 

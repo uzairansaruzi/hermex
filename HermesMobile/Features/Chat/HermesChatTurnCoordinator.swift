@@ -1738,11 +1738,17 @@ struct HermesLostTurn: Equatable {
         await activate()
         guard engine.connectionState == .connected, isIdle else { throw BotFailure.transport }
         let attempt = engine.generation
-        await readNewestRows(attempt: attempt)
-        try engine.check(attempt)
-        if let historyFailure { throw historyFailure }
-        guard isIdle else { throw BotFailure.stale }
-        delegate?.hermesReplaceTranscript(historyTranscript())
+        var turns: Int
+        repeat {
+            turns = turnsStarted
+            await readNewestRows(attempt: attempt)
+            try engine.check(attempt)
+            if let historyFailure { throw historyFailure }
+            guard isIdle else { throw BotFailure.stale }
+        } while turns != turnsStarted
+        let transcript = historyTranscript()
+        guard !transcript.messages.isEmpty else { throw BotFailure.stale }
+        delegate?.hermesReplaceTranscript(transcript)
     }
 
     private func reportHistoryFailure(_ error: Error) {
@@ -2051,9 +2057,9 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
     }
 
     func conversationDidReplay(_ reply: BotJSON, frames: [BotJSON]) {
-        requests.didReplay(reply, frames: frames)
-        defer { requests.willReadSnapshot() }
         let lostFrames = engine.replayWasReset || needsRebuild
+        requests.didReplay(reply, frames: frames, lostFrames: lostFrames)
+        defer { requests.willReadSnapshot() }
         sideTasks.didReplay(frames, lostFrames: lostFrames)
         if lostFrames { activity.dropNotice() }
         guard !lostFrames else {

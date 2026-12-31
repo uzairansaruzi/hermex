@@ -136,7 +136,8 @@ final class ClarifyResultTests: XCTestCase {
                        #"{"password":"correcthorsebatterystaple"}"#, "deploy --password correcthorsebatterystaple", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4",
                        "docker login -u me -p hunter2", #"["--password", "hunter2"]"#, #"{"api_key": 918273645546372819}"#,
                        "Authorization: Bearer abc.def-ghi_jkl", "API Key = 9f8e7d6c",
-                       "Use SECRET_KEY=correcthorsebatterystaple for Django?", #"Use {"password":"$ecret123"} now?"#]
+                       "Use SECRET_KEY=correcthorsebatterystaple for Django?", #"Use {"password":"$ecret123"} now?"#,
+                       "Open http://127.0.0.1:9120/#hermes-session=x2aF8e54-JjadbmNV9a4sN_dh87HkxC1?"]
         func offered(_ question: String, _ choices: [String]) -> [MissedQuestions.Question] {
             let result = JSONValue.object(["outcome": .string("timed_out"), "responses": .array([.object([
                 "question": .string(question), "choices_offered": .array(choices.map(JSONValue.string)),
