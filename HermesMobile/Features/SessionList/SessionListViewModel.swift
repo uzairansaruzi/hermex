@@ -2541,7 +2541,7 @@ final class SessionListViewModel {
             }
             if current() {
                 await runtimes.prove(unproven, on: wire) { owner in
-                    guard current() else { return }
+                    guard current(), self.hermesStaleProfiles.isDisjoint(with: profiles) else { return }
                     showProven()
                     let rows = [owner.key: owner]
                     await self.readHermesApprovals(runtimes.hidingUnproven(items, owners: rows), rows: rows, naming: nil,

@@ -972,15 +972,56 @@ extension SessionListViewModel {
         await list.openHermes()
         await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
 
-        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])]]
-        wire.profiles = ["default"]
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "added": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.profiles = ["default", "added"]
         _ = await list.readHostProfiles()
         func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
-        let reads = activeReads()
-        await list.selectHermesProfile("default")
-        await waitUntil("read for default") { activeReads() > reads && !list.sessions.isEmpty }
-        for _ in 0..<5 { await Task.yield() }
-        XCTAssertEqual(list.hermesAttentionStates, [:])
+        for profile in wire.profiles {
+            let reads = activeReads()
+            await list.selectHermesProfile(profile)
+            await waitUntil("read for \(profile)") { activeReads() > reads && !list.sessions.isEmpty }
+            for _ in 0..<5 { await Task.yield() }
+            XCTAssertEqual(list.hermesAttentionStates, [:])
+        }
+    }
+
+    func testAFailedOwnerCheckLeavesOfflineStatesStale() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "slow"), HermesSessionRow(id: "ask")])]
+        wire.active = [live("slow", "waiting"), live("ask", "waiting")]
+        wire.heldRows = owned("slow", by: "research")
+        var online = true
+        let list = makeList(wire, isNetworkAvailable: { online })
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("one shown, one parked") { list.states() == ["ask": .input] && wire.rowReads.count == 2 }
+
+        online = false
+        list.networkPathDidChange()
+        wire.failingRows = ["research"]
+        wire.release()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(list.hermesStaleProfiles, ["default"])
+    }
+
+    func testOwnerLookupsStayFourAtOnceAcrossRefreshes() async {
+        let wire = HermesSessionListWire()
+        let keys = (0..<6).map { "s\($0)" }
+        wire.pages["default"] = [0: page(rows(0..<6))]
+        wire.active = keys.map { live($0, "waiting") }
+        wire.heldRows = Set(keys.map { HermesSessionOwner(profile: "research", key: $0) })
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("four parked") { wire.rowReads.count == 4 }
+        await list.openHermes()
+        await waitUntil("refreshed") { wire.requested.filter { $0.method == "session.active_list" }.count == 2 }
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(wire.rowReads.count, 4)
+
+        wire.heldRows = []
+        wire.release()
+        await waitUntil("all shown") { list.states().count == keys.count }
     }
 
     func testAnAmbiguousSecondRunLeavesTheProvedOnesApprovalCurrent() async {

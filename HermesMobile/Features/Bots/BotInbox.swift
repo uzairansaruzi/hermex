@@ -707,7 +707,7 @@ import UIKit
             showProvenStatuses(items)
             let unproven = runtimeOwners.unproven(items, owners: BotLiveStatus.ownersByKey(in: profiles))
             await runtimeOwners.prove(unproven, on: client) { _ in
-                if current() { self.showProvenStatuses(items) }
+                if current(), self.staleStatusBots.isEmpty { self.showProvenStatuses(items) }
             }
         } catch {
             guard current() else { return }
