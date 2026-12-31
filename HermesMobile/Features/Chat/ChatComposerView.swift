@@ -1073,6 +1073,8 @@ struct MessageComposerView: View {
             .padding(.vertical, usesCardLayout ? 0 : pillInset)
 
             if showsCard {
+                if isDictating { ComposerDictationPreview(voiceInput: voiceInput) }
+
                 Group {
                     if isDictating {
                         dictationRow
