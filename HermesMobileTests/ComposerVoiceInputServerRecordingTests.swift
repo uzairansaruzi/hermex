@@ -229,8 +229,8 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         controller.transcribe = { _, _ in TranscribeResponse(ok: false, transcript: nil, error: "STT is disabled") }
         await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
         await finishRecording(controller)
-        XCTAssertEqual(controller.failedTake?.reason, "STT is disabled")
-        controller.leaveComposer()
+        XCTAssertEqual(controller.errorMessage, "STT is disabled")
+        XCTAssertNil(controller.failedTake)
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
@@ -243,6 +243,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         ]
         var uploads: [Data] = []
         let host = HeldTranscriber()
+        controller.allowsRetry = true
         controller.transcribe = { audio, _ in
             uploads.append(audio)
             return replies.isEmpty ? try await host.reply() : replies.removeFirst()
@@ -286,6 +287,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
             let controller = makeController(recorder)
             let host = HeldTranscriber()
             var hasFailed = false
+            controller.allowsRetry = true
             controller.transcribe = { _, _ in
                 guard hasFailed else {
                     hasFailed = true
@@ -310,22 +312,10 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         }
     }
 
-    func testAWebuiErrorStatusWithoutAReasonKeepsTheTake() async {
-        let recorder = DictationTestRecorder()
-        let controller = makeController(recorder)
-        controller.transcribe = makeClient { request in
-            (HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
-        }.dictationTranscriber
-        await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
-        await finishRecording(controller)
-        XCTAssertNotNil(controller.failedTake)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: recorder.url.path))
-        controller.leaveComposer()
-    }
-
     func testATakeTooLargeForItsOnlyProviderOffersNoRetry() async throws {
         let recorder = DictationTestRecorder()
         let controller = makeController(recorder)
+        controller.allowsRetry = true
         controller.transcribe = { _, _ in
             XCTFail("An oversized take must not upload")
             return TranscribeResponse(ok: true, transcript: "", error: nil)
@@ -340,51 +330,13 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
-    func testARetryNeverUploadsOnceAWebuiProfileSwitchHasStarted() async throws {
-        enum SwitchTiming { case whileRecording, pendingAtRetry, beforeRetry }
-        for timing in [SwitchTiming.whileRecording, .pendingAtRetry, .beforeRetry] {
-            let recorder = DictationTestRecorder()
-            let controller = makeController(recorder)
-            let switchSent = expectation(description: "Switch sent")
-            let switchReply = DispatchSemaphore(value: 0)
-            if timing != .pendingAtRetry { switchReply.signal() }
-            var uploads = 0
-            let client = makeClient { request in
-                guard request.url?.path == "/api/transcribe" else {
-                    switchSent.fulfill()
-                    switchReply.wait()
-                    return apiTestJSONResponse(#"{"active":"work"}"#, for: request)
-                }
-                uploads += 1
-                return apiTestJSONResponse(#"{"ok":false,"error":"Offline"}"#, for: request)
-            }
-            controller.transcribe = client.dictationTranscriber
-            let draft = DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") }
-            await controller.toggle(draft: draft)
-            if timing == .whileRecording { _ = try await client.switchProfile(name: "work") }
-            await finishRecording(controller)
-            XCTAssertEqual(controller.failedTake?.reason, "Offline")
-
-            let switching = timing == .whileRecording ? nil : Task { try await client.switchProfile(name: "work") }
-            await fulfillment(of: [switchSent], timeout: 2)
-            if timing == .beforeRetry { _ = try await switching?.value }
-            controller.retryFailedTake(draft: draft)
-            await waitUntil("Retry refused") { controller.failedTake == nil }
-            if timing == .pendingAtRetry { switchReply.signal() }
-            _ = try await switching?.value
-
-            XCTAssertEqual(uploads, 1)
-            XCTAssertNotNil(controller.errorMessage)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
-        }
-    }
-
     func testOnlyACaptureThatStartsReplacesTheFailedTake() async {
         var allowsMicrophone = true
         let recorder = DictationTestRecorder()
         let controller = ComposerVoiceInputController(
             speechRecognizerFactory: { _ in nil }, microphonePermission: { allowsMicrophone },
             serverRecorder: recorder, mayRecord: { true })
+        controller.allowsRetry = true
         controller.transcribe = { _, _ in TranscribeResponse(ok: false, transcript: nil, error: "Offline") }
         let draft = DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") }
         await controller.toggle(draft: draft)
@@ -416,6 +368,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
             speechAuthorization: { authorizations += 1; return .denied },
             serverRecorder: recorder, mayRecord: { true })
         controller.providerPreference = .serverFirst
+        controller.allowsRetry = true
         controller.transcribe = { _, _ in TranscribeResponse(ok: false, transcript: nil, error: "STT is disabled") }
         await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
         XCTAssertEqual(controller.state, .serverListening)

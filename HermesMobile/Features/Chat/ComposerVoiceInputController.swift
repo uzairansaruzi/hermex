@@ -24,6 +24,7 @@ struct ComposerVoiceRecording {
     let url: URL
     let transcribe: ComposerTranscriber
     let providerPreference: ComposerSTTProviderPreference
+    let allowsRetry: Bool
     var duration: TimeInterval = 0
 }
 
@@ -107,6 +108,7 @@ final class ComposerVoiceInputController {
     @ObservationIgnored var transcribe: ComposerTranscriber?
     @ObservationIgnored var transcribeLive: ComposerLiveTranscriber?
     @ObservationIgnored var providerPreference = ComposerSTTProviderPreference.defaultValue
+    @ObservationIgnored var allowsRetry = false
 
     init(
         speechRecognizerFactory: @escaping (Locale) -> (any ComposerSpeechRecognizing)? = { SFSpeechRecognizer(locale: $0) },
@@ -481,7 +483,8 @@ final class ComposerVoiceInputController {
             else { self.suspend() }
         }
         recording = ComposerVoiceRecording(
-            url: try serverRecorder.start(), transcribe: transcribe, providerPreference: providerPreference
+            url: try serverRecorder.start(), transcribe: transcribe,
+            providerPreference: providerPreference, allowsRetry: allowsRetry
         )
         ownsAudioCapture = true
         ComposerAudioCaptureState.shared.setCapturing(true)
@@ -660,7 +663,7 @@ final class ComposerVoiceInputController {
             return
         }
 
-        if state == .transcribing { isTryingOnDevice = true }
+        if state == .transcribing, recording.allowsRetry { isTryingOnDevice = true }
         var fallbackFailure = String(localized: "Transcription returned no text.")
         do {
             let transcript = try await recognizeRecordedFile(recording.url, speechRecognizer: speechRecognizer)
@@ -684,7 +687,7 @@ final class ComposerVoiceInputController {
         denied: ComposerVoicePermission? = nil,
         retryReason: String?
     ) {
-        guard let retryReason else {
+        guard recording.allowsRetry, let retryReason else {
             finishTranscription(deleting: recording)
             fail(message, denied: denied)
             return

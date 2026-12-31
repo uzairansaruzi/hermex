@@ -1939,6 +1939,7 @@ struct MessageComposerView: View {
         if !voiceInput.isListening { ChatAudioPlaybackCenter.shared.active?.interruptPlayback() }
         voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
         voiceInput.transcribeLive = hermesLiveTranscriber
+        voiceInput.allowsRetry = hermesTranscriber != nil
         voiceInput.providerPreference = sttProviderPreference
         restoresFocusAfterDictation = isFocused
         if isFocused {
