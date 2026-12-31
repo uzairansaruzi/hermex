@@ -83,7 +83,8 @@ struct ClarifyResult: Equatable {
         for entry in entries {
             guard case .string(let rawQuestion)? = entry["question"],
                   let question = rawQuestion.nonEmpty,
-                  let answers = Self.answers(in: entry)
+                  let answers = Self.answers(in: entry),
+                  !answers.isEmpty || entry["status"] != .string("answered")
             else {
                 return nil
             }

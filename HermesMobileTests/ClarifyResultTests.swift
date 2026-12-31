@@ -102,6 +102,7 @@ final class ClarifyResultTests: XCTestCase {
             #"{"responses":[{"question":"Which?","user_response":3}]}"#,
             #"{"responses":[]}"#,
             #"{"responses":[{"question":"Which?","status":"answered"}]}"#,
+            #"{"responses":[{"question":"Which?","status":"answered","user_response":null}]}"#,
             #"{"output":"done","exit_code":0}"#
         ]
         for preview in previews {
