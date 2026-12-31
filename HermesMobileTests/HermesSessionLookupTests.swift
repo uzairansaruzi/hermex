@@ -294,14 +294,21 @@ import XCTest
     func testOpeningAReferenceWithdrawsArchivedSuggestionsAndKeepsOtherKeys() async throws {
         let wire = LookupWire()
         wire.recents = [HermesSessionRow(id: "tip", title: "Route plan", lineageRootID: "root"),
-                        HermesSessionRow(id: "a", title: "Route map")]
+                        HermesSessionRow(id: "a", title: "Route map"),
+                        HermesSessionRow(id: "end", title: "Route end", lineageRootID: "start"),
+                        HermesSessionRow(id: "s", title: "Route search")]
+        wire.found = [.init(row: HermesSessionRow(id: "s", title: "Route search", archived: true))]
         wire.rows = ["research": ["root": row("root", "research", title: "Route start", endReason: "compression"),
-                                  "a": row("a", "research", title: "Route map", archived: true)]]
+                                  "a": row("a", "research", title: "Route map", archived: true),
+                                  "start": row("start", "research", endReason: "compression", archived: true),
+                                  "middle": row("middle", "research", parent: "start", endReason: "compression", archived: true)]]
         let references = references(on: wire)
         let archived = HermesSessionReference(profile: nil, key: "a")
         await references.search("route")
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["tip", "a", "end"], "A search that finds one archived withdraws it")
 
         _ = try await references.lookUp(HermesSessionReference(profile: nil, key: "root"))
+        _ = try await references.lookUp(HermesSessionReference(profile: nil, key: "middle"))
         _ = try await references.lookUp(archived)
 
         XCTAssertEqual(references.matches(for: "route").map(\.key), ["tip"])

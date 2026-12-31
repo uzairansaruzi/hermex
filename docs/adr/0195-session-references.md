@@ -48,8 +48,8 @@ Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`
 
 ## Drop answers asked for before a Session was withdrawn
 
-Opening a reference is the newest word on that Session. If it is gone or archived, the picker stops
-offering it, and a list, search or read that was already on its way when that happened can't bring it
+Opening a reference, or a search hit marked archived, is newer than the recent page. If the Session is
+gone or archived, the picker stops offering it, and a list, search or read that was already on its way when that happened can't bring it
 back. A request made afterwards can, so a Session restored elsewhere returns.
 
 Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`

@@ -277,6 +277,8 @@ final class HermesSessionReferences {
         let asked = lastWithdrawal
         guard let results = try? await wire.searchSessions(query: query, profile: profile),
               !Task.isCancelled, search == searchGeneration else { return }
+        let archived = results.map(\.row).filter { $0.archived == true && $0.belongs(to: profile) }
+        if !archived.isEmpty { withdraw(Set(archived.flatMap { [$0.id, $0.identity] })) }
         let visible = await visibleRows(in: results, matching: query)
         guard !Task.isCancelled, search == searchGeneration else { return }
         found = (query, offered(query, from: (recents ?? []) + visible.filter { !isWithdrawn($0, since: asked) }))
@@ -303,14 +305,14 @@ final class HermesSessionReferences {
         try Task.checkCancellation()
         guard let card = session.flatMap(HermesSessionCard.init) else {
             resolved[reference.key] = .unavailable
-            withdraw(reference.key)
+            withdraw([reference.key])
             publish()
             return nil
         }
         guard withdrawals[reference.key, default: 0] <= asked else { return session }
         learn(card)
         resolved[reference.key] = .card(lineageRoot: card.lineageRoot)
-        if session?.archived == true { withdraw(reference.key) }
+        if session?.archived == true { withdraw([card.key, card.lineageRoot]) }
         if let index = recents?.firstIndex(where: { $0.id == card.key }) { recents?[index].title = card.title }
         found.cards = found.cards.map {
             var shown = $0
@@ -321,11 +323,11 @@ final class HermesSessionReferences {
         return session
     }
 
-    private func withdraw(_ key: String) {
+    private func withdraw(_ keys: Set<String>) {
         lastWithdrawal += 1
-        withdrawals[key] = lastWithdrawal
-        recents?.removeAll { $0.id == key || $0.identity == key }
-        found.cards.removeAll { $0.key == key || $0.lineageRoot == key }
+        for key in keys { withdrawals[key] = lastWithdrawal }
+        recents?.removeAll { !keys.isDisjoint(with: [$0.id, $0.identity]) }
+        found.cards.removeAll { !keys.isDisjoint(with: [$0.key, $0.lineageRoot]) }
     }
 
     private func isWithdrawn(_ row: HermesSessionRow, since asked: Int) -> Bool {
