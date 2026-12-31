@@ -302,7 +302,8 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         let tokens = ComposerChipTokenizer.tokens(
             in: source,
             catalog: chipCatalog,
-            preservingTrailing: renderedTokens
+            preservingTrailing: renderedTokens,
+            completesSessions: !isFirstResponder
         )
         if tokens != renderedTokens || quotes != renderedQuotes || currentStyle != renderedStyle {
             render(source: source, tokens: tokens, quotes: quotes, sourceSelection: sourceSelection)

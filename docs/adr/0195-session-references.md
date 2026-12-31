@@ -34,11 +34,14 @@ transcript into the message would go stale on a rename and send text the user ne
 
 Lives in: `HermesMobile/Features/Chat/ChatComposerView.swift`
 
-## Take a match's folder from the recent list
+## Confirm a message hit before offering it
 
-`GET /api/sessions/search` returns no `cwd`, and it matches message text as well as titles. One
-recent page of `GET /api/sessions` supplies folders and names two Sessions with the same title apart;
-an older match shows only its time rather than costing a read per row. Rows that match only in a
-message are dropped, or typing a file name would push Files out of the panel.
+`GET /api/sessions/search` returns no `cwd` and no `hidden`, and it lists message hits before title
+hits, without leaving hidden Sessions out of them. One recent page of `GET /api/sessions` supplies
+folders and names two Sessions with the same title apart. An older Session whose title matches but
+that arrives as a message hit is read once with `GET /api/sessions/{id}`, at most five per search,
+and offered only if that row isn't hidden. Dropping those hits instead would lose older Sessions
+whose title word also appears in their messages. Rows that match only in a message are dropped, or
+typing a file name would push Files out of the panel.
 
 Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`

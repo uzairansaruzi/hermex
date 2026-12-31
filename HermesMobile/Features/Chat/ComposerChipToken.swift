@@ -131,7 +131,8 @@ enum ComposerChipTokenizer {
         in draft: String,
         catalog: ComposerChipCatalog,
         preservingTrailing previous: [ComposerChipToken] = [],
-        isComplete: Bool = false
+        isComplete: Bool = false,
+        completesSessions: Bool = false
     ) -> [ComposerChipToken] {
         guard !catalog.isEmpty else { return [] }
 
@@ -173,8 +174,9 @@ enum ComposerChipTokenizer {
             for match in HermesSessionReference.proseMatches(in: draft) {
                 guard let entry = sessions.entry(for: match.reference) else { continue }
                 let source = text.substring(with: match.range)
-                guard match.range.upperBound < text.length || isComplete
+                guard match.range.upperBound < text.length || isComplete || completesSessions
                         || previous.contains(where: { $0.range == match.range && $0.source == source }) else { continue }
+                tokens.removeAll { NSIntersectionRange($0.range, match.range).length > 0 }
                 tokens.append(ComposerChipToken(range: match.range, source: source, label: entry.label,
                                                 kind: .session(match.reference, entry)))
             }
@@ -233,14 +235,13 @@ enum ComposerChipTokenizer {
             index = range.upperBound
             guard text.character(at: range.location) == at, index < text.length || isComplete else { continue }
             let path = text.substring(with: NSRange(location: range.location + 1, length: range.length - 1))
-            guard !isHostReference(path) else { continue }
             if seen.insert(path).inserted { candidates.append(path) }
         }
 
         return candidates
     }
 
-    private static func isHostReference(_ body: String) -> Bool {
+    static func isHostReference(_ body: String) -> Bool {
         body.hasPrefix("session:") || ["diff", "staged"].contains(body.trimmingCharacters(in: .punctuationCharacters))
     }
 

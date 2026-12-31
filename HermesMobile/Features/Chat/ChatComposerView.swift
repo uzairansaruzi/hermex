@@ -355,12 +355,13 @@ struct MessageComposerView: View {
 
     private struct MentionSearch: Equatable {
         let query: String
+        let location: Int
         let fileScope: Int
     }
 
     private var mentionSearch: MentionSearch? {
         guard showsMentionSections, let fileTrigger else { return nil }
-        return MentionSearch(query: fileTrigger.query, fileScope: filePathSearch.scopeRevision)
+        return MentionSearch(query: fileTrigger.query, location: fileTrigger.range.location, fileScope: filePathSearch.scopeRevision)
     }
 
     private func searchMentions(_ query: String) async {
@@ -752,7 +753,7 @@ struct MessageComposerView: View {
         .task(id: mentionSearch) {
             if let mentionSearch { await searchMentions(mentionSearch.query) }
         }
-        .onChange(of: HermesSessionReference.closedReferences(in: draftMessage), initial: true) { _, references in
+        .onChange(of: HermesSessionReference.references(in: draftMessage, isComplete: !isFocused), initial: true) { _, references in
             sessionReferences?.resolve(references)
         }
         .task(id: SlashSuggestionLoad(list: slashSuggestionList, isOffline: access.isOffline)) {

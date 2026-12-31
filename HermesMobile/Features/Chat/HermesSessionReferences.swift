@@ -18,6 +18,8 @@ struct HermesSessionReference: Hashable {
             + "(?:`([^`\\n]+)`|\"([^\"\\n]+)\"|'([^'\\n]+)'|([\(bareCharacters)]*[A-Za-z0-9_%+=-]))"
     )
 
+    private static let markdownLink = try! NSRegularExpression(pattern: "\\[[^\\]\\n]*\\]\\([^)\\n]*\\)")
+
     init(profile: String?, key: String) {
         self.profile = profile
         self.key = key
@@ -64,26 +66,26 @@ struct HermesSessionReference: Hashable {
     static func proseMatches(in text: String) -> [Match] {
         let matches = matches(in: text)
         guard !matches.isEmpty else { return [] }
-        var code: [NSRange] = []
+        var literal = markdownLink.matches(in: text, range: NSRange(location: 0, length: text.utf16.count)).map(\.range)
         var offset = 0
         for line in MarkdownCodeScanner.lines(in: text) {
             let length = line.text.utf16.count
             if line.isFenced {
-                code.append(NSRange(location: offset, length: length))
+                literal.append(NSRange(location: offset, length: length))
             } else {
-                code += MarkdownCodeScanner.inlineCodeRanges(in: line.text).map {
+                literal += MarkdownCodeScanner.inlineCodeRanges(in: line.text).map {
                     let range = NSRange($0, in: line.text)
                     return NSRange(location: offset + range.location, length: range.length)
                 }
             }
             offset += length
         }
-        return matches.filter { match in !code.contains { NSLocationInRange(match.range.location, $0) } }
+        return matches.filter { match in !literal.contains { NSLocationInRange(match.range.location, $0) } }
     }
 
-    static func closedReferences(in draft: String) -> [HermesSessionReference] {
+    static func references(in draft: String, isComplete: Bool) -> [HermesSessionReference] {
         let length = draft.utf16.count
-        return proseMatches(in: draft).filter { $0.range.upperBound < length }.map(\.reference)
+        return proseMatches(in: draft).filter { isComplete || $0.range.upperBound < length }.map(\.reference)
     }
 }
 
@@ -238,8 +240,10 @@ final class HermesSessionReferences {
         guard refreshes || !pending.isEmpty, worker == nil else { return worker }
         worker = Task { [weak self] in
             await self?.loadRecents(reloading: refreshes)
+            self?.resolveKnown()
             while !Task.isCancelled, let key = self?.pending.first {
                 await self?.resolvePending(key)
+                self?.resolveKnown()
             }
             self?.worker = nil
         }
@@ -265,7 +269,9 @@ final class HermesSessionReferences {
         guard !query.isEmpty, (try? await Task.sleep(for: searchDelay)) != nil,
               let results = try? await wire.searchSessions(query: query, profile: profile),
               !Task.isCancelled, search == searchGeneration else { return }
-        found = (query, offered(query, from: (recents ?? []) + results.map(\.row).filter { $0.belongs(to: profile) }))
+        let visible = await visibleRows(in: results, matching: query)
+        guard !Task.isCancelled, search == searchGeneration else { return }
+        found = (query, offered(query, from: (recents ?? []) + visible))
         publish()
     }
 
@@ -289,8 +295,10 @@ final class HermesSessionReferences {
         if let card = session.flatMap(HermesSessionCard.init) {
             learn(card)
             resolved[reference.key] = .card(lineageRoot: card.lineageRoot)
+            if let index = recents?.firstIndex(where: { $0.identity == card.lineageRoot }) { recents?[index].title = card.title }
         } else {
             resolved[reference.key] = .unavailable
+            recents?.removeAll { $0.id == reference.key || $0.identity == reference.key }
         }
         publish()
         return session
@@ -313,13 +321,19 @@ final class HermesSessionReferences {
     }
 
     private func resolvePending(_ key: String) async {
-        if let card = cards.values.first(where: { $0.key == key || $0.lineageRoot == key }) {
-            resolved[key] = .card(lineageRoot: card.lineageRoot)
-            publish()
-        } else {
-            _ = try? await lookUp(HermesSessionReference(profile: profile, key: key))
-        }
+        _ = try? await lookUp(HermesSessionReference(profile: profile, key: key))
         pending.removeAll { $0 == key }
+    }
+
+    private func resolveKnown() {
+        let unresolved = pending.filter { key in
+            guard let card = cards.values.first(where: { $0.key == key || $0.lineageRoot == key }) else { return true }
+            resolved[key] = .card(lineageRoot: card.lineageRoot)
+            return false
+        }
+        guard unresolved.count < pending.count else { return }
+        pending = unresolved
+        publish()
     }
 
     private func learn(_ card: HermesSessionCard) {
@@ -343,15 +357,38 @@ final class HermesSessionReferences {
         didChange()
     }
 
+    private func card(for row: HermesSessionRow, matching query: String) -> HermesSessionCard? {
+        guard row.archived != true, row.hidden != true, !row.isRoomSession, row.botChatRoot == nil,
+              let card = HermesSessionCard(row.summary(in: profile)),
+              query.isEmpty || card.title.localizedStandardContains(query) || card.key.hasPrefix(query) else { return nil }
+        return card
+    }
+
+    private func visibleRows(in results: [HermesSessionSearchResult], matching query: String) async -> [HermesSessionRow] {
+        let listed = Set((recents ?? []).map(\.identity))
+        let matches = results.filter {
+            $0.row.belongs(to: profile) && !listed.contains($0.row.identity) && card(for: $0.row, matching: query) != nil
+        }
+        var visible: [HermesSessionRow] = []
+        for match in matches.prefix(Self.matchLimit) {
+            var row = match.row
+            if match.role != nil {
+                guard !Task.isCancelled,
+                      let own = try? await HermesSessionLookup.ownRow(row.id, profile: profile, on: wire),
+                      own.hidden != true else { continue }
+                row.cwd = own.cwd
+            }
+            visible.append(row)
+        }
+        return visible
+    }
+
     private func offered(_ query: String, from rows: [HermesSessionRow]) -> [HermesSessionCard] {
         let currentKeys = currentKeys()
         var seen = Set<String>()
         var offered: [HermesSessionCard] = []
         for row in rows {
-            guard row.archived != true, row.hidden != true, !row.isRoomSession, row.botChatRoot == nil,
-                  currentKeys.isDisjoint(with: [row.id, row.identity]),
-                  var card = HermesSessionCard(row.summary(in: profile)),
-                  query.isEmpty || card.title.localizedStandardContains(query) || card.key.hasPrefix(query),
+            guard var card = card(for: row, matching: query), currentKeys.isDisjoint(with: [row.id, row.identity]),
                   seen.insert(card.lineageRoot).inserted else { continue }
             card.workspace = card.workspace ?? cards[card.lineageRoot]?.workspace
             learn(card)

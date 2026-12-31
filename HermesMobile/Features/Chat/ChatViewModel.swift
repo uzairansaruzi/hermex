@@ -4900,7 +4900,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
         for text in [draft] + messages.filter({ $0.role == "user" }).map({ $0.content ?? "" }) {
             for candidate in ComposerChipTokenizer.fileReferenceCandidates(in: text, isComplete: true) {
-                guard !checkedFileChipCandidates.contains(candidate),
+                guard hermesTurn == nil || !ComposerChipTokenizer.isHostReference(candidate),
+                      !checkedFileChipCandidates.contains(candidate),
                       !fileChipPaths.contains(candidate),
                       seen.insert(candidate).inserted
                 else {

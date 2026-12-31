@@ -200,17 +200,18 @@ import XCTest
         let wire = LookupWire()
         wire.recents = [HermesSessionRow(id: "listed", title: "Route secret", profile: "default"),
                         HermesSessionRow(id: "mine", title: "Route plan", profile: "")]
-        wire.found = [HermesSessionRow(id: "searched", title: "Route secret", profile: "default")]
+        wire.found = [.init(row: HermesSessionRow(id: "searched", title: "Route secret", profile: "default"))]
         wire.rows = ["research": ["listed": row("listed", "default", title: "Route secret"),
+                                  "odd": .object(["id": .string("odd"), "title": .string("Route secret"), "profile": .number(42)]),
                                   "child": row("child", "research", title: nil, parent: "parent"),
                                   "parent": row("parent", "default", title: "Route secret", endReason: "compression")]]
         let references = references(on: wire)
-        let bare = ["listed", "child", "mine"].map { HermesSessionReference(profile: nil, key: $0) }
+        let bare = ["listed", "odd", "child", "mine"].map { HermesSessionReference(profile: nil, key: $0) }
 
         await references.resolve(bare)?.value
         await references.search("route")
 
-        XCTAssertEqual(bare.map { references.catalog.entry(for: $0)?.isAvailable }, [false, true, true])
+        XCTAssertEqual(bare.map { references.catalog.entry(for: $0)?.isAvailable }, [false, false, true, true])
         XCTAssertFalse(references.catalog.entries.values.contains { $0.spokenLabel.contains("secret") })
         XCTAssertEqual(references.matches(for: "route").map(\.key), ["mine"])
         let opened = try await references.lookUp(bare[0])
@@ -258,6 +259,41 @@ import XCTest
         XCTAssertEqual(references.catalog.entry(for: reference)?.label, "After")
     }
 
+    func testAListLoadedBeforeARenameNeverBringsTheOldTitleBack() async throws {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route old")]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route new")]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        await references.resolve([reference])?.value
+
+        _ = try await references.lookUp(reference)
+        await references.search("route")
+
+        XCTAssertEqual(references.matches(for: "route").map(\.title), ["Route new"])
+        XCTAssertEqual(references.catalog.entry(for: reference)?.label, "Route new")
+    }
+
+    func testAMessageHitIsOfferedOnlyOnceItsRowShowsItIsNotHidden() async throws {
+        let wire = LookupWire()
+        wire.recents = []
+        wire.found = try JSONDecoder().decode(HermesSessionSearch.self, from: Data(#"""
+        {"results": [
+          {"session_id": "secret", "title": "Offline notes", "role": "user", "snippet": "offline", "profile": "research"},
+          {"session_id": "older", "title": "Offline cache", "role": "user", "snippet": "offline", "profile": "research"},
+          {"session_id": "titled", "title": "Going offline", "role": null, "profile": "research"},
+          {"session_id": "body", "title": "Colors", "role": "user", "snippet": "offline", "profile": "research"}
+        ]}
+        """#.utf8)).results
+        wire.rows = ["research": ["secret": row("secret", "research", hidden: true), "older": row("older", "research")]]
+        let references = references(on: wire)
+
+        await references.search("off")
+
+        XCTAssertEqual(references.matches(for: "off").map(\.key), ["older", "titled"])
+        XCTAssertEqual(wire.reads, ["research/secret", "research/older"])
+    }
+
     func testAFailedReadLeavesAReferenceUndecidedAndIsTriedAgain() async {
         let wire = LookupWire()
         wire.rows = ["research": ["a": row("a", "research")]]
@@ -281,7 +317,7 @@ import XCTest
                       HermesSessionRow(id: "b", title: "Going offline"),
                       HermesSessionRow(id: "d", title: "Mentions it in a message"),
                       HermesSessionRow(id: "e", title: "Offline archive", archived: true),
-                      HermesSessionRow(id: "f", title: "Offline hidden", hidden: true)]
+                      HermesSessionRow(id: "f", title: "Offline hidden", hidden: true)].map { .init(row: $0) }
         let references = references(on: wire)
 
         await references.search("")
@@ -377,7 +413,7 @@ import XCTest
     var failures: [String: Error] = [:]
     var recents: [HermesSessionRow]?
     var onRead: (() -> Void)?
-    var found: [HermesSessionRow] = []
+    var found: [HermesSessionSearchResult] = []
     private(set) var reads: [String] = []
 
     override func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
@@ -386,7 +422,7 @@ import XCTest
     }
 
     override func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
-        found.map { HermesSessionSearchResult(row: $0) }
+        found
     }
 
     override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {

@@ -74,7 +74,7 @@ final class ComposerChipTokenizerTests: XCTestCase {
         let catalog = ComposerChipCatalog(skills: [], sessions: sessions)
         let text = """
         See (@session:default/abc_1), @session:abc_1. and @session:`default/abc_1`!
-        `@session:default/abc_1` [x](@session:default/abc_1) https://a.example/@session:default/abc_1
+        `@session:default/abc_1` [x](@session:default/abc_1) [@session:abc_1](https://a.example) https://a.example/@session:default/abc_1
         ```
         @session:default/abc_1
         ```
@@ -89,11 +89,20 @@ final class ComposerChipTokenizerTests: XCTestCase {
         XCTAssertFalse(tokens.last?.label.contains("Route cache") ?? true, "Another Profile's title never shows")
     }
 
-    func testHostReferencesAreNeverProbedAsFiles() {
-        XCTAssertEqual(
-            ComposerChipTokenizer.fileReferenceCandidates(in: "@session:default/abc @diff, @staged @diff/notes.md now"),
-            ["diff/notes.md"]
-        )
+    @MainActor func testASessionReferenceTakesTheFileNameInsideItAndCompletesOnlyOutsideTyping() {
+        let editor = ComposerChipTextView()
+        editor.chipSessions = HermesSessionReferenceCatalog(profile: "default")
+        editor.chipFilePaths = ["README.md"]
+        let quoted = "@session:\"other/abc @README.md end\" "
+
+        editor.replaceDocument(with: quoted)
+        XCTAssertEqual(editor.sourceText, quoted)
+        XCTAssertEqual(editor.renderedTokens.count, 1)
+
+        editor.replaceDocument(with: "@session:other/abc")
+        XCTAssertEqual(editor.renderedTokens, [])
+        editor.refreshChipsIfNeeded()
+        XCTAssertEqual(editor.renderedTokens.map(\.source), ["@session:other/abc"])
     }
 
     func testFileReferenceCandidatesIgnoreAnEmailAddressAndRepeats() {

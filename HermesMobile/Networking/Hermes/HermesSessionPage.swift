@@ -40,7 +40,7 @@ struct HermesSessionRow: Decodable, Equatable {
     let lastReadAt: Double?
     let hidden: Bool?
     let model: String?
-    let cwd: String?
+    var cwd: String?
     let messageCount: Int?
     let profile: String?
     let parentSessionID: String?
@@ -48,7 +48,7 @@ struct HermesSessionRow: Decodable, Equatable {
 
     var identity: String { lineageRootID ?? id }
 
-    func belongs(to profile: String) -> Bool { self.profile?.nonEmpty.map { $0 == profile } ?? true }
+    func belongs(to profile: String) -> Bool { (self.profile ?? "").isEmpty || self.profile == profile }
 
     var isBotChat: Bool { hidden == true && title == HermesCall.botChatTitle }
 
