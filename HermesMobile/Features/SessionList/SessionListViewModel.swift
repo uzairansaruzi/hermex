@@ -2106,8 +2106,8 @@ final class SessionListViewModel {
             setHermesUnread(false, owner)
         }
         if pages.isPartial || hermesScheduledPages.isPartial {
-            let listed = Set(live.map(\.id))
-            hermesHeldRows.removeAll { listed.contains($0.id) }
+            let listed = Set(live.map(\.rowIdentity))
+            hermesHeldRows.removeAll { listed.contains($0.rowIdentity) }
             if isFromNewestRead {
                 for owner in live.compactMap(hermesOwner) where returned[owner] != nil { hermesReturnedFrom[owner] = nil }
             }
@@ -2473,8 +2473,9 @@ final class SessionListViewModel {
         hermesIsReadingStatus = true
         defer { if serial == hermesStatusSerial { hermesIsReadingStatus = false } }
         func current() -> Bool { !Task.isCancelled && hermesWire === wire && serial == hermesStatusSerial }
-        let profiles = Set(sessions.compactMap { hermesOwner($0)?.profile })
-        clearHermesStates(of: Set(hermesAttentionStates.keys.map(\.profile)).subtracting(profiles))
+        let owners = Set(sessions.compactMap(hermesOwner))
+        let profiles = Set(owners.map(\.profile))
+        keepHermesStates(of: wire.speaksCanonicalProtocol ? owners : Set(hermesUnambiguousOwners(in: profiles).values))
         if wire.speaksCanonicalProtocol {
             await withTaskGroup(of: Void.self) { group in
                 for profile in profiles {
@@ -2617,6 +2618,13 @@ final class SessionListViewModel {
         let merged = hermesAttentionStates.filter { !profiles.contains($0.key.profile) }.merging(states) { $1 }
         if merged != hermesAttentionStates { hermesAttentionStates = merged }
         if !hermesStaleProfiles.isDisjoint(with: profiles) { hermesStaleProfiles.subtract(profiles) }
+    }
+
+    private func keepHermesStates(of owners: Set<HermesSessionOwner>) {
+        let kept = hermesAttentionStates.filter { owners.contains($0.key) }
+        if kept != hermesAttentionStates { hermesAttentionStates = kept }
+        let stale = hermesStaleProfiles.intersection(kept.keys.map(\.profile))
+        if stale != hermesStaleProfiles { hermesStaleProfiles = stale }
     }
 
     private func clearHermesStates(of profiles: Set<String>? = nil) {

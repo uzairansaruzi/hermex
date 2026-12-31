@@ -34,7 +34,7 @@ On a gateway socket (`speaksCanonicalProtocol`) `session.active_list` and `appro
 
 A dashboard with in-process sessions ignores `profile` and lists every Profile's runtimes, and nothing in an item says whose it is. Asking it per Profile would credit each reply to the wrong rows, so it still gets one read without a Profile, and a stored id that two loaded Profiles share marks neither row.
 
-States are kept by Profile and stored id together, because stored ids can repeat across Profiles.
+States are kept by Profile and stored id together, because stored ids can repeat across Profiles. The list's rows are told apart the same way (`SessionSummary.rowIdentity`). A kept state is dropped before each read once its row is gone or its id turned ambiguous, so a failed read can't hold it.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/Bots/BotInbox.swift`
 

@@ -795,14 +795,24 @@ extension SessionListViewModel {
     func testAHostListingEveryProfileMarksNoRowOfAnIDTwoProfilesShare() async {
         let wire = HermesSessionListWire()
         wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
-                      "research": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]]
+                      "research": [0: page([HermesSessionRow(id: "ask")])]]
         wire.active = [live("twin", "waiting"), live("ask", "waiting")]
         let list = makeList(wire)
         defer { list.closeHermes() }
 
         await list.openHermes()
         await list.showAllHermesProfiles()
-        await waitUntil("states read") { !list.hermesAttentionStates.isEmpty }
+        await waitUntil("states read") { list.states() == ["twin": .input] && list.states(in: "research") == ["ask": .input] }
+
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]
+        wire.failingActive = ["default"]
+        wire.emit("sessions.changed")
+        await waitUntil("the shared id listed past a failed read") { list.sessions.count == 3 && !list.hermesStaleProfiles.isEmpty }
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
+
+        wire.failingActive = []
+        wire.emit("sessions.changed")
+        await waitUntil("states read again") { list.hermesStaleProfiles.isEmpty }
         XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
         XCTAssertEqual(wire.requested.filter { $0.method == "session.active_list" }.compactMap(\.profile), [])
     }
@@ -2096,9 +2106,9 @@ extension SessionListViewModel {
             return .object(["session_id": .null])
         case "session.active_list":
             if holdsActive { await withCheckedContinuation { held.append($0) } }
-            guard speaksCanonicalProtocol else { return .object(["sessions": .array(active)]) }
             let profile = params["profile"]?.text ?? current
             if failingActive.contains(profile) { throw BotFailure.rejected(4001) }
+            guard speaksCanonicalProtocol else { return .object(["sessions": .array(active)]) }
             return .object(["sessions": .array(activeByProfile[profile] ?? [])])
         case "approval.pending":
             let runtime = params["session_id"]?.text ?? ""

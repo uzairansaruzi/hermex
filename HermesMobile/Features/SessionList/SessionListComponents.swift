@@ -1264,7 +1264,7 @@ struct SessionListRowsSection: View {
                 .padding(.horizontal, 24)
                 .sessionsScreenListRow()
         } else {
-            ForEach(sessions) { session in
+            ForEach(sessions, id: \.rowIdentity) { session in
                 SessionInteractiveRow(
                     viewModel: viewModel,
                     session: session,
@@ -1410,7 +1410,7 @@ struct SessionInteractiveRow: View {
             )
         }
         .buttonStyle(.plain)
-        .id(session.id)
+        .id(session.rowIdentity)
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 16)
@@ -1553,7 +1553,7 @@ struct ScheduledSessionsDisclosure: View {
         .sessionsScreenListRow()
 
         if isExpanded {
-            ForEach(displayedSessions) { session in
+            ForEach(displayedSessions, id: \.rowIdentity) { session in
                 SessionInteractiveRow(
                     viewModel: viewModel,
                     session: session,
@@ -1619,7 +1619,7 @@ struct NeedsYouSessionsSection: View {
         .accessibilityAddTraits(.isHeader)
         .sessionsScreenListRow()
 
-        ForEach(sessions) { session in
+        ForEach(sessions, id: \.rowIdentity) { session in
             SessionInteractiveRow(
                 viewModel: viewModel,
                 session: session,
@@ -1673,7 +1673,7 @@ struct ScheduledSessionsView: View {
                 .padding(.horizontal, 24)
                 .sessionsScreenListRow()
             } else {
-                ForEach(sessions) { session in
+                ForEach(sessions, id: \.rowIdentity) { session in
                     SessionInteractiveRow(
                         viewModel: viewModel,
                         session: session,

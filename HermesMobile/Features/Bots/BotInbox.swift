@@ -588,6 +588,8 @@ import UIKit
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
             let previous = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
             profiles = Self.roster(rows)
+            let roots = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0.canonicalID) })
+            clearLiveStatuses(of: Set(liveStatuses.keys.filter { roots[$0] != previous[$0]?.canonicalID }))
             avatarRefreshPending = avatarRefreshPending || previous.count != profiles.count || profiles.contains { profile in
                 guard let prior = previous[profile.id] else { return true }
                 return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision

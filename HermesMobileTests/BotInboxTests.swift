@@ -1063,6 +1063,16 @@ import SwiftUI
         wire.emit("sessions.changed")
         await settle(inbox) { $0.liveStatuses == ["ops": .waiting] && !$0.staleStatusBots.isEmpty }
         XCTAssertEqual(inbox.staleStatusBots, ["ops"], "answered on another client, past the other Profile's failure")
+
+        wire.roster[2] = row("ops", root: "ops-root", tip: "ops-rotated")
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.last?.canonicalTipID == "ops-rotated" }
+        XCTAssertEqual(inbox.liveStatuses, ["ops": .waiting], "the same chat, continued")
+
+        wire.roster[2] = row("ops", root: "ops-replaced")
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.last?.canonicalID == "ops-replaced" }
+        XCTAssertEqual(inbox.liveStatuses, [:], "the chat that waited is gone")
     }
 
     func testATipRotatedAfterTheRosterReadMatchesNoBotUntilTheNextReload() async throws {

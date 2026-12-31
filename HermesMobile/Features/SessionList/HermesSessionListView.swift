@@ -1733,6 +1733,10 @@ private extension HermesSessionChat {
 }
 
 extension SessionSummary {
+    var rowIdentity: HermesSessionOwner {
+        HermesSessionOwner(profile: hermes == nil ? "" : profile ?? "", key: id)
+    }
+
     func hermesTarget(listedIn profile: String) -> ConversationTarget? {
         guard hermes != nil, let key = sessionId, !key.isEmpty else { return nil }
         return .session(profile: self.profile.flatMap { $0.isEmpty ? nil : $0 } ?? profile, key: key)
