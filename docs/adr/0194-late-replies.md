@@ -65,10 +65,11 @@ a live call's answer is refused when two loaded calls share its ID, and moves to
 soon as that row loads. The prompts seen when it was prepared (`liveCallMark`) must still match,
 so a later batch that reuses the ID after a compaction is not mistaken for it. A follow-up is
 refused once Hermes has replaced its Bot Chat. Ask Again stays open while no newer approval
-arrived (the cancel of one this phone never saw counts, and so does a replay with missing frames)
-and the prompts above the highest row ID known when it was prepared, saved or not, are the same
-list. Prompts are compared as a saved row shows them (`ChatMessage.sentPromptText`): the host's
-file references become attachments there, so the text typed on this phone is reduced the same way.
+arrived (the cancel of one this phone never saw counts, and so do frames this phone lost, but not
+a refresh whose replay is complete) and the prompts above the highest row ID known when it was
+prepared, saved or not, are the same list. Prompts are compared as a saved row shows them
+(`ChatMessage.sentPromptText`): the host's file references become attachments there, so the text
+typed on this phone is reduced the same way.
 
 When the acknowledgement is lost, Send waits for the reattach, as for any prompt. The follow-up
 closes when the host then shows the same text in a row above the highest row ID known at the send,

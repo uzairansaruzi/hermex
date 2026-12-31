@@ -650,6 +650,28 @@ import UIKit
         XCTAssertEqual(chat.writes("prompt.submit").count, 2)
     }
 
+    func testAskingAgainAfterALostAcknowledgmentNeedsNoNewerApproval() async throws {
+        let newer = event(2, "request.cancel", ["id": .string("srq-a2"), "method": .string("approval"), "reason": .string("resolved")])
+        for missed in [[], [newer]] {
+            let chat = await openChat(history: [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")])
+            chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+                "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+            ])]))
+            chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+            chat.model.askForNewApproval()
+            let followUp = try XCTUnwrap(chat.model.followUp)
+            chat.host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 1 + missed.count, events: missed)))
+            chat.host.next("prompt.submit", .init(result: .object(["status": .string("something new")])))
+            _ = await chat.model.sendFollowUp(followUp.id)
+            await chat.turn.activate()
+            XCTAssertEqual(chat.turn.engine.connectionState, .connected)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+            let accepted = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertEqual(accepted, missed.isEmpty)
+            XCTAssertEqual(chat.writes("prompt.submit").count, missed.isEmpty ? 2 : 1)
+        }
+    }
+
     func testAskingAgainClosesWhenANewerApprovalWasSettledUnseen() async throws {
         let chat = await openChat(history: [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")])
         chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
