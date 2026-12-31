@@ -323,17 +323,26 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         let preview = DictationTestSocket()
         preview.enqueue(#"{"type":"partial","text":"meet at four"}"#)
         let capture = DictationTestCapture()
-        let controller = makeController(DictationTestRecorder(), capture: capture)
+        let recorder = DictationTestRecorder()
+        let controller = makeController(recorder, capture: capture)
         var uploads = 0
         controller.transcribe = { _, _ in
             uploads += 1
             return TranscribeResponse(ok: true, transcript: "Meet at five.", error: nil)
         }
-        controller.transcribeLive = { HermesDictationStream(sampleRate: $0) { _, mode in mode == .live ? live : preview } }
+        controller.transcribeLive = { _ in HermesDictationStream(sampleRate: 1) { _, mode in mode == .live ? live : preview } }
         var drafts: [String] = []
         await controller.toggle(draft: DictationTestDraft("") { drafts.append($0) })
-        for byte in UInt8(1)...4 { capture.deliver?(Data([byte, byte])) }
+        let tapStopped = expectation(description: "Microphone tap stopped at the preview limit")
+        capture.onStop = { tapStopped.fulfill() }
+        let third = Data(repeating: 1, count: HermesDictationStream.previewSeconds * 2 / 3)
+        for _ in 0..<4 { capture.deliver?(third) }
+        await fulfillment(of: [tapStopped], timeout: 2)
+        capture.onStop = nil
         await waitUntil("Preview shows") { controller.dictationPreview == "meet at four" }
+        XCTAssertFalse(capture.isCapturing)
+        XCTAssertTrue(recorder.isRecording)
+        XCTAssertEqual(controller.state, .serverListening)
         XCTAssertEqual(drafts, [])
         await finishRecording(controller)
         XCTAssertEqual(uploads, 1)
@@ -543,13 +552,18 @@ private final class DictationTestCapture: ComposerLiveAudioCapturing {
         isCapturing = true
         self.deliver = deliver
     }
-    func stop() { isCapturing = false }
+    var onStop: (() -> Void)?
+    func stop() {
+        isCapturing = false
+        onStop?()
+    }
 }
 
 @MainActor
 private final class DictationTestLive: ComposerLiveTranscribing {
     var onPartial: ((String) -> Void)?
     var onFailure: (() -> Void)?
+    var onAudioLimit: (() -> Void)?
     var onFinish: (() -> Void)?
     private(set) var isCancelled = false
     private let outcome: Result<String, Error>?

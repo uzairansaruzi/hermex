@@ -13,6 +13,7 @@ typealias ComposerLiveTranscriber = @MainActor (_ sampleRate: Int) -> any Compos
 protocol ComposerLiveTranscribing: AnyObject, Sendable {
     var onPartial: ((String) -> Void)? { get set }
     var onFailure: (() -> Void)? { get set }
+    var onAudioLimit: (() -> Void)? { get set }
     nonisolated func push(_ pcm: Data)
     nonisolated func abandon()
     func finish() async throws -> String
@@ -432,6 +433,10 @@ final class ComposerVoiceInputController {
         live.onFailure = { [weak self, weak live] in
             guard let self, let live, self.liveTranscription === live else { return }
             self.dictationPreview = nil
+            self.liveAudioCapture.stop()
+        }
+        live.onAudioLimit = { [weak self, weak live] in
+            guard let self, let live, self.liveTranscription === live else { return }
             self.liveAudioCapture.stop()
         }
         do {

@@ -245,8 +245,8 @@ import XCTest
         }
         let limit = HermesDictationStream.previewSeconds * 2
         let first = Data(repeating: 1, count: limit - 2)
-        let full = expectation(description: "Audio up to the limit sent")
-        preview.onSend = { if case .data(first) = $0 { full.fulfill() } }
+        let full = expectation(description: "Audio limit reported once")
+        stream.onAudioLimit = { full.fulfill() }
         let words = expectation(description: "Last words shown")
         stream.onPartial = { if $0 == "last words" { words.fulfill() } }
         stream.onFailure = { XCTFail("The words must stay") }

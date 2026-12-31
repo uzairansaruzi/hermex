@@ -94,6 +94,7 @@ enum HermesTranscription {
     private var waiter: CheckedContinuation<String, Error>?
     var onPartial: ((String) -> Void)?
     var onFailure: (() -> Void)?
+    var onAudioLimit: (() -> Void)?
 
     init(sampleRate: Int, resultDeadline: Duration = HermesDictationStream.resultDeadline,
          open: @escaping @MainActor (HermesDictationStream, Mode) async throws -> any BotSocket) {
@@ -192,6 +193,7 @@ enum HermesTranscription {
         case .preview:
             stage = .previewFull
             input.continuation.finish()
+            onAudioLimit?()
             return
         case .liveRefused, .previewFull:
             return
@@ -277,6 +279,7 @@ enum HermesTranscription {
         socket?.cancel()
         socket = nil
         onPartial = nil
+        onAudioLimit = nil
         let onFailure = self.onFailure
         self.onFailure = nil
         if case .failure = result { onFailure?() }
