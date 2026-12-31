@@ -164,6 +164,22 @@ import XCTest
         XCTAssertEqual(selection.selected, Set(host.items("a", "b")))
     }
 
+    func testUndoWaitsUntilTheListIsBackOnline() async {
+        let host = BulkListHost(live: ["a", "b"])
+        let selection = host.selecting("a", "b")
+        await selection.run(.pause)?.value
+        host.requests = []
+        host.duringRequest = { host.isOffline = true }
+
+        await selection.undo()?.value
+
+        XCTAssertEqual(host.requests, host.items("b"))
+        XCTAssertTrue(selection.undoable.isEmpty)
+
+        host.isOffline = false
+        XCTAssertEqual(selection.undoable, host.items("a"))
+    }
+
     func testASelectionStaysInOneProfileWhenIDsMatch() {
         let host = BulkListHost(live: ["same"], twinProfile: "research")
         let selection = host.selecting("same")
@@ -180,6 +196,7 @@ import XCTest
     var hidden: Set<String> = []
     var refused: Set<String> = []
     var isLost = false
+    var isOffline = false
     var requests: [BulkItem] = []
     var duringRequest: (() -> Void)?
     var duringCheck: (() -> Void)?
@@ -196,6 +213,7 @@ import XCTest
     func items(_ ids: String...) -> [BulkItem] { ids.map(item) }
 
     var candidates: BulkCandidates {
+        if isOffline { return .offline }
         let shown = live.union(paused).subtracting(hidden).sorted()
         let own = shown.map { (item($0), live.contains($0) ? BulkAction.pause : .resume) }
         let twins = twinProfile.map { profile in shown.map { (BulkItem(profile: profile, id: $0), BulkAction.pause) } } ?? []

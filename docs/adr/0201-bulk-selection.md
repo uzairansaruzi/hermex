@@ -10,11 +10,11 @@ Cancel, backgrounding and leaving the screen withdraw a `BulkPermit` instead of 
 
 Switching Profile ends the selection in an open Tasks or Archived Sessions detail too, because on iPad they stay on screen beside the sidebar.
 
-The Session list falls back to cached rows when the host is lost. Those can't be changed, but they must not clear the selection either, or Retry would be gone once the host is back; `BulkCandidates.offline` marks that case.
+The Session list falls back to cached rows when the host is lost. Those can't be changed, but they must not clear the selection either, or Retry would be gone once the host is back; `BulkCandidates.offline` marks that case. Undo waits for the host as well.
 
 A run belongs to the selection that started it. Leaving can happen before the run's task first executes, so it checks its generation on entry as well as after every reply; otherwise it would clear the next selection's progress. A Session reply that interrupts a list read asks for a new one, because leaving mid-run skips the refresh at the end.
 
-A confirmed reply can also arrive after a newer list was shown or after the page was left. It may then be older than the rows on screen, so the view models read the list again instead of applying it: applying it could bring back a deleted Task or remove a Session restored elsewhere. Undo of a restore reads the archive again for the same reason when the list was refreshed in between: putting the row back at its old position would move the paging offset and skip a Session.
+A confirmed reply can also arrive after a newer list was shown or after the page was left. It may then be older than the rows on screen, so the view models drop any read still under way and read the list again instead of applying it: applying it could bring back a deleted Task or remove a Session restored elsewhere. Undo of a restore reads the archive again for the same reason when the list was refreshed in between: putting the row back at its old position would move the paging offset and skip a Session.
 
 Lives in: `HermesMobile/Features/Shared/BulkSelection.swift`
 

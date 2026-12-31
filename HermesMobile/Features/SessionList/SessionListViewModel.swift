@@ -2933,6 +2933,7 @@ final class SessionListViewModel {
         let isCurrent = permit.isCurrent()
         if isCurrent { applyToHermesSearch(.archived(archived), key: key, item: item) }
         guard isNewest, isCurrent else {
+            hermesReadSerial += 1
             requestHermesReload()
             return .changed
         }

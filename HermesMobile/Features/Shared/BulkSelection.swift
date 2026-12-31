@@ -177,7 +177,7 @@ final class BulkSelection {
     }
 
     func retryable(in candidates: BulkCandidates) -> [BulkItem] {
-        guard let outcome else { return [] }
+        guard let outcome, !candidates.isOffline else { return [] }
         let failed = outcome.failures.map(\.item)
         guard outcome.isUndo else { return failed.filter { selected.contains($0) && candidates[$0] == outcome.action } }
         guard !failed.isEmpty, let source else { return [] }
@@ -190,7 +190,7 @@ final class BulkSelection {
     }
 
     var undoable: [BulkItem] {
-        guard let outcome, let source else { return [] }
+        guard let outcome, let source, !source.candidates().isOffline else { return [] }
         if outcome.isUndo { return outcome.failures.isEmpty ? leftToUndo : [] }
         return outcome.changed.reversed().filter { source.stillApplies(outcome.action, $0) }
     }
@@ -279,7 +279,7 @@ final class BulkSelection {
     }
 
     private func isEligible(_ item: BulkItem, for action: BulkAction, isUndo: Bool, in source: BulkSource) -> Bool {
-        if isUndo { return source.stillApplies(action.inverse, item) }
+        if isUndo { return !source.candidates().isOffline && source.stillApplies(action.inverse, item) }
         return selected.contains(item) && source.candidates()[item] == action
     }
 

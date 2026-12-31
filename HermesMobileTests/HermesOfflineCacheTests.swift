@@ -335,11 +335,17 @@ import XCTest
         await list.openHermes(modelContext: context)
         wire.duringChange = {
             await list.refreshHermes(modelContext: context)
+            let reads = wire.pageReads.count
+            wire.holdsPages = true
+            wire.emit("sessions.changed")
+            await self.waitUntil("an older read waits") { wire.pageReads.count > reads }
             wire.pages["default"] = [0: HermesSessionPage(rows: others)]
         }
 
         let archived = await list.changeArchived(true, BulkItem(profile: "default", id: "a"), permit: .always)
         XCTAssertEqual(archived, .changed)
+        wire.holdsPages = false
+        wire.release()
         await waitUntil("the list read again") { list.sessions.first?.sessionId == "s0" }
 
         let cached = try CacheStore.cachedHermesSessions(serverURL: server, profile: "default", in: context)
