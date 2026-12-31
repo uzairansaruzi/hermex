@@ -146,7 +146,7 @@ final class ChatMessageContextMenuCoordinator: NSObject, UIContextMenuInteractio
     }
 
     private func anchorPreview() -> UITargetedPreview? {
-        guard let activeRow else { return nil }
+        guard let activeRow, activeRow.window != nil else { return nil }
         let anchor = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         anchor.backgroundColor = .clear
         let parameters = UIPreviewParameters()
