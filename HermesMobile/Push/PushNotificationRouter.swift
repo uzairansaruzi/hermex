@@ -193,9 +193,9 @@ struct WebuiPushDestination: Hashable {
 extension View {
     func coversPushPresence() -> some View { modifier(PushPresenceCover()) }
 
-    func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?, isConnected: Bool,
+    func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?, showsNewestReply: Bool,
                       alertForShownReply: @escaping () async -> ShownReplyAlert?) -> some View {
-        modifier(PushPresenceModifier(viewer: viewer, read: read, isConnected: isConnected,
+        modifier(PushPresenceModifier(viewer: viewer, read: read, showsNewestReply: showsNewestReply,
                                       alertForShownReply: alertForShownReply))
     }
 }
@@ -213,20 +213,22 @@ private struct PushPresenceCover: ViewModifier {
 private struct PushPresenceModifier: ViewModifier {
     let viewer: PushPresence.Viewer?
     let read: PushReadMark?
-    let isConnected: Bool
+    let showsNewestReply: Bool
     let alertForShownReply: () async -> ShownReplyAlert?
     @Environment(\.scenePhase) private var scenePhase
     @State private var owner = UUID()
     @State private var isVisible = false
     @State private var backgroundings = 0
     @State private var checkedBackgroundings = 0
+    @State private var cover = ChatCover()
 
     private var isSeen: Bool { scenePhase == .active && PushPresence.shared.isShowing(owner) }
     private var seen: PushReadMark? { isSeen ? read : nil }
-    private var returnToCheck: Int? { isSeen && isConnected ? backgroundings : nil }
+    private var returnToCheck: Int? { isSeen && showsNewestReply ? backgroundings : nil }
 
     func body(content: Content) -> some View {
         content
+            .background { ChatCoverProbe(cover: cover).accessibilityHidden(true) }
             .onAppear {
                 isVisible = true
                 PushPresence.shared.enter(viewer, owner: owner)
@@ -245,9 +247,10 @@ private struct PushPresenceModifier: ViewModifier {
                 if scenePhase == .background { backgroundings += 1 }
             }
             .task(id: returnToCheck) {
-                guard let returnToCheck, returnToCheck != checkedBackgroundings else { return }
+                guard let returnToCheck, returnToCheck != checkedBackgroundings, !cover.isCovered else { return }
                 checkedBackgroundings = returnToCheck
-                guard let alert = await alertForShownReply(), !Task.isCancelled, PushPresence.shared.isShowing(owner)
+                guard let alert = await alertForShownReply(), !Task.isCancelled, !cover.isCovered,
+                      PushPresence.shared.isShowing(owner)
                 else { return }
                 DeliveredPushAlerts.shared.clear(alert)
             }
