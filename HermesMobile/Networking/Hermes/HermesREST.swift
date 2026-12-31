@@ -130,6 +130,7 @@ enum HermesREST: Equatable, Sendable {
     case filesUpload(path: String, text: String)
     case config(profile: String, includeDefaults: Bool = true)
     case setPlatformNote(profile: String)
+    case setModelRouting(HermesModelRouting.Edit, profile: String)
     case profileSoul(name: String)
     case setProfileSoul(name: String, content: String)
     case analyticsUsage(days: Int, profile: String)
@@ -441,6 +442,9 @@ enum HermesREST: Equatable, Sendable {
             let note: BotJSON = .object([HermesCall.source: .object(["append": .string(platformNote)])])
             return .send("PUT", "api/config", query: ["profile": profile], body: ["config": .object(["platform_hints": note])],
                         when: !profile.isEmpty)
+        case .setModelRouting(let edit, let profile):
+            return .send("PUT", "api/config", query: ["profile": profile], body: ["config": .object(edit.config)],
+                         when: !profile.isEmpty)
         case .profileSoul(let name): return .get("api/profiles", name, "soul")
         case .setProfileSoul(let name, let content):
             return .send("PUT", "api/profiles", name, "soul", body: ["content": .string(content)])

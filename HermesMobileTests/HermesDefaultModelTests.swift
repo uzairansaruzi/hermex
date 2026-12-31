@@ -10,6 +10,10 @@ import XCTest
         HermesProfilePreference.save("work", for: server, in: preferences)
     }
 
+    override func tearDown() async throws {
+        HermesHostFixture.reset()
+    }
+
     func testPickingAModelPinsItOnTheSessionsSidesProfile() async {
         let (page, wire) = makePage()
         await page.load()
@@ -114,10 +118,183 @@ import XCTest
         guard case .failed = page.state else { return XCTFail("Expected a load error, got \(page.state)") }
     }
 
+    func testReorderingFallbacksReturnsEveryEntryAsTheHostSavedIt() async {
+        let host = RoutingHost(["fallback_providers": .array([Self.plain, Self.manual])])
+        let routes = await loadedRoutes(host)
+
+        routes.beginEditing()
+        routes.move(from: [1], to: 0)
+        await routes.finishEditing(owner: routes.serial)
+
+        XCTAssertEqual(host.saved("work")["fallback_providers"], .array([Self.manual, Self.plain]))
+        XCTAssertEqual(routes.fallbacks.map(\.model), ["trail-mapper", "primary-spare"])
+        XCTAssertNil(routes.fallbackProblem)
+    }
+
+    func testAListChangedElsewhereIsShownInsteadOfOverwritten() async {
+        let host = RoutingHost(["fallback_providers": .array([Self.plain, Self.manual])])
+        let routes = await loadedRoutes(host)
+        routes.beginEditing()
+        routes.remove(at: [0])
+        host.change { $0["fallback_providers"] = .array([Self.manual, Self.plain]) }
+
+        await routes.finishEditing(owner: routes.serial)
+
+        XCTAssertEqual(host.saved("work")["fallback_providers"], .array([Self.manual, Self.plain]))
+        XCTAssertEqual(routes.fallbacks.map(\.model), ["trail-mapper", "primary-spare"])
+        XCTAssertNotNil(routes.fallbackProblem)
+        XCTAssertFalse(routes.canRetry)
+    }
+
+    func testAnAcceptedSaveTheHostDroppedIsNotShownAsSaved() async {
+        let host = RoutingHost(["fallback_providers": .array([Self.plain, Self.manual])])
+        host.dropsWrites = true
+        let routes = await loadedRoutes(host)
+        routes.beginEditing()
+        routes.remove(at: [0])
+
+        await routes.finishEditing(owner: routes.serial)
+
+        XCTAssertEqual(routes.fallbacks.map(\.model), ["primary-spare", "trail-mapper"])
+        XCTAssertNotNil(routes.fallbackProblem)
+        host.dropsWrites = false
+        await routes.retry(owner: routes.serial)
+        XCTAssertEqual(routes.fallbacks.map(\.model), ["trail-mapper"])
+        XCTAssertNil(routes.fallbackProblem)
+    }
+
+    func testDelegatedChoicesStayApartOnTheHost() async {
+        let host = RoutingHost(["delegation": .object(["max_iterations": .number(9), "future_field": .string("kept")])])
+        let routes = await loadedRoutes(host)
+
+        await routes.save(.delegatedModel(id: "small", provider: "openai"), owner: routes.serial)
+        XCTAssertEqual(routes.routing?.delegation.model, "small")
+        await routes.save(.inheritDelegatedModel, owner: routes.serial)
+        XCTAssertEqual(routes.routing?.delegation.isSeparate, false)
+        await routes.save(.delegatedFallbacks(off: true), owner: routes.serial)
+        XCTAssertEqual(host.saved("work")["delegation"]?["fallback_providers"], .array([]))
+        await routes.save(.delegatedFallbacks(off: false), owner: routes.serial)
+        XCTAssertEqual(host.saved("work")["delegation"]?["fallback_providers"], .null)
+
+        XCTAssertNil(routes.delegationProblem)
+        XCTAssertEqual(host.saved("work")["delegation"]?["max_iterations"], .number(9))
+        XCTAssertEqual(host.saved("work")["delegation"]?["future_field"], .string("kept"))
+    }
+
+    func testSettingsHermexCannotReturnSafelyAreReadOnly() {
+        func entry(_ key: String, _ value: BotJSON) -> [String: BotJSON] {
+            ["fallback_providers": .array([.object(["provider": .string("x"), "model": .string("y")].merging([key: value]) { $1 })])]
+        }
+        let locked: [[String: BotJSON]] = [
+            entry("api_key", .string("literal")), entry("note", .string("«redacted:ab…yz»")), entry("note", .string("sk-…")),
+            entry("note", .string("Bearer ab...wxyz")), entry("extra_headers", .object(["X-Custom": .string("literal")])),
+            entry("base_url", .string("https://user:pass@demo.invalid")), entry("model", .string("https://user:pass@demo.invalid")),
+            entry("model", .string("${DEMO_MODEL}")),
+            ["fallback_model": .object(["provider": .string("x"), "model": .string("y")])]
+        ]
+        for config in locked {
+            XCTAssertFalse(HermesModelRouting(saved: config, effective: RoutingHost.effective(config)).canEditFallbacks)
+        }
+        let plain = ["fallback_providers": BotJSON.array([Self.plain])]
+        let pinned = RoutingHost.effective(["fallback_providers": .array([Self.manual])])
+        XCTAssertFalse(HermesModelRouting(saved: plain, effective: pinned).canEditFallbacks)
+        let complete = plain.merging(["delegation": .object([:]), "toolsets": .array([])]) { $1 }
+        let nested = complete.merging(["delegation": .object(["max_iterations": .number(9)])]) { $1 }
+        XCTAssertTrue(HermesModelRouting(saved: complete, effective: nested).canEditFallbacks)
+        let changed = complete.merging(["toolsets": .array([.string("web")])]) { $1 }
+        XCTAssertFalse(HermesModelRouting(saved: complete, effective: changed).canEditFallbacks)
+        let expanded = RoutingHost.effective(plain)
+        XCTAssertFalse(HermesModelRouting(saved: expanded, effective: expanded).canEditFallbacks)
+        for delegation in Self.lockedDelegations {
+            let config = ["delegation": delegation]
+            XCTAssertFalse(HermesModelRouting(saved: config, effective: RoutingHost.effective(config)).canEditDelegation)
+        }
+    }
+
+    func testANameThatMayHoldACredentialIsNeverShown() {
+        let secret = "sk-proj-abcdefghijklmnop1234"
+        func config(_ name: String) -> [String: BotJSON] {
+            let row = ["provider": BotJSON.string("x"), "model": .string(name)]
+            return ["fallback_providers": .array([.object(row)]),
+                    "delegation": .object(row.merging(["fallback_providers": .array([.object(row)])]) { $1 })]
+        }
+        for saved in ["${DEMO_MODEL}", secret, "sk-…"] {
+            let routing = HermesModelRouting(saved: config(saved), effective: RoutingHost.effective(config(secret)))
+            XCTAssertFalse(String(reflecting: routing).contains(secret))
+            XCTAssertFalse(routing.canEditFallbacks || routing.canEditDelegation)
+        }
+    }
+
+    func testAPickMadeForAnotherProfileIsNotSavedAfterThatProfileLoads() async {
+        let host = RoutingHost(["fallback_providers": .array([Self.plain])], other: ["fallback_providers": .array([Self.manual])])
+        let routes = await loadedRoutes(host)
+        let stale = routes.serial
+        let work = host.saved("work"), research = host.saved("research")
+
+        await routes.load(owner: routes.begin("research"))
+        await routes.add(ModelCatalogOption(id: "late", displayName: "late", providerID: "openai"), owner: stale)
+        await routes.save(.delegatedFallbacks(off: true), owner: stale)
+        routes.beginEditing()
+        routes.remove(at: [0])
+        await routes.finishEditing(owner: stale)
+
+        XCTAssertTrue(routes.isEditing)
+        XCTAssertEqual(routes.fallbacks, [])
+        XCTAssertEqual(host.saved("work"), work)
+        XCTAssertEqual(host.saved("research"), research)
+
+        routes.close()
+        await routes.finishEditing(owner: routes.serial)
+        XCTAssertEqual(host.saved("research"), research)
+    }
+
+    func testChangingProfileBeforeASaveIsSentWritesToNeither() async {
+        let host = RoutingHost(["fallback_providers": .array([Self.plain])], other: ["fallback_providers": .array([Self.manual])])
+        let routes = await loadedRoutes(host)
+        let work = host.saved("work"), research = host.saved("research")
+        let reading = expectation(description: "reading before the write")
+        reading.expectedFulfillmentCount = 2
+        HermesHostFixture.onPark = { reading.fulfill() }
+        host.parks = true
+
+        let save = Task { await routes.save(.delegatedFallbacks(off: true), owner: routes.serial) }
+        await fulfillment(of: [reading])
+        host.parks = false
+        await routes.load(owner: routes.begin("research"))
+        HermesHostFixture.releaseParked(.json(200, .object([:])))
+        await save.value
+
+        XCTAssertEqual(host.saved("work"), work)
+        XCTAssertEqual(host.saved("research"), research)
+        XCTAssertEqual(routes.fallbacks.map(\.model), ["trail-mapper"])
+        XCTAssertNil(routes.delegationProblem)
+    }
+
+    private static let lockedDelegations: [BotJSON] = [
+        .string("unreadable"), .array([]), .object(["model": .object(["name": .string("x")])]),
+        .object(["backend": .string("model_map")]), .object(["base_url": .string("https://demo.invalid")])
+    ]
+    private static let plain = BotJSON.object(["provider": .string("openai"), "model": .string("primary-spare")])
+    private static let manual = BotJSON.object(["provider": .string("custom"), "model": .string("trail-mapper"),
+                                                "base_url": .string("https://demo.invalid/v1"), "api_key": .string("${DEMO_KEY}"),
+                                                "future_field": .object(["enabled": .bool(true)])])
+
+    private func loadedRoutes(_ host: RoutingHost) async -> HermesModelRoutes {
+        let http = HermesConnection(connection: connection, configuration: HermesHostFixture.configuration(host.reply(to:)))
+        let routes = HermesModelRoutes(client: HermesModelRoutingClient(http: http))
+        await routes.load(owner: routes.begin("work"))
+        return routes
+    }
+
+    private var connection: BotConnection {
+        BotConnection(id: UUID(), name: "Mac", address: server, username: "u", password: "p", hermesVersion: nil)
+    }
+
     private func makePage() -> (HermesDefaultModel, DefaultModelWire) {
         let wire = DefaultModelWire()
-        let connection = BotConnection(id: UUID(), name: "Mac", address: server, username: "u", password: "p", hermesVersion: nil)
-        return (HermesDefaultModel(connection: connection, server: server, preferences: preferences, makeWire: { _ in wire }), wire)
+        let http = HermesConnection(connection: connection, configuration: HermesHostFixture.configuration(RoutingHost([:]).reply(to:)))
+        return (HermesDefaultModel(connection: connection, server: server, preferences: preferences, http: http,
+                                   makeWire: { _ in wire }), wire)
     }
 }
 
@@ -160,6 +337,54 @@ import XCTest
             }
             return .object(["ok": .bool(true), "applied": .object(["model": .bool(true)])])
         default: throw BotFailure.unsupported
+        }
+    }
+}
+
+private final class RoutingHost: @unchecked Sendable {
+    private let lock = NSLock()
+    private var configs: [String: [String: BotJSON]]
+    private var drops = false
+    private var holds = false
+
+    init(_ work: [String: BotJSON], other: [String: BotJSON] = [:]) { configs = ["work": work, "research": other] }
+
+    var dropsWrites: Bool {
+        get { lock.withLock { drops } }
+        set { lock.withLock { drops = newValue } }
+    }
+    var parks: Bool {
+        get { lock.withLock { holds } }
+        set { lock.withLock { holds = newValue } }
+    }
+
+    func saved(_ profile: String) -> [String: BotJSON] { lock.withLock { configs[profile] ?? [:] } }
+
+    func change(_ edit: (inout [String: BotJSON]) -> Void) { lock.withLock { edit(&configs["work", default: [:]]) } }
+
+    static func effective(_ saved: [String: BotJSON]) -> [String: BotJSON] {
+        saved.merging(["fallback_providers": .array([]), "delegation": .object([:]), "toolsets": .array([])]) { value, _ in value }
+    }
+
+    func reply(to request: URLRequest) -> HermesHostFixture.Reply? {
+        guard let url = request.url, url.path == "/api/config" else { return nil }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let profile = query.first(where: { $0.name == "profile" })?.value else { return nil }
+        return lock.withLock {
+            if holds { return .park }
+            let config = configs[profile] ?? [:]
+            guard request.httpMethod == "PUT" else {
+                let isSavedRead = query.contains { $0.name == "include_defaults" && $0.value == "false" }
+                return .json(200, .object(isSavedRead ? config : Self.effective(config)))
+            }
+            let body = apiTestBodyData(from: request).flatMap { try? JSONDecoder().decode(BotJSON.self, from: $0) }
+            if !drops {
+                configs[profile] = config.merging(body?["config"].fields ?? [:]) { old, new in
+                    guard let old = old.fields, let new = new.fields else { return new }
+                    return .object(old.merging(new) { $1 })
+                }
+            }
+            return .json(200, .object(["ok": .bool(true)]))
         }
     }
 }
