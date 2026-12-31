@@ -767,6 +767,45 @@ import SwiftUI
         XCTAssertTrue(chat.writes("prompt.submit").isEmpty)
     }
 
+    func testAReplyChatCannotReopenUntilItsSendIsSettled() async throws {
+        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
+        let chat = await openChat(target: .canonicalChat(profile: "default"), drafts: drafts, history: [
+            userRow("How?", id: 1), assistantRow("Done", id: 2).replacing("message_uid", with: .string("first")),
+            userRow("Again?", id: 3), assistantRow("Done", id: 4).replacing("message_uid", with: .string("second"))
+        ])
+        chat.host.always("profiles.list", .init(result: .object(["profiles": .array([.object(["name": .string("default")])])])))
+        let reply = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[1], visibleIndex: 1))
+        let other = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[3], visibleIndex: 3))
+        let rowKey = ChatDraftKey.hermesReply(server: server, connectionID: connection.id, profile: "default",
+                                              reply: HermesReplySource(sessionKey: "root", messageID: "row-2"))
+        let submitted = ComposerDraftContent(text: "First", quotes: [ComposerQuote(text: "Done")])
+        let followUp = ComposerDraftContent(text: "Next", quotes: [])
+
+        let asked = expectation(description: "Profile check sent")
+        chat.host.withhold("profiles.list")
+        chat.host.expect(asked, onNext: "profiles.list")
+        let opening = Task { await chat.model.openReplyChat(for: reply, quoting: "Done") }
+        await fulfillment(of: [asked], timeout: 3)
+        drafts.beginReplySend(for: rowKey)
+        drafts.setContent(followUp, for: rowKey)
+        chat.host.allow("profiles.list")
+        chat.host.releaseWithheld("profiles.list")
+        let overtaken = await opening.value
+        XCTAssertNil(overtaken, "a send that starts during the Profile check stops the opening")
+        XCTAssertFalse(chat.model.canOpenReplyChat(for: reply), "the row ID draft is this reply's draft too")
+        XCTAssertTrue(chat.model.canOpenReplyChat(for: other))
+
+        _ = drafts.resolveSubmission(submitted: submitted, current: followUp, didStart: false, draftWasEdited: true,
+                                     preserveRejectedSubmission: true, for: rowKey)
+        drafts.endReplySend(for: rowKey)
+        XCTAssertTrue(chat.model.canOpenReplyChat(for: reply))
+        let opened = await chat.model.openReplyChat(for: reply, quoting: "Done")
+        let target = try XCTUnwrap(opened)
+        let resumed = await drafts.draft(for: target.target.draftKey(server: target.server, connectionID: target.connection.id))
+        XCTAssertEqual(resumed?.text, "First\n\nNext")
+        XCTAssertEqual(resumed?.quotes, submitted.quotes)
+    }
+
     func testANewChatFromAReplyStopsWhenTheUserLeavesOrTheProfileIsGone() async throws {
         let chat = await openChat(history: [userRow("How?"), assistantRow("Done", id: 2)])
         let context = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[1], visibleIndex: 1))

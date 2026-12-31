@@ -127,6 +127,8 @@ struct ChatDraftKey: Hashable, Sendable {
              context: .hermesReply(connectionID: connectionID, profile: profile, reply: reply))
     }
 
+    var isReplyDraft: Bool { replySourceKey != nil }
+
     fileprivate var replySourceKey: Self? {
         guard case .hermesReply(let connectionID, let profile, let reply) = context else { return nil }
         return .hermesSession(serverID: serverID, connectionID: connectionID, profile: profile, key: reply.sessionKey, cwd: nil)
@@ -393,7 +395,7 @@ final class ChatDraftStore {
     private var drafts: [ChatDraftKey: ChatDraft] = [:]
     private var changesBeforeLoad: [(inout [ChatDraftKey: ChatDraft]) -> Void] = []
     private var deletedSessionKeys: Set<ChatDraftKey> = []
-    private var composerClaims: [ChatDraftKey: UUID] = [:]
+    private var sendingReplyDrafts: [ChatDraftKey] = []
     private var loadTask: Task<[ChatDraftKey: ChatDraft], any Error>?
     private var persistTask: Task<Void, Never>?
     private var isLoaded = false
@@ -455,8 +457,25 @@ final class ChatDraftStore {
         return drafts[key]?.isEmpty == false
     }
 
+    func isSendingReplyDraft(for key: ChatDraftKey) -> Bool {
+        _ = sessionDraftChanges.revision
+        return sendingReplyDrafts.contains(key)
+    }
+
+    func beginReplySend(for key: ChatDraftKey) {
+        guard key.isReplyDraft else { return }
+        sendingReplyDrafts.append(key)
+        sessionDraftChanges.revision &+= 1
+    }
+
+    func endReplySend(for key: ChatDraftKey) {
+        guard let index = sendingReplyDrafts.firstIndex(of: key) else { return }
+        sendingReplyDrafts.remove(at: index)
+        sessionDraftChanges.revision &+= 1
+    }
+
     func setReplyFolder(_ folder: String, for key: ChatDraftKey) {
-        guard key.replySourceKey != nil, drafts[key] != nil else { return }
+        guard key.isReplyDraft, drafts[key] != nil else { return }
         updateDraft(for: key) { $0.replyFolder = folder }
     }
 
@@ -678,30 +697,14 @@ final class ChatDraftStore {
         }
     }
 
-    @discardableResult
-    func claimComposer(for key: ChatDraftKey) -> UUID {
-        let claim = UUID()
-        composerClaims[key] = claim
-        return claim
-    }
-
-    func isComposerReplaced(_ claim: UUID?, for key: ChatDraftKey) -> Bool {
-        claim != nil && composerClaims[key] != claim
-    }
-
     func resolveSubmission(
         submitted: ComposerDraftContent,
         current: ComposerDraftContent,
         didStart: Bool,
         draftWasEdited: Bool,
         preserveRejectedSubmission: Bool = false,
-        composerIsReplaced: Bool = false,
         for key: ChatDraftKey
     ) -> ComposerDraftContent {
-        if !didStart, composerIsReplaced {
-            let saved = drafts[key].map { ComposerDraftContent(text: $0.text, quotes: $0.quotes) } ?? .empty
-            guard saved == submitted || (!saved.isEmpty && saved == current) else { return current }
-        }
         if !didStart, preserveRejectedSubmission {
             let text = current.text.isEmpty || (!draftWasEdited && current.text == submitted.text)
                 ? submitted.text
@@ -757,7 +760,6 @@ final class ChatDraftStore {
         for lease in retentionLeases.compactMap(\.value) where lease.key == sourceKey {
             lease.key = targetKey
         }
-        if let claim = composerClaims.removeValue(forKey: sourceKey) { composerClaims[targetKey] = claim }
         let movedDraft = Self.applyMove(from: sourceKey, to: targetKey, in: &drafts, timestamp: now)
         sessionDraftChanges.revision &+= 1
         schedulePersist()

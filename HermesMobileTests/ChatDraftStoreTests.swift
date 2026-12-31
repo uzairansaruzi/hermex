@@ -35,25 +35,6 @@ final class ChatDraftStoreTests: XCTestCase {
         let clearedWhileSending = store.resolveSubmission(submitted: submitted, current: .empty, didStart: false,
                                                           draftWasEdited: true, preserveRejectedSubmission: true, for: key)
         XCTAssertEqual(clearedWhileSending, submitted)
-
-        let first = store.claimComposer(for: key)
-        XCTAssertFalse(store.isComposerReplaced(first, for: key))
-        store.setContent(.empty, for: key)
-        let erasedFollowUp = store.resolveSubmission(
-            submitted: submitted, current: .empty, didStart: false, draftWasEdited: true, preserveRejectedSubmission: true,
-            composerIsReplaced: store.isComposerReplaced(first, for: key), for: key)
-        XCTAssertEqual(erasedFollowUp, submitted, "nobody reopened the draft, so the refused text comes back")
-
-        _ = store.claimComposer(for: key)
-        for text in ["Reopened and edited", ""] {
-            store.setContent(ComposerDraftContent(text: text, quotes: []), for: key)
-            _ = store.resolveSubmission(submitted: submitted, current: .empty, didStart: false, draftWasEdited: false,
-                                        preserveRejectedSubmission: true,
-                                        composerIsReplaced: store.isComposerReplaced(first, for: key), for: key)
-            let reopened = await store.draft(for: key)
-            XCTAssertEqual(reopened?.text ?? "", text, "a replaced composer doesn't overwrite its successor")
-            XCTAssertEqual(reopened?.quotes ?? [], [])
-        }
     }
 
     func testRejectedSendKeepsRetypedTextButDoesNotRepeatUnclearedInput() {

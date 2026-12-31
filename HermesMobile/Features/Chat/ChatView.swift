@@ -441,7 +441,6 @@ struct ChatView: View {
     @State private var hostNoticeHeight: CGFloat = 0
     @State private var composerIsFocused = false
     @State private var didHydrateDraft = false
-    @State private var composerClaim: UUID?
     @State private var hasRequestedSkillsForTranscriptChips = false
     @State private var isRestoringDraftAttachments = false
     @State private var draftAttachmentsAwaitingRestore: [ChatDraftAttachment] = []
@@ -3319,7 +3318,9 @@ struct ChatView: View {
 
         let stagedIDs = Set(viewModel.pendingAttachments.map(\.id))
         let unstagedAttachments = lastSyncedDraftAttachments.filter { !stagedIDs.contains($0.id) }
-        if isHermesSession { composerClaim = draftStore.claimComposer(for: draftKey) }
+        let submittedKey = draftKey
+        draftStore.beginReplySend(for: submittedKey)
+        defer { draftStore.endReplySend(for: submittedKey) }
         draftStore.setContent(submittedContent, for: draftKey)
         draftMessage = ""
         draftQuotes = []
@@ -3337,8 +3338,7 @@ struct ChatView: View {
             didStart: didStart,
             draftWasEdited: draftRevision != submittedDraftRevision,
             preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated
-                || (isHermesSession && !submittedContent.quotes.isEmpty),
-            composerIsReplaced: isHermesSession && draftStore.isComposerReplaced(composerClaim, for: draftKey),
+                || submittedKey.isReplyDraft,
             for: draftKey
         )
         draftMessage = resolvedContent.text
@@ -3552,7 +3552,6 @@ struct ChatView: View {
             draftStore.setQuotes(quotesBeforeHydration, for: draftKey)
         }
         didHydrateDraft = true
-        composerClaim = draftStore.claimComposer(for: draftKey)
         textOrigin = persistedDraft?.textOrigin
 
         restoredDraftSettings = persistedDraft?.settings
@@ -3748,7 +3747,7 @@ struct ChatView: View {
             title: viewModel.hasReplyChatDraft(for: context)
                 ? String(localized: "Resume New Chat") : String(localized: "New Chat from Reply"),
             systemImage: "square.and.pencil",
-            isEnabled: viewModel.canOpenReplyChat,
+            isEnabled: viewModel.canOpenReplyChat(for: context),
             perform: {
                 guard replyChatOpening == nil else { return }
                 replyChatOpening = Task {

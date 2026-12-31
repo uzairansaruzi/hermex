@@ -5587,11 +5587,20 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     func hasReplyChatDraft(for context: MessageActionContext) -> Bool {
-        [replyChat(for: context).map(Self.draftKey), rowReplyDraftKey(for: context)]
-            .compactMap { $0 }.contains(where: drafts.hasReplyDraft)
+        replyDraftKeys(for: context).contains(where: drafts.hasReplyDraft)
     }
 
-    var canOpenReplyChat: Bool { !isOpeningReplyChat && hermesTurn?.engine.connectionState != .recovering }
+    func canOpenReplyChat(for context: MessageActionContext) -> Bool {
+        !isOpeningReplyChat && hermesTurn?.engine.connectionState != .recovering && !isSendingReplyChat(for: context)
+    }
+
+    private func isSendingReplyChat(for context: MessageActionContext) -> Bool {
+        replyDraftKeys(for: context).contains(where: drafts.isSendingReplyDraft)
+    }
+
+    private func replyDraftKeys(for context: MessageActionContext) -> [ChatDraftKey] {
+        [replyChat(for: context).map(Self.draftKey), rowReplyDraftKey(for: context)].compactMap { $0 }
+    }
 
     func keepReplyChatFolder() {
         guard let hermesTurn, let folder = hermesTurn.cwd else { return }
@@ -5602,20 +5611,19 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     func openReplyChat(for context: MessageActionContext, quoting reply: String,
                        listedFolder: String? = nil) async -> HermesSessionChat? {
-        guard let hermesTurn, canOpenReplyChat, var chat = replyChat(for: context, listedFolder: listedFolder) else { return nil }
+        guard let hermesTurn, canOpenReplyChat(for: context), var chat = replyChat(for: context, listedFolder: listedFolder) else { return nil }
         isOpeningReplyChat = true
         defer { isOpeningReplyChat = false }
         let key = Self.draftKey(of: chat)
         let isAvailable = await servesProfile(of: hermesTurn.engine)
         var saved = await drafts.draft(for: key)
-        guard !Task.isCancelled else { return nil }
+        guard !Task.isCancelled, !isSendingReplyChat(for: context) else { return nil }
         guard isAvailable else {
             isReplyChatUnavailable = hermesTurn.engine.connectionState != .recovering
             return nil
         }
-        if let rowKey = rowReplyDraftKey(for: context) {
-            if saved?.isEmpty != false, drafts.hasReplyDraft(for: rowKey) { saved = drafts.moveDraft(from: rowKey, to: key) }
-            drafts.claimComposer(for: rowKey)
+        if saved?.isEmpty != false, let rowKey = rowReplyDraftKey(for: context), drafts.hasReplyDraft(for: rowKey) {
+            saved = drafts.moveDraft(from: rowKey, to: key)
         }
         if saved?.isEmpty != false { drafts.setQuotes([ComposerQuote(text: reply)], for: key) }
         if let folder = saved?.replyFolder, case .new(let profile, _, let model, let reply) = chat.target {
