@@ -33,8 +33,12 @@ see [Push provisioning](bots.md#push-provisioning) and
   to APNs. It sees device tokens, the notification kind, a coarse source (bot,
   webui, other), a subagent flag, thread and collapse ids, the raw agent
   session id, and timestamps. Progress events add a status, the tool's name,
-  and a call count. Title, subtitle, body, profile name, the bot's name, and
-  request id stay inside the sealed blob, which the relay cannot open.
+  and a call count. A plugin version that supports it may also send the seconds
+  the host will keep waiting on a question or approval, or `unlimited` for a
+  question with no limit; a relay that supports it uses this to set the APNs
+  expiration, which is best effort. Title, subtitle, body, profile name, the
+  bot's name, and request id stay inside the sealed blob, which the relay
+  cannot open.
   Live Activity updates go out at APNs priority 10 when an activity starts or
   its status changes (running, waiting, done, failed); same-status progress
   goes at priority 5, at most once a second. A run's end can send two
