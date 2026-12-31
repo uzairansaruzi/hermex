@@ -393,39 +393,83 @@ import UIKit
     }
 
     func testAMissedAnswerWithALostAcknowledgmentClosesOnceHistoryShowsIt() async throws {
+        for isEdited in [false, true] {
+            let chat = await openChat(history: missedQuestions)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
+            let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+            let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+            chat.model.beginFollowUp(followUp)
+            let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+            XCTAssertFalse(accepted)
+            XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+            XCTAssertNil(chat.model.deliveredFollowUpID)
+            XCTAssertEqual(chat.model.openMissedQuestions.count, 2)
+
+            _ = HermesHostFixture.configuration { request in
+                request.url?.path == "/api/sessions/tip/messages" ? .json(500, .object([:])) : nil
+            }
+            chat.turn.engine.suspend()
+            await chat.turn.activate()
+            XCTAssertEqual(chat.model.openMissedQuestions.count, 2, "the old history still shows the question as open")
+            let resent = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+            XCTAssertFalse(resent)
+            XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+            XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+
+            serveHistory(missedQuestions + [historyRow(5, "user", followUp.text)])
+            if isEdited { chat.model.editFollowUp(followUp.id, text: "\(followUp.text) Thanks") }
+            let retried = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+            XCTAssertFalse(retried)
+            XCTAssertEqual(chat.model.followUp?.text, isEdited ? "\(followUp.text) Thanks" : nil, "the host already has the first text")
+            XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
+            XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+        }
+    }
+
+    func testAnUnconfirmedSteerIsNotSentAgainWhileItsTurnRuns() async throws {
         let chat = await openChat(history: missedQuestions)
-        chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
+        chat.receive(event(1, "message.start"))
+        chat.host.always("session.steer", .init(result: .object(["status": .string("something new")])))
+        chat.host.always("session.resume", .init(result: .object([
+            "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(true),
+            "turn_started_at": .number(1_790_000_100), "messages": .array([]),
+            "info": .object(["profile_name": .string("default")])
+        ])))
         let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
         let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
         chat.model.beginFollowUp(followUp)
-        let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
-        XCTAssertFalse(accepted)
-        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
-        XCTAssertNil(chat.model.deliveredFollowUpID)
-        XCTAssertEqual(chat.model.openMissedQuestions.count, 2)
-
-        _ = HermesHostFixture.configuration { request in
-            request.url?.path == "/api/sessions/tip/messages" ? .json(500, .object([:])) : nil
-        }
-        chat.turn.engine.suspend()
+        _ = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
         await chat.turn.activate()
-        XCTAssertEqual(chat.model.openMissedQuestions.count, 2, "the old history still shows the question as open")
-        let resent = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
-        XCTAssertFalse(resent)
-        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
-        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+        XCTAssertNotNil(chat.model.activeStreamID)
+        let steers = chat.writes("session.steer").count
+        XCTAssertEqual(steers, 1)
 
-        serveHistory(missedQuestions + [historyRow(5, "user", followUp.text)])
-        let retried = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
-        XCTAssertFalse(retried)
-        XCTAssertNil(chat.model.followUp, "the host already has it")
-        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
-        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+        chat.model.endFollowUp(followUp.id)
+        let again = ChatFollowUp(answering: region, choice: "Oregon")
+        chat.model.beginFollowUp(again)
+        let accepted = await chat.model.sendFollowUp(again.id, behavior: .steer)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(chat.writes("session.steer").count, steers)
+        XCTAssertEqual(chat.model.followUp?.text, again.text)
+    }
+
+    func testASteerBeforeALiveQuestionDoesNotAnswerIt() async throws {
+        let chat = await openChat()
+        chat.host.always("session.steer", .init(result: .object(["status": .string("queued")])))
+        chat.receive(event(1, "message.start"))
+        chat.receive(event(2, "message.delta", ["text": .string("Working")]))
+        _ = await chat.model.submitStreamingMessage("Use the staging host", behavior: .steer)
+        XCTAssertEqual(chat.model.messages.last?.sentPromptText, "Use the staging host")
+        chat.receive(event(3, "tool.start", ["tool_id": .string("call_1"), "name": .string("clarify")]))
+        chat.receive(event(4, "tool.complete", ["tool_id": .string("call_1"), "name": .string("clarify"),
+                                                "result": .string(missedQuestionsResult)]))
+        XCTAssertEqual(chat.model.openMissedQuestions.count, 2)
     }
 
     func testAPreparedAnswerOnlyGoesToTheBatchItWasPreparedFor() async throws {
-        for (savedCallIDs, isSent) in [(["call_1"], true), (["call_1", "call_2"], false), (["call_1", "call_1"], false)] {
-            let chat = await openChat()
+        for (savedCallIDs, firstRow, isSent) in [(["call_1"], 1, true), (["call_1", "call_2"], 1, false),
+                                                 (["call_1", "call_1"], 1, false), (["call_1"], 20, false)] {
+            let chat = await openChat(history: [historyRow(1, "user", "Deploy it")])
             chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
             chat.receive(event(1, "message.start"))
             chat.receive(event(2, "tool.start", ["tool_id": .string("call_1"), "name": .string("clarify")]))
@@ -435,15 +479,15 @@ import UIKit
             let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
             chat.model.beginFollowUp(followUp)
 
-            let saved = [historyRow(1, "user", "Deploy it")] + savedCallIDs.enumerated().flatMap { index, callID in
-                missedBatch(callID, firstRow: 2 + index * 3)
+            let saved = [historyRow(firstRow, "user", "Deploy it")] + savedCallIDs.enumerated().flatMap { index, callID in
+                missedBatch(callID, firstRow: firstRow + 1 + index * 3)
             }
             serveHistory(saved)
             chat.turn.engine.suspend()
             await chat.turn.activate()
             XCTAssertEqual(chat.model.openMissedQuestions.first?.text, region.text)
             let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .queue)
-            XCTAssertEqual(accepted, isSent, "\(savedCallIDs)")
+            XCTAssertEqual(accepted, isSent, "\(savedCallIDs) from row \(firstRow)")
             XCTAssertEqual(chat.writes("prompt.submit").count, isSent ? 1 : 0)
             XCTAssertEqual(chat.model.followUp?.text, isSent ? nil : followUp.text)
         }

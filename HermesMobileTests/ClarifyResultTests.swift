@@ -129,10 +129,11 @@ final class ClarifyResultTests: XCTestCase {
 
     func testAMissedQuestionNeverOffersACredential() {
         let ordinary = ["Rotate the token?", "What's next: A, B or C?", "npm_config_registry", "ssh://git@github.com/org/repo",
-                        "https://example.com/a?page=2", "@scope/pkg@1.2.3", "2e0157dd930767521e3f9ed1a7f61a7b59a0576d", "MAX_TOKENS=4096"]
+                        "https://example.com/a?page=2", "@scope/pkg@1.2.3", "2e0157dd930767521e3f9ed1a7f61a7b59a0576d", "pypi-packages", "MAX_TOKENS=4096"]
         let secrets = ["Use sk-proj-abc123DEF456ghi789", "https://ada:hunter2@example.com/x", "postgres://:hunter2@db/app",
                        "API_KEY=abcdef", "password: hunter2", "curl -H 'Authorization: Bearer abcdef1234567890'",
-                       "deploy --token abc123def", "ghp_abcdefghijKLMNOPQRSTuvwxyzABCDEFGHIJ", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4"]
+                       "deploy --token abc123def", "ghp_abcdefghijKLMNOPQRSTuvwxyzABCDEFGHIJ",
+                       #"{"password":"correcthorsebatterystaple"}"#, "deploy --password correcthorsebatterystaple", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4"]
         func offered(_ question: String, _ choices: [String]) -> [MissedQuestions.Question] {
             let result = JSONValue.object(["outcome": .string("timed_out"), "responses": .array([.object([
                 "question": .string(question), "choices_offered": .array(choices.map(JSONValue.string)),
