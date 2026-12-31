@@ -2536,9 +2536,13 @@ final class SessionListViewModel {
             showProven()
             let owners = hermesOwnersByKey(answering: nil)
             let unproven = runtimes.unproven(items, owners: owners)
-            async let settled: Void = readHermesApprovals(runtimes.keepingProved(items, owners: owners), rows: owners.filter { unproven[$0.value] == nil }, naming: nil,
+            let proved = runtimes.keepingProved(items, owners: owners)
+            guard !unproven.isEmpty else {
+                return await readHermesApprovals(proved, rows: owners, naming: nil, on: wire, while: current)
+            }
+            async let settled: Void = readHermesApprovals(proved, rows: owners.filter { unproven[$0.value] == nil }, naming: nil,
                                                           on: wire, while: current)
-            if !unproven.isEmpty, hermesProfiles.isEmpty { await readHermesProfiles(wire) }
+            if hermesProfiles.isEmpty { await readHermesProfiles(wire) }
             if current() {
                 await runtimes.prove(unproven, on: wire) { owner in
                     guard current(), self.hermesStaleProfiles.isDisjoint(with: profiles) else { return }
