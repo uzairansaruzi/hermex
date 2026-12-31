@@ -3450,7 +3450,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return missedQuestions.open(queued: hermesTurn.queuedPrompts.map(\.text))
     }
 
-    var followUpWaitsForResponse: Bool { activeStreamID != nil || !queuedPromptTexts.isEmpty }
+    var followUpWaitsForResponse: Bool { activeStreamID != nil || hermesTurn?.startsPromptAtOnce == false }
 
     func beginFollowUp(_ next: ChatFollowUp) {
         guard hermesTurn != nil, followUp == nil else { return }
@@ -3527,10 +3527,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func hasCurrentHistory(for sent: ChatFollowUp, on hermesTurn: HermesChatTurnCoordinator) async -> Bool {
-        await hermesTurn.retryHistoryIfFailed()
-        guard !hermesTurn.hasHistoryFailure else { return false }
-        guard let lost = lostFollowUpSend else { return true }
         guard (try? await hermesTurn.refreshSettledHistory()) != nil else { return false }
+        guard let lost = lostFollowUpSend else { return true }
         let isDelivered = wasDelivered(lost)
         lostFollowUpSend = nil
         if isDelivered, let followUp, followUp.id == sent.id, lost.followUpID == sent.id,

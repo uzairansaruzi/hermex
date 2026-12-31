@@ -65,32 +65,35 @@ a live call's answer is refused when two loaded calls share its ID, and moves to
 soon as that row loads. The prompts seen when it was prepared (`liveCallMark`) must still match,
 so a later batch that reuses the ID after a compaction is not mistaken for it. A follow-up is
 refused once Hermes has replaced its Bot Chat. Ask Again stays open while no newer approval
-arrived and the prompts above the highest row ID known when it was prepared, saved or not, are the
-same list.
+arrived (the cancel of one this phone never saw counts, and so does a replay with missing frames)
+and the prompts above the highest row ID known when it was prepared, saved or not, are the same
+list.
 
 When the acknowledgement is lost, Send waits for the reattach, as for any prompt. The follow-up
 closes when the host then shows the same text in a row above the highest row ID known at the send,
 or as a new queue entry (`deliveredFollowUpID`). Counting copies in the loaded history would
 mistake an older page for a delivery. The connection can return while the history read fails,
-which leaves the old rows on screen and the question looking open. So no follow-up is sent while
-the last read failed, and the next one after a lost acknowledgement (`lostFollowUpSend`) first
-reads the newest rows. It closes if they hold its exact text; edited text stays, and the retired
-question refuses it. The lost send belongs to the chat, so cancelling and answering again checks
-too, but it remembers which follow-up it was (`LostSend.followUpID`), so its delivery never closes
-a later one with the same words.
+which leaves the old rows on screen and the question looking open. A replay can also show another
+device's turn starting and ending without its prompt. So every follow-up first reads the newest
+rows and is not sent if that fails. After a lost acknowledgement (`lostFollowUpSend`) it closes if
+they hold its exact text; edited text stays, and the retired question refuses it. The lost send
+belongs to the chat, so cancelling and answering again checks too, but it remembers which
+follow-up it was (`LostSend.followUpID`), so its delivery never closes a later one with the same
+words.
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
 ## Hold a late reply until the response finishes
 
-A follow-up can be prepared and edited at any time, but Send stays off while a response runs or a
-prompt is queued (`followUpWaitsForResponse`). At 1.0.0 every way to send into a running turn can
-lose or repeat it. A steer lives in host memory until its tools finish, and Stop and Send becomes
-a steer while a tool runs, so a reconnect shows the question as open. A queued prompt is not
-announced to other connected devices, merges into the one already waiting, can be turned into a
-steer from its bubble, and is dropped with a normal acknowledgement when it repeats the running
-prompt (`tui_gateway/session_auto_continue.py`). A prompt sent to an idle chat starts a turn every
-device sees. The cost is that answering during a response means waiting for it, or cancelling the
+A follow-up can be prepared and edited at any time, but Send stays off until Hermes would start
+the message at once (`startsPromptAtOnce`): no response, compression, queued or hidden prompt,
+held queue or unresolved lost turn. At 1.0.0 every way to send into a running turn can lose or
+repeat it. A steer lives in host memory until its tools finish, and Stop and Send becomes a steer
+while a tool runs, so a reconnect shows the question as open. A queued prompt is not announced to
+other connected devices, merges into the one already waiting, can be turned into a steer from its
+bubble, and is dropped with a normal acknowledgement when it repeats the running prompt
+(`tui_gateway/session_auto_continue.py`). A prompt sent to an idle chat starts a turn every device
+sees. The cost is that answering during a response means waiting for it, or cancelling the
 follow-up and stopping it.
 
 Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobile/Features/Chat/ChatComposerView.swift`
@@ -141,12 +144,14 @@ Lives in: `HermesMobile/Models/ClarifyResult.swift`
 `tools/clarify_tool.py` redacts the live card's question and choices, but its saved result holds
 the raw text. `ChatFollowUp.showsCredential` checks that text for the shapes Hermes masks: vendor
 key prefixes, long mixed tokens, secret assignments, headers and flags (in a shell line or an
-argument list), URL logins, signed URLs, password hashes, private keys and phone numbers. Vendor
-prefixes, secret flags and quoted secret fields match with or without a digit, as they do there. A
-matching choice is left out, and a matching question gets no Answer, because the message has to
-quote it. It leans toward leaving things out, and is not a copy of Hermes's redactor: a secret
-with no recognisable shape, or one known only to the host's vault, passes. The history row keeps
-showing what it did before.
+argument list), URL logins, signed URLs, password hashes, private keys and phone numbers. Names
+follow the host's rule, a secret word plus `=`, `:` or a quoted key, and any value counts,
+including `$NAME`. Terminal escapes and invisible characters are removed first. It was checked
+against every input of the 1.0.0 redactor tests (`tests/agent/test_redact*.py`). A matching choice
+is left out, and a matching question gets no Answer, because the message has to quote it. It leans
+toward leaving things out, and is not a copy of Hermes's redactor: a secret with no recognisable
+shape, or one known only to the host's vault, passes. The history row keeps showing what it did
+before.
 
 Lives in: `HermesMobile/Models/ClarifyResult.swift`
 

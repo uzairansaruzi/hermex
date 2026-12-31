@@ -71,6 +71,7 @@ import Observation
     }
     @ObservationIgnored var withdrawalDidChange: (() -> Void)?
     @ObservationIgnored private(set) var approvalsSeen = 0
+    @ObservationIgnored private var withdrawnEnvelope: BotRequestWithdrawal.Envelope?
     private(set) var approvalBypass = false
     private(set) var approvalMode: String?
     private var hostApprovesAll: Bool { approvalMode == HermesApprovalMode.off.rawValue }
@@ -460,7 +461,9 @@ import Observation
         for row in open where row.id == id && row.method == method {
             if case .approval(let approval)? = row.pending { retireSummary(approval.requestID) }
         }
+        if method == "approval", envelope != withdrawnEnvelope, !open.contains(where: { $0.id == id }) { approvalsSeen += 1 }
         open.removeAll { $0.id == id && $0.method == method }
+        if shown { withdrawnEnvelope = envelope }
         if shown { withdrawal = onScreen == nil ? note(envelope, reason: payload["reason"].text) : nil }
     }
 
@@ -524,12 +527,14 @@ import Observation
     func willReplay() { replayRevision = revision }
 
     func didReplay(_ reply: BotJSON, frames: [BotJSON]) {
+        if engine.replayWasReset { approvalsSeen += 1 }
         if replayRevision == revision { restore(reply["open_requests"]) }
         if let left = envelopeShownWhenLeft {
             envelopeShownWhenLeft = nil
             let cancel = frames.last { $0["type"].text == "request.cancel" }?["payload"]
             if !engine.replayWasReset, let cancel, onScreen == nil,
                BotRequestWithdrawal.Envelope(id: cancel["id"].text ?? "", method: cancel["method"].text ?? "") == left {
+                withdrawnEnvelope = left
                 withdrawal = note(left, reason: cancel["reason"].text)
             }
         }

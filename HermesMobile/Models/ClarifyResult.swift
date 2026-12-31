@@ -330,11 +330,14 @@ struct ChatFollowUp: Equatable, Identifiable {
     }
 
     static func showsCredential(_ hostText: String) -> Bool {
-        let visible = String(String.UnicodeScalarView(hostText.unicodeScalars.filter {
+        let plain = hostText.replacingOccurrences(of: terminalEscapes, with: "", options: .regularExpression)
+        let visible = String(String.UnicodeScalarView(plain.unicodeScalars.filter {
             $0.properties.generalCategory != .format && ($0.properties.generalCategory != .control || $0.properties.isWhitespace)
         }))
         return credentialShapes.contains { visible.range(of: $0, options: .regularExpression) != nil }
     }
+
+    private static let terminalEscapes = #"(?:\x1B\[|\x9B)[0-?]*[ -/]*[@-~]|\x1BO.|\x1B[ -/]*[0-~]"#
 
     private static let credentialShapes = [
         #"(?<![A-Za-z0-9])(?:gh[pousr]_|pplx-|fc-|[sr]k_(?:live|test)_|hf_|r8_|npm_|do[op]_v1_|exa_|gsk_|syt_|retaindb_|hsk-|mem0_|brv_|ntn_|glsa_)[A-Za-z0-9]{10,}"#,
@@ -343,20 +346,21 @@ struct ChatFollowUp: Equatable, Identifiable {
         #"(?<![A-Za-z0-9])(?:(?:AIza|ya29\.|1//0|gAAAA|am_|xai-|fw[-_]|fpk_|SG\.|AQ\.|eyJ)[A-Za-z0-9_.-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16})"#,
         #"(?<![A-Za-z0-9])(?:(?:ctx7)?sk-|[srg]s?k_|gh[pousr]_|github_pat_|xapp-|xox[baprs]-|AIza|GOCSPX-|ya29\.|AQ\.|1//0|AKIA|ASIA|SG\.|hf_|r8_|npm_|pypi-|do[op]_v1_|gl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|soat|ffct|wt)-|gl(?:sa|c)_|pplx-|fal_|fc-|bb_live_|gAAAA|am_|tvly-|exa_|syt_|retaindb_|hsk-|mem0_|brv_|xai-|ntn_|fw[-_]|fpk_|pk-lf-|eyJ)(?=[A-Za-z0-9_.-]*[0-9])[A-Za-z0-9_.-]{10,}"#,
         #"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,}"#,
-        #"(?i)(?:pass|pw|(?<!max[_-])token|secret|credential|auth|cookie|key)[\w.-]*(?:[ _]material)?["']?\s*=\s*["']?[^\s"'${]"#,
-        #"(?i)(?:--[a-z-]*(?:key|token|secret|password)\s+|(?:(?:api|access|secret|private|auth)[ _-]?key|token|secret|credential)["']?\s*:\s*|_key\s*=\s*)["']?(?=[^\s"']*[0-9])(?=[^\s"']*[A-Za-z])[^\s"'${]{6,}"#,
-        #"(?i)(?<![\w-])--?(?:password|passwd|passphrase|pass|token|api[-_]?key|client[-_]?secret|access[-_]?key|account[-_]?key|auth[-_]?token|session[-_]?token|secret|bearer|credential)s?(?:["']?\s*=|["']?\s+|["']\s*,)\s*(?!(?:or|and|vs)\b|-)["']?[^\s"'${]"#,
-        #"(?i)["'][\w.-]*(?:pass|pw|(?<!max[_-])token|secret|credential|auth|bearer|cookie|key)[\w.-]*\\*["']\s*:\s*\\*["']?[^\s\\"'${\[]"#,
-        #"(?im)^[ \t]*(?:[0-9]+[ \t]*[:|\t-][ \t]*)?(?:(?:db[ \t]+)?field[ \t]+)?[\w.-]*(?:passw(?:or)?d|passphrase|pwd|(?<!max[_-])token|secret|credential|(?:api|access|private|signing|encryption|master|hmac)[ _.-]?key|client[ _.-]?key[ _.-]?data)[\w.-]*["']?:[ \t]*["']?[^\s"'${]"#,
-        #"(?i)(?:passw(?:or)?d|passphrase|pwd)["']?\s*:\s*["']?(?=[^\s"']*[0-9])[^\s"'${]{4,}"#,
-        #"(?i)[?&#](?:key|sig|signature|x-(?:amz|goog)-signature|code|jwt|session|ticket)=[^\s&${]"#,
+        #"(?i)(?:pass|pw|(?<!max[_-])token|secret|credential|auth|cookie|key)[\w.-]*(?:[ _]material)?["']?\s*=\s*["']?[^\s"']"#,
+        #"(?i)(?:--[a-z-]*(?:key|token|secret|password)\s+|(?:(?:api|access|secret|private|auth)[ _-]?key|token|secret|credential)["']?\s*:\s*|_key\s*=\s*)["']?(?=[^\s"']*[0-9])(?=[^\s"']*[A-Za-z])[^\s"']{6,}"#,
+        #"(?i)(?<![\w-])--?(?:password|passwd|passphrase|pass|token|api[-_]?key|client[-_]?secret|access[-_]?key|account[-_]?key|auth[-_]?token|session[-_]?token|secret|bearer|credential)s?(?:["']?\s*=|["']?\s+|["']\s*,)\s*(?!(?:or|and|vs)\b|-)["']?[^\s"']"#,
+        #"(?i)["'][\w.-]*(?:pass|pw|(?<!max[_-])token|secret|credential|auth|bearer|cookie|key)[\w.-]*\\*["']\s*:\s*\\*["']?[^\s\\"']"#,
+        #"(?im)^[ \t]*(?:[0-9]+[ \t]*[:|\t-][ \t]*)?(?:(?:db[ \t]+)?field[ \t]+)?[\w.-]*(?:passw(?:or)?d|passphrase|pwd|(?<!max[_-])token|secret|credential|(?:api|access|private|signing|encryption|master|hmac)[ _.-]?key|client[ _.-]?key[ _.-]?data)[\w.-]*["']?:[ \t]*["']?[^\s"']"#,
+        #"(?i)(?:passw(?:or)?d|passphrase|pwd)["']?\s*:\s*["']?(?=[^\s"']*[0-9])[^\s"']{4,}"#,
+        #"(?i)[?&#](?:key|sig|signature|x-(?:amz|goog)-signature|code|jwt|session|ticket)=[^\s&]"#,
         #"(?i)//[^/\s?#@"]*:[^\s@"]+@|://[^/\s?#@":]{8,}@"#,
         #"(?i)\b(?:bearer|basic)\s+(?=[^\s]*[0-9=])[A-Za-z0-9._~+/=-]{12,}"#,
-        #"(?i)hooks\.slack(?:-gov)?\.com/(?:services|workflows|triggers)/\S|discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/\S|(?:webhook|outlook)\.office\.com/webhook\S"#,
+        #"(?i)hooks\.slack(?:-gov)?\.com\.?(?::[0-9]+)?/(?:services|workflows|triggers)/\S|discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/\S|(?:webhook|outlook)\.office\.com/webhook\S"#,
         #"(?i)\blogin\b[\s\S]{0,300}["'\s]-p"#,
-        #"(?i)\b(?:(?:proxy-)?authorization|(?:set-)?cookie|[a-z_-]*api[_-]?key|x-[a-z-]*(?:key|token))["']?\s*:\s*["'`]?[^\s"'`${]"#,
+        #"(?i)\b(?:(?:proxy-)?authorization|(?:set-)?cookie|[a-z_-]*api[_-]?key|x-[a-z-]*(?:key|token))["']?\s*:\s*["'`]?[^\s"'`]"#,
         #"(?i)\b(?:pwd|password)\s*=\s*\{[^}\s]"#,
         #"\$(?:argon2[a-z]*|2[abxy]|[156]|scrypt|pbkdf2[\w-]*)\$"#,
+        #"(?<![A-Za-z0-9_.-])[0-9a-f]{32}\.[A-Za-z0-9]{16}"#,
         #"-----BEGIN [A-Z ]*PRIVATE KEY|AGE-SECRET-KEY-1"#,
         #"[0-9]{8,}:[A-Za-z0-9_-]{30,}"#,
         #"(?<![0-9A-Za-z_.])\+[1-9][0-9]{6,14}(?![A-Za-z0-9])"#

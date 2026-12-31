@@ -123,7 +123,7 @@ struct HermesLostTurn: Equatable {
     var queueHeld: Bool { queueHold == true }
     private var holdsQueue: Bool { queueHold != nil }
     @ObservationIgnored private var queuedImages: [String: [MessageAttachment]] = [:]
-    @ObservationIgnored private var hiddenQueuedAdmissions: [String] = []
+    private var hiddenQueuedAdmissions: [String] = []
     let requests: HermesChatRequests
     let hostNotices: HermesHostNotices
     let sideTasks: HermesChatSideTasks
@@ -296,6 +296,11 @@ struct HermesLostTurn: Equatable {
 
     var queuedPrompts: [HermesQueuedPrompt] {
         pendingPrompts.filter { $0.id != runningAdmission && !isSubmitting($0) }
+    }
+
+    var startsPromptAtOnce: Bool {
+        activeStreamID == nil && !isCompacting && !queueHeld && lostTurn == nil
+            && queuedPrompts.isEmpty && hiddenQueuedAdmissions.isEmpty
     }
 
     private func isSubmitting(_ prompt: HermesQueuedPrompt) -> Bool {
@@ -1730,6 +1735,7 @@ struct HermesLostTurn: Equatable {
     var hasHistoryFailure: Bool { historyFailure != nil }
 
     func refreshSettledHistory() async throws {
+        await activate()
         guard engine.connectionState == .connected, isIdle else { throw BotFailure.transport }
         let attempt = engine.generation
         await readNewestRows(attempt: attempt)
