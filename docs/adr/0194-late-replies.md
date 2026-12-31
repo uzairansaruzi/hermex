@@ -154,7 +154,8 @@ the raw text. `ChatFollowUp.showsCredential` checks that text for the shapes Her
 key prefixes, long mixed tokens, secret assignments, headers and flags (in a shell line or an
 argument list), URL logins, signed URLs, password hashes, private keys and phone numbers. Names
 follow the host's rule, a secret word plus `=`, `:` or a quoted key, and any value counts,
-including `$NAME`. Terminal escapes and invisible characters are removed first. It was checked
+including `$NAME`. A `curl` or `wget` command with a login or cookie flag
+counts whatever follows the flag, because its values have too many spellings to read. Terminal escapes and invisible characters are removed first. It was checked
 against every input of the 1.0.0 redactor tests (`tests/agent/test_redact*.py`). A matching choice
 is left out, and a matching question gets no Answer, because the message has to quote it. It leans
 toward leaving things out, and is not a copy of Hermes's redactor: a secret with no recognisable
