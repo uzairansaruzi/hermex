@@ -66,6 +66,8 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
 @MainActor @Observable final class HermesTeammateWaits {
     private static let refreshInterval = Duration.seconds(5)
     private static let maximumEmptyRetries = 3
+    private static let promptRosterReads = 4
+    private static let slowRosterInterval = 12
 
     private var rows: [HermesTeammateDelivery] = []
     private var dismissed: Set<String>
@@ -73,7 +75,9 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
     private(set) var unopenedTaps = 0
     @ObservationIgnored private var startedReads = 0
     @ObservationIgnored private var installedRead = 0
-    @ObservationIgnored private var lookedUpTargets: Set<String> = []
+    private var completedLookups: Set<String> = []
+    @ObservationIgnored private var unresolvedReads = 0
+    @ObservationIgnored private var unresolvedTargets: Set<String> = []
     @ObservationIgnored private let engine: HermesConversation
     @ObservationIgnored private let settings: HermesChatSettings
     @ObservationIgnored private let dismissals: TeammateDismissals
@@ -95,7 +99,6 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
     }
 
     var generation: Int? { engine.connectionState == .connected ? engine.generation : nil }
-    var hasRoster: Bool { !settings.profiles.isEmpty }
 
     func teammate(for delivery: HermesTeammateDelivery) -> BotProfile? {
         guard delivery.target != engine.target.profile else { return nil }
@@ -103,10 +106,15 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
         return matches.count == 1 ? matches.first : nil
     }
 
+    func isMissing(_ delivery: HermesTeammateDelivery) -> Bool {
+        settings.hasReadRoster && teammate(for: delivery) == nil && !unknownTargets.contains(delivery.target)
+    }
+
     func watch(whileTurnRuns isTurnRunning: Bool) async {
+        unresolvedReads = 0
         await refresh()
         while !Task.isCancelled, isSupported,
-              isTurnRunning || rows.contains(where: { !$0.hasFailed }) || retriesFailedRead {
+              isTurnRunning || rows.contains(where: { !$0.hasFailed }) || retriesFailedRead || awaitsRoster {
             do { try await Task.sleep(for: Self.refreshInterval) } catch { return }
             await refresh()
         }
@@ -116,9 +124,17 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
         failedReads > 0 && (!isEmpty || failedReads <= Self.maximumEmptyRetries)
     }
 
+    private var awaitsRoster: Bool {
+        !unknownTargets.isEmpty && unresolvedReads < Self.promptRosterReads
+    }
+
+    func refresh() async {
+        if await readDeliveries() { await lookUpNewTeammates() }
+    }
+
     func teammateToOpen(for delivery: HermesTeammateDelivery) async -> BotProfile? {
         let attempt = generation
-        let wasRead = await refresh()
+        let wasRead = await readDeliveries()
         guard !Task.isCancelled, generation == attempt else { return nil }
         if wasRead, !dismissed.contains(delivery.id),
            let current = rows.first(where: { $0.id == delivery.id }), current.target == delivery.target,
@@ -129,7 +145,7 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
         return nil
     }
 
-    @discardableResult func refresh() async -> Bool {
+    private func readDeliveries() async -> Bool {
         guard isSupported, let attempt = generation else { return false }
         startedReads += 1
         let read = startedReads
@@ -143,7 +159,6 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
                 installedRead = read
                 install(listed.compactMap(HermesTeammateDelivery.init))
             }
-            await lookUpNewTeammates()
             return true
         } catch {
             guard !Task.isCancelled, engine.generation == attempt, read > installedRead else { return false }
@@ -168,6 +183,8 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
     private func install(_ next: [HermesTeammateDelivery]) {
         if next != rows { rows = next }
         if failedReads > 0 { failedReads = 0 }
+        let stillListed = completedLookups.intersection(next.map(\.target))
+        if stillListed != completedLookups { completedLookups = stillListed }
         let listed = dismissed.intersection(next.map(\.id))
         if listed != dismissed {
             dismissed = listed
@@ -175,12 +192,21 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
         }
     }
 
+    private var unknownTargets: Set<String> {
+        Set((needingYou + failed + ongoing).map(\.target))
+            .subtracting(settings.bots.map(\.id)).subtracting(completedLookups)
+    }
+
     private func lookUpNewTeammates() async {
-        guard hasRoster else { return }
-        let known = Set(settings.bots.map(\.id))
-        let missing = Set(rows.map(\.target)).subtracting(known).subtracting(lookedUpTargets)
-        guard !missing.isEmpty else { return }
-        lookedUpTargets.formUnion(missing)
-        await settings.refreshProfiles()
+        let unknown = unknownTargets
+        if !unknown.isSubset(of: unresolvedTargets) { unresolvedReads = 0 }
+        unresolvedTargets = unknown
+        guard !unknown.isEmpty else { return }
+        unresolvedReads += 1
+        let chatMayStillBeReadingRoster = !settings.hasReadRoster && unresolvedReads == 1
+        let isDue = unresolvedReads <= Self.promptRosterReads || unresolvedReads.isMultiple(of: Self.slowRosterInterval)
+        guard isDue, !chatMayStillBeReadingRoster else { return }
+        guard await settings.refreshProfiles(), !Task.isCancelled else { return }
+        completedLookups.formUnion(unknown.intersection(rows.map(\.target)))
     }
 }

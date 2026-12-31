@@ -76,6 +76,7 @@ struct HermesTeammateStrip: View {
     @State private var opening: HermesTeammateDelivery?
     @State private var cover = ChatCover()
 
+    private var isExpanded: Bool { showsOngoing && !waits.ongoing.isEmpty }
     private var pinned: [HermesTeammateDelivery] { waits.needingYou + waits.failed }
 
     var body: some View {
@@ -114,10 +115,10 @@ struct HermesTeammateStrip: View {
         .frame(maxWidth: 560)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Teammates"))
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-        } action: { height in
-            if !showsOngoing || waits.ongoing.isEmpty { onCollapsedHeightChange(height) }
+        .onGeometryChange(for: CGFloat?.self) { [isExpanded] proxy in
+            isExpanded ? nil : proxy.size.height
+        } action: { collapsedHeight in
+            if let collapsedHeight { onCollapsedHeightChange(collapsedHeight) }
         }
         .onChange(of: waits.ongoing.isEmpty) { _, isEmpty in
             if isEmpty { showsOngoing = false }
@@ -140,7 +141,7 @@ struct HermesTeammateStrip: View {
                 delivery: delivery,
                 teammate: waits.teammate(for: delivery),
                 avatar: avatars[delivery.target],
-                isMissing: waits.hasRoster && waits.teammate(for: delivery) == nil,
+                isMissing: waits.isMissing(delivery),
                 showsPreview: showsPreview,
                 isOpening: opening?.id == delivery.id,
                 open: { opening = delivery },

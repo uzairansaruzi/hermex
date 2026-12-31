@@ -58,6 +58,29 @@ import XCTest
         XCTAssertEqual(selection.profile?.id, "atlas")
     }
 
+    func testATeammateStaysUnresolvedUntilARosterReadCompletes() async throws {
+        let chat = await openChat()
+        let rosterReads = { chat.host.requests.filter { $0["method"].text == "profiles.list" }.count }
+        chat.host.always("profiles.list", .init(error: 5000, message: "roster unavailable"))
+        chat.answer([delivery("d1", "newcomer", "waiting_on_you", ["waiting_on": .string("approval")])])
+        await chat.waits.refresh()
+        let row = try XCTUnwrap(chat.waits.needingYou.first)
+        XCTAssertNil(chat.waits.teammate(for: row))
+        XCTAssertFalse(chat.waits.isMissing(row), "A failed roster read doesn't mean the Bot is gone")
+
+        chat.list(["atlas", "newcomer"])
+        await chat.waits.refresh()
+        XCTAssertEqual(chat.waits.teammate(for: row)?.id, "newcomer")
+
+        chat.answer([delivery("d2", "gone", "working")])
+        await chat.waits.refresh()
+        let gone = try XCTUnwrap(chat.waits.ongoing.first)
+        XCTAssertTrue(chat.waits.isMissing(gone))
+        let settled = rosterReads()
+        await chat.waits.refresh()
+        XCTAssertEqual(rosterReads(), settled, "A completed lookup isn't repeated")
+    }
+
     func testATapOpensOnlyADeliveryTheHostStillLists() async throws {
         let chat = await openChat()
         chat.answer([delivery("d1", "fern", "failed", ["reason": .string("unknown_outcome")])])
@@ -130,6 +153,10 @@ import XCTest
             host.always("bot_delivery.list", .init(result: .object([
                 "sender": .string(turn.engine.target.profile), "deliveries": .array(rows)
             ])))
+        }
+
+        func list(_ roster: [String]) {
+            host.always("profiles.list", .init(result: .object(["profiles": .array(roster.map { .object(["name": .string($0)]) })])))
         }
     }
 

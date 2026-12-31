@@ -64,6 +64,9 @@ enum HermesProfilePreference {
     let profile: String
     private(set) var profiles: [String] = []
     private(set) var bots: [BotProfile] = []
+    private(set) var hasReadRoster = false
+    @ObservationIgnored private var startedRosterReads = 0
+    @ObservationIgnored private var installedRosterRead = 0
     private(set) var mentions: BotMentions
     private(set) var avatars: [String: UIImage] = [:]
     private let loadsAvatars: Bool
@@ -142,28 +145,34 @@ enum HermesProfilePreference {
         await readProfiles(attempt: attempt)
     }
 
-    func refreshProfiles() async {
-        guard engine.connectionState == .connected else { return }
-        await readProfiles(attempt: engine.generation)
+    @discardableResult func refreshProfiles() async -> Bool {
+        guard engine.connectionState == .connected else { return false }
+        return await readProfiles(attempt: engine.generation)
     }
 
-    private func readProfiles(attempt: Int) async {
+    @discardableResult private func readProfiles(attempt: Int) async -> Bool {
+        startedRosterReads += 1
+        let read = startedRosterReads
         guard let roster = try? await engine.request(.profilesList(includeSessions: false), attempt: attempt),
-              let rows = roster["profiles"].list else { return }
+              let rows = roster["profiles"].list else { return false }
+        guard read > installedRosterRead else { return true }
+        installedRosterRead = read
+        hasReadRoster = true
         var seen = Set<String>()
         profiles = rows.compactMap { $0["name"].text }.filter { !$0.isEmpty && seen.insert($0).inserted }
         bots = rows.compactMap(BotProfile.init)
         mentions = BotMentions(roster: bots, excluding: profile)
         onRosterRead?()
-        guard loadsAvatars else { return }
+        guard loadsAvatars else { return true }
         let store = BotAvatarStore.shared, connectionID = engine.connection.id
         await store.refresh(bots, connectionID: connectionID, using: engine.wire,
                             validateDispatch: { [engine] in try engine.check(attempt) }) {
             avatars = store.images(connectionID: connectionID)
             onAvatarsChange?()
         }
-        guard !Task.isCancelled, engine.generation == attempt, engine.connectionState == .connected else { return }
+        guard !Task.isCancelled, engine.generation == attempt, engine.connectionState == .connected else { return true }
         PushAvatarPublisher.shared.chatLoaded(bots, server: engine.server, connectionID: connectionID)
+        return true
     }
 
     func disconnect() { reportedModel = nil; controls.disconnect() }
