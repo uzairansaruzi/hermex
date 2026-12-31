@@ -315,6 +315,21 @@ import XCTest
         XCTAssertEqual(references.catalog.entry(for: archived)?.isAvailable, true)
     }
 
+    func testASearchFindingAnArchivedSessionDuringItsReadLeavesTheReferenceAvailable() async {
+        let wire = LookupWire()
+        wire.recents = []
+        wire.found = [.init(row: HermesSessionRow(id: "a", title: "Route plan", archived: true))]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route plan", archived: true)]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onRead = { await references.search("route") }
+
+        await references.resolve([reference])?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, true)
+        XCTAssertEqual(references.matches(for: "route"), [])
+    }
+
     func testAReadLostToAReconnectIsAskedAgainOnTheNewConnection() async {
         let wire = LookupWire()
         wire.rows = ["research": ["a": row("a", "research")]]
@@ -404,6 +419,17 @@ import XCTest
         XCTAssertEqual(references.matches(for: "offl").count, 0, "Another query's matches never show")
     }
 
+    func testThePickerSkipsIDsTheHostWouldReadAsSomethingElse() async {
+        let wire = LookupWire()
+        let ids = ["report-@staged", "note-@diff.patch", "plan @file:notes.md", "a`b", "me@example.com", "my notes", "v1.2."]
+        wire.recents = ids.map { HermesSessionRow(id: $0, title: "Route") }
+        let references = references(on: wire)
+
+        await references.search("route")
+
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["me@example.com", "my notes", "v1.2."])
+    }
+
     func testACompressedSubagentLinkOpensItsDelegator() async throws {
         let wire = LookupWire()
         wire.rows = ["research": [
@@ -488,7 +514,7 @@ import XCTest
     var rows: [String: [String: BotJSON]] = [:]
     var failures: [String: Error] = [:]
     var recents: [HermesSessionRow]?
-    var onRead: (() -> Void)?
+    var onRead: (() async -> Void)?
     var onSearch: (() async -> Void)?
     var found: [HermesSessionSearchResult] = []
     private(set) var reads: [String] = []
@@ -510,7 +536,7 @@ import XCTest
 
     override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         reads.append("\(profile)/\(key)")
-        onRead?()
+        await onRead?()
         if let failure = failures[profile] { throw failure }
         return rows[profile]?[key]
     }

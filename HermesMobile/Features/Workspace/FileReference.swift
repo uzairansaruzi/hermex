@@ -188,6 +188,13 @@ struct FileReference: Hashable, Identifiable {
     }
 }
 
+enum HermesReferenceSyntax {
+    static func expands(in text: String) -> Bool {
+        text.range(of: #"(?<![\p{L}\p{N}_/])@(?:(?:diff|staged)(?![\p{L}\p{N}_])|[a-zA-Z][a-zA-Z0-9_-]*:)"#,
+                   options: .regularExpression) != nil
+    }
+}
+
 struct WorkspaceFileMention: Equatable {
     let path: String
 

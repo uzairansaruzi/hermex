@@ -32,7 +32,13 @@ The host's `agent/context_references.py` does not expand `@session:`. The draft 
 hold only the token, and the agent reads the conversation with its own tool. Copying a title or
 transcript into the message would go stale on a rename and send text the user never saw.
 
-Lives in: `HermesMobile/Features/Chat/ChatComposerView.swift`
+The host accepts almost any Session ID and scans the whole message for `@diff`, `@staged` and
+`@kind:value`, even inside backticks. A mention of `report-@staged` would attach a Git diff, and an ID
+with a backtick would name another Session, so the picker leaves both out. Typed and received tokens
+are unchanged.
+
+Lives in: `HermesMobile/Features/Chat/ChatComposerView.swift`, `HermesMobile/Features/Chat/HermesSessionReferences.swift`,
+`HermesMobile/Features/Workspace/FileReference.swift`
 
 ## Confirm a message hit before offering it
 
@@ -50,7 +56,8 @@ Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`
 
 Opening a reference, or a search hit marked archived, is newer than the recent page. If the Session is
 gone or archived, the picker stops offering it, and a list, search or read that was already on its way when that happened can't bring it
-back. A request made afterwards can, so a Session restored elsewhere returns.
+back. A request made afterwards can, so a Session restored elsewhere returns. The reference itself only
+ignores an older read once its Session is gone, because an archived one still opens.
 
 Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`
 
