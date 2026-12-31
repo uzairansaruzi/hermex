@@ -172,7 +172,7 @@ struct ComposerFailedTakeStrip: View {
             }
             .minimumScaleFactor(0.6)
             .modifier(describedStatus)
-            .accessibilityShowsLargeContentViewer { Text(verbatim: visibleDetail) }
+            .accessibilityShowsLargeContentViewer { Text(verbatim: visibleDetail(isRetrying: take.isRetrying)) }
             iconActions
         }
     }
@@ -244,32 +244,42 @@ struct ComposerFailedTakeStrip: View {
     }
 
     private var titleText: some View {
-        Text(title)
-            .font(AppFont.subheadline())
-            .foregroundStyle(.appPrimary)
+        ZStack(alignment: .topLeading) {
+            Text(title(isRetrying: !take.isRetrying)).hidden()
+            Text(title(isRetrying: take.isRetrying))
+        }
+        .font(AppFont.subheadline())
+        .foregroundStyle(.appPrimary)
     }
 
     private var detailText: some View {
-        Text(verbatim: visibleDetail)
+        Text(verbatim: visibleDetail(isRetrying: false))
+            .opacity(take.isRetrying ? 0 : 1)
+            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .topLeading) {
+                if take.isRetrying { Text(verbatim: visibleDetail(isRetrying: true)) }
+            }
             .font(AppFont.footnote().monospacedDigit())
             .foregroundStyle(.appSecondary)
-            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
-    private var visibleDetail: String {
-        detail(length: AudioDurationFormatter.string(from: duration), separator: " · ")
+    private func visibleDetail(isRetrying: Bool) -> String {
+        detail(length: AudioDurationFormatter.string(from: duration), separator: " · ", isRetrying: isRetrying)
     }
 
     private var describedStatus: ComposerFailedTakeDescription {
-        ComposerFailedTakeDescription(title: title, value: detail(length: spokenLength, separator: ". "))
+        ComposerFailedTakeDescription(
+            title: title(isRetrying: take.isRetrying),
+            value: detail(length: spokenLength, separator: ". ", isRetrying: take.isRetrying)
+        )
     }
 
-    private func detail(length: String, separator: String) -> String {
-        take.isRetrying ? length : length + separator + take.reason
+    private func detail(length: String, separator: String, isRetrying: Bool) -> String {
+        isRetrying ? length : length + separator + take.reason
     }
 
-    private var title: LocalizedStringKey {
-        take.isRetrying ? "Transcribing again..." : "Couldn't transcribe"
+    private func title(isRetrying: Bool) -> LocalizedStringKey {
+        isRetrying ? "Transcribing again..." : "Couldn't transcribe"
     }
 
     private var duration: TimeInterval { take.recording.duration }
