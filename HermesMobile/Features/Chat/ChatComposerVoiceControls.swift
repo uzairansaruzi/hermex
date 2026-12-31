@@ -95,36 +95,86 @@ struct ComposerDictationPreview: View {
     }
 }
 
+private struct ComposerStripHeadroom: Layout {
+    let reserved: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(reduced(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: reduced(proposal))
+    }
+
+    private func reduced(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width, height: proposal.height.map { max(0, $0 - reserved) })
+    }
+}
+
 struct ComposerFailedTakeStrip: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let take: ComposerFailedTake
+    let headroom: CGFloat
+    let isInToolbar: Bool
     let canRetry: Bool
     let onDiscard: () -> Void
     let onRetry: () -> Void
 
     var body: some View {
+        if isInToolbar {
+            compact(titleLines: 1)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        } else {
+            strip
+        }
+    }
+
+    private var strip: some View {
         VStack(spacing: 6) {
             Divider()
-            ViewThatFits(in: .horizontal) {
-                if !dynamicTypeSize.isAccessibilitySize {
-                    HStack(spacing: 4) {
-                        status
-                        HStack(spacing: 2) { actions }.fixedSize()
-                    }
-                }
-                VStack(alignment: .trailing, spacing: 4) {
-                    status
-                    HStack(spacing: 2) { actions }.fixedSize()
-                }
-                VStack(alignment: .trailing, spacing: 4) {
-                    status
-                    actions
+            ComposerStripHeadroom(reserved: headroom) {
+                ViewThatFits(in: .vertical) {
+                    labeled
+                    compact(titleLines: 2)
+                    compact(titleLines: 1)
                 }
             }
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
         .padding(.bottom, 6)
+    }
+
+    private var labeled: some View {
+        ViewThatFits(in: .horizontal) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                HStack(spacing: 4) {
+                    status
+                    HStack(spacing: 2) { actions }.fixedSize()
+                }
+            }
+            VStack(alignment: .trailing, spacing: 4) {
+                status
+                HStack(spacing: 2) { actions }.fixedSize()
+            }
+            VStack(alignment: .trailing, spacing: 4) {
+                status
+                actions
+            }
+        }
+    }
+
+    private func compact(titleLines: Int) -> some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
+                titleText.lineLimit(titleLines)
+                detailText.lineLimit(1)
+            }
+            .minimumScaleFactor(0.6)
+            .modifier(describedStatus)
+            .accessibilityShowsLargeContentViewer { Text(verbatim: visibleDetail) }
+            iconActions
+        }
     }
 
     @ViewBuilder private var actions: some View {
@@ -137,38 +187,81 @@ struct ComposerFailedTakeStrip: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        if !take.isRetrying {
-            Button(action: onRetry) {
-                Text("Retry")
-                    .font(AppFont.subheadline(weight: .semibold))
-                    .foregroundStyle(.appPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 34)
-                    .background(Color(.appFillTertiary), in: Capsule())
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+        retryButton {
+            Text("Retry")
+                .font(AppFont.subheadline(weight: .semibold))
+                .foregroundStyle(.appPrimary)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 34)
+                .background(Color(.appFillTertiary), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+
+    private var iconActions: some View {
+        HStack(spacing: 2) {
+            Button(action: onDiscard) {
+                actionIcon("trash").foregroundStyle(.appSecondary)
             }
             .buttonStyle(.plain)
-            .disabled(!canRetry)
+            .accessibilityLabel(Text("Discard"))
+            .accessibilityShowsLargeContentViewer { Label("Discard", systemImage: "trash") }
+            retryButton {
+                actionIcon("arrow.clockwise")
+                    .foregroundStyle(.appPrimary)
+                    .background { Circle().fill(Color(.appFillTertiary)).padding(5) }
+            }
         }
+    }
+
+    @ViewBuilder private func retryButton(@ViewBuilder label: () -> some View) -> some View {
+        if take.isRetrying {
+            label().hidden()
+        } else {
+            Button(action: onRetry, label: label)
+                .buttonStyle(.plain)
+                .disabled(!canRetry)
+                .accessibilityLabel(Text("Retry"))
+                .accessibilityShowsLargeContentViewer { Label("Retry", systemImage: "arrow.clockwise") }
+        }
+    }
+
+    private func actionIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 16, weight: .semibold))
+            .frame(width: ChatComposerMetrics.actionSize, height: ChatComposerMetrics.actionSize)
+            .contentShape(Rectangle())
     }
 
     private var status: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appPrimary)
-            Text(verbatim: detail(length: AudioDurationFormatter.string(from: duration), separator: " · "))
-                .font(AppFont.footnote().monospacedDigit())
-                .foregroundStyle(.appSecondary)
+            titleText
+            detailText
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
-                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(Text(verbatim: detail(length: spokenLength, separator: ". ")))
+        .modifier(describedStatus)
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(AppFont.subheadline())
+            .foregroundStyle(.appPrimary)
+    }
+
+    private var detailText: some View {
+        Text(verbatim: visibleDetail)
+            .font(AppFont.footnote().monospacedDigit())
+            .foregroundStyle(.appSecondary)
+            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var visibleDetail: String {
+        detail(length: AudioDurationFormatter.string(from: duration), separator: " · ")
+    }
+
+    private var describedStatus: ComposerFailedTakeDescription {
+        ComposerFailedTakeDescription(title: title, value: detail(length: spokenLength, separator: ". "))
     }
 
     private func detail(length: String, separator: String) -> String {
@@ -185,6 +278,20 @@ struct ComposerFailedTakeStrip: View {
         let length = Duration.seconds(duration.rounded(.down))
             .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
         return String(localized: "Saved voice recording, \(length), not transcribed")
+    }
+}
+
+private struct ComposerFailedTakeDescription: ViewModifier {
+    let title: LocalizedStringKey
+    let value: String
+
+    func body(content: Content) -> some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(Text(verbatim: value))
     }
 }
 

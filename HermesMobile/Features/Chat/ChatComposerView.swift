@@ -199,6 +199,9 @@ private struct ComposerFollowUpStrip: View {
 
 struct MessageComposerView: View {
     @Environment(\.composerViewportIsShort) private var viewportIsShort
+    @Environment(\.composerViewportHeight) private var viewportHeight
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ScaledMetric(relativeTo: .subheadline) private var noticeHeight = ChatComposerMetrics.actionSize
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -1025,6 +1028,10 @@ struct MessageComposerView: View {
         voiceInput.state != .idle
     }
 
+    private var failedTakeHeadroom: CGFloat {
+        voiceInput.failedTake != nil && dynamicTypeSize.isAccessibilitySize ? noticeHeight : 0
+    }
+
     private var showsSetupControls: Bool {
         guard !fillsViewport, showsNewChatControls, showsConfigurationControls, !isDictating, !showsSlashAutocomplete,
               !showsFileAutocomplete, !voiceNoteRecorder.isRecording, voiceStatus == nil, voiceNoteStatus == nil else { return false }
@@ -1115,6 +1122,7 @@ struct MessageComposerView: View {
                     collapsedLineLimit: usesCardLayout ? 2 : 1,
                     fillsViewport: fillsViewport
                 )
+                .environment(\.composerViewportHeight, viewportHeight - failedTakeHeadroom)
                 .allowsHitTesting(!isDictating)
 
                 if showsCard && !isExpanded && canExpandDraft {
@@ -1139,13 +1147,8 @@ struct MessageComposerView: View {
             if showsCard {
                 if isDictating {
                     ComposerDictationPreview(voiceInput: voiceInput)
-                } else if let take = voiceInput.failedTake {
-                    ComposerFailedTakeStrip(
-                        take: take,
-                        canRetry: !isReadOnly && !isSending && !isUpdatingConfiguration,
-                        onDiscard: voiceInput.discardFailedTake,
-                        onRetry: { voiceInput.retryFailedTake(draftState: voiceDraftState, updateDraft: updateVoiceDraft) }
-                    )
+                } else if let take = voiceInput.failedTake, verticalSizeClass != .compact {
+                    failedTakeStrip(take)
                 }
 
                 Group {
@@ -1166,6 +1169,17 @@ struct MessageComposerView: View {
         .modifier(ChatComposerSurfaceStyle(isExpanded: usesCardLayout, fillsViewport: fillsViewport))
     }
 
+    private func failedTakeStrip(_ take: ComposerFailedTake, isInToolbar: Bool = false) -> some View {
+        ComposerFailedTakeStrip(
+            take: take,
+            headroom: failedTakeHeadroom,
+            isInToolbar: isInToolbar,
+            canRetry: !isReadOnly && !isSending && !isUpdatingConfiguration,
+            onDiscard: voiceInput.discardFailedTake,
+            onRetry: { voiceInput.retryFailedTake(draftState: voiceDraftState, updateDraft: updateVoiceDraft) }
+        )
+    }
+
     private var toolbarRow: some View {
         HStack(alignment: .center, spacing: 4) {
             if !access.isOffline {
@@ -1175,7 +1189,11 @@ struct MessageComposerView: View {
                 }
             }
 
-            Spacer(minLength: 0)
+            if let take = voiceInput.failedTake, verticalSizeClass == .compact {
+                failedTakeStrip(take, isInToolbar: true)
+            } else {
+                Spacer(minLength: 0)
+            }
             if canExpandDraft && isExpanded && (expandsDraft || textInputHeight > (viewportIsShort ? 44 : 72)) {
                 expansionButton
             }
