@@ -3403,19 +3403,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         behavior: StreamingSendBehavior,
         to hermes: HermesChatTurnCoordinator
     ) async -> SlashCommandExecutionResult {
-        let mode = hermesPromptMode(
-            for: behavior == .steer && !attachmentCoordinator.pendingAttachments.isEmpty ? .queue : behavior
-        )
-        return await submitHermesPrompt(draft, mode: mode, to: hermes) == .started ? .executed(message: nil) : .notDelivered
-    }
-
-    private func hermesPromptMode(for behavior: StreamingSendBehavior) -> BotPromptMode {
-        guard activeStreamID != nil else { return .send }
-        return switch behavior {
-        case .steer: .steer
-        case .queue: .queue
-        case .interrupt: .redirect
+        let mode: BotPromptMode
+        switch behavior == .steer && !attachmentCoordinator.pendingAttachments.isEmpty ? .queue : behavior {
+        case .steer: mode = activeStreamID == nil ? .send : .steer
+        case .queue: mode = activeStreamID == nil ? .send : .queue
+        case .interrupt: mode = activeStreamID == nil ? .send : .redirect
         }
+        return await submitHermesPrompt(draft, mode: mode, to: hermes) == .started ? .executed(message: nil) : .notDelivered
     }
 
     private(set) var followUp: ChatFollowUp? {
@@ -3456,6 +3450,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return missedQuestions.open(queued: hermesTurn.queuedPrompts.map(\.text))
     }
 
+    var followUpWaitsForResponse: Bool { activeStreamID != nil || !queuedPromptTexts.isEmpty }
+
     func beginFollowUp(_ next: ChatFollowUp) {
         guard hermesTurn != nil, followUp == nil else { return }
         followUp = next
@@ -3492,26 +3488,28 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             sendErrorMessage = Self.notSentToReplacedChat
             return false
         }
+        guard !followUpWaitsForResponse else {
+            sendErrorMessage = String(localized: "Hermes is working")
+            return false
+        }
         followUp?.isSending = true
         guard await hasCurrentHistory(for: sent, on: hermesTurn) else {
             guard followUp?.id == id else { return false }
             followUp?.isSending = false
-            sendErrorMessage = lostFollowUpSend != nil && activeStreamID != nil
-                ? String(localized: "Hermes did not confirm this message. Your draft is still here.")
-                : String(localized: "Reconnect to the server to send a message.")
+            sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
             return false
         }
         let expired = String(localized: "This request was already answered or has expired.")
         guard followUp?.id == id else { return false }
         guard mayStillSend(id, excluding: nil) else {
             followUp?.isSending = false
-            sendErrorMessage = expired
+            sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
             return false
         }
         let attempt = lostSendMark(for: sent)
         var wasStillOpen = true
         let accepted = await submitHermesPrompt(
-            sent.text, mode: hermesPromptMode(for: .queue), to: hermesTurn, sendsStagedFiles: false,
+            sent.text, mode: .send, to: hermesTurn, sendsStagedFiles: false,
             mayDispatch: { [weak self] promptID in
                 wasStillOpen = self?.mayStillSend(id, excluding: promptID) == true
                 return wasStillOpen
@@ -3523,7 +3521,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         if accepted {
             if followUp?.text == sent.text { followUp = nil }
         } else if !wasStillOpen {
-            sendErrorMessage = expired
+            sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
         }
         return accepted
     }
@@ -3532,11 +3530,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         await hermesTurn.retryHistoryIfFailed()
         guard !hermesTurn.hasHistoryFailure else { return false }
         guard let lost = lostFollowUpSend else { return true }
-        if activeStreamID == nil {
-            guard (try? await hermesTurn.refreshSettledHistory()) != nil else { return false }
-        }
+        guard (try? await hermesTurn.refreshSettledHistory()) != nil else { return false }
         let isDelivered = wasDelivered(lost)
-        guard isDelivered || activeStreamID == nil else { return false }
         lostFollowUpSend = nil
         if isDelivered, let followUp, followUp.id == sent.id, lost.followUpID == sent.id,
            followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text { self.followUp = nil }
@@ -3544,7 +3539,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func mayStillSend(_ id: UUID, excluding promptID: String?) -> Bool {
-        guard let followUp, followUp.id == id, !followUp.isFromReplacedChat, hermesTurn?.hasHistoryFailure == false else { return false }
+        guard let followUp, followUp.id == id, !followUp.isFromReplacedChat, !followUpWaitsForResponse,
+              hermesTurn?.hasHistoryFailure == false else { return false }
         if let mark = followUp.liveCallMark, prompts(after: mark.lastRowID, excluding: promptID) != mark.laterPrompts { return false }
         return isOpen(followUp.target, excluding: promptID)
     }

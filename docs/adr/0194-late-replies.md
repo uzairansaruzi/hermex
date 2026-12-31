@@ -68,28 +68,32 @@ refused once Hermes has replaced its Bot Chat. Ask Again stays open while no new
 arrived and the prompts above the highest row ID known when it was prepared, saved or not, are the
 same list.
 
-When the acknowledgement is lost, Send waits for the reattach, as for any prompt. The
-follow-up closes when the host then shows the same text in a row above the highest row ID
-known at the send, or as a new queue entry (`deliveredFollowUpID`). Counting copies in the
-loaded history would mistake an older page for a delivery. The connection can return while the
-history read fails, which leaves the old rows on screen and the question looking open. So no
-follow-up is sent while the last read failed, and the next one after a lost acknowledgement
-(`lostFollowUpSend`) first reads the newest rows. It closes if they hold its exact text; edited text
-stays, and the retired question refuses it. While a turn runs, missing rows are not taken as proof:
-the resend waits for the turn to end. The lost send belongs to the chat, so cancelling and answering
-again waits too, but it remembers which follow-up it was (`LostSend.followUpID`), so its delivery
-never closes a later one with the same words.
-
-## Queue a late reply while a response is running, never steer
-
-A follow-up ignores the Steer/Queue/Interrupt setting and offers no other choice
-(`ChatComposerSendButton.onlyQueues`). At 1.0.0 Hermes keeps an accepted steer in memory until the
-current tool batch ends, and turns a leftover one into the next prompt only after the turn reads as
-finished. A reconnect in between shows an unanswered question for an answer Hermes already has.
-A queued prompt is recorded when it is accepted (`tui_gateway/session_auto_continue.py`), and the
-snapshot lists it until it runs. Stop and Send becomes a steer while a tool runs, so it is out too.
+When the acknowledgement is lost, Send waits for the reattach, as for any prompt. The follow-up
+closes when the host then shows the same text in a row above the highest row ID known at the send,
+or as a new queue entry (`deliveredFollowUpID`). Counting copies in the loaded history would
+mistake an older page for a delivery. The connection can return while the history read fails,
+which leaves the old rows on screen and the question looking open. So no follow-up is sent while
+the last read failed, and the next one after a lost acknowledgement (`lostFollowUpSend`) first
+reads the newest rows. It closes if they hold its exact text; edited text stays, and the retired
+question refuses it. The lost send belongs to the chat, so cancelling and answering again checks
+too, but it remembers which follow-up it was (`LostSend.followUpID`), so its delivery never closes
+a later one with the same words.
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
+
+## Hold a late reply until the response finishes
+
+A follow-up can be prepared and edited at any time, but Send stays off while a response runs or a
+prompt is queued (`followUpWaitsForResponse`). At 1.0.0 every way to send into a running turn can
+lose or repeat it. A steer lives in host memory until its tools finish, and Stop and Send becomes
+a steer while a tool runs, so a reconnect shows the question as open. A queued prompt is not
+announced to other connected devices, merges into the one already waiting, can be turned into a
+steer from its bubble, and is dropped with a normal acknowledgement when it repeats the running
+prompt (`tui_gateway/session_auto_continue.py`). A prompt sent to an idle chat starts a turn every
+device sees. The cost is that answering during a response means waiting for it, or cancelling the
+follow-up and stopping it.
+
+Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobile/Features/Chat/ChatComposerView.swift`
 
 ## Lay the follow-up over the draft instead of replacing it
 

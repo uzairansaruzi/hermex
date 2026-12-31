@@ -572,6 +572,7 @@ struct ChatView: View {
             title: followUp.title,
             keepsDraft: !draftMessage.isEmpty || !draftQuotes.isEmpty || !viewModel.pendingAttachments.isEmpty,
             isSending: followUp.isSending,
+            waitsForResponse: viewModel.followUpWaitsForResponse,
             onCancel: { endFollowUp(followUp.id) }
         )
     }
@@ -598,14 +599,11 @@ struct ChatView: View {
 
     private func sendFollowUp(_ id: UUID) async {
         prepareTranscriptForExplicitSend()
-        let startsTurn = viewModel.activeStreamID == nil
         guard await viewModel.sendFollowUp(id) else { return }
         AppHaptics.play(.light)
         if dismissKeyboardAfterSend, isOnScreen { composerIsFocused = false }
-        if startsTurn {
-            onConversationStarted()
-            offerNotificationsIfNeeded()
-        }
+        onConversationStarted()
+        offerNotificationsIfNeeded()
     }
 
     private var messageComposer: some View {
