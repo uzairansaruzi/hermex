@@ -447,6 +447,18 @@ and siblings continue. An interrupt is never retried; a lost reply has an
 unknown outcome. Ownership rejection asks for a reconnect, and hosts without
 the methods simply show no worker control.
 
+The same sheet lists Checkouts (#2148): the folders `session.worktrees({session_id})` reports for
+the Session and its workers, kept by `HermesWorkerCheckouts` apart from the live roster. It is read
+once per connection, on the sheet's open and refresh, on leaving a review, when a worker joins or
+leaves, and on `subagent.complete` (a short-lived worker can come and go between roster reads),
+never per tool event. Rows arrive one per folder and lane, so rows sharing a `path` become one
+checkout naming each goal; a row with no worker reads "Other checkout". The Session's own folder is
+left out unless a worker used it, and nothing is listed when it is the only one. Hosts without the
+method show no checkouts. With no live worker, a "3 worker checkouts" row at the end of the
+transcript opens the sheet. A checkout opens `HermesCheckoutReviewView`: status, This Branch, diffs
+and the pull request `git/review/pr-list` has for that exact branch, all read through
+`HermesCheckoutReader` (ADR 0178).
+
 Steer sends `subagent.steer({session_id, subagent_id, text})` with trimmed,
 non-empty text from a system alert. It does not re-list first: the host checks
 ownership and `accepting_steer` at dispatch and answers `queued` or `rejected`.

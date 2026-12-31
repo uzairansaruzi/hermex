@@ -264,15 +264,45 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
     }
 }
 
+struct HermesWorkerCheckoutsRow: View {
+    let count: Int
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 8) {
+                Label("\(count) worker checkouts", systemImage: "person.2")
+                    .font(AppFont.subheadline(weight: .semibold))
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.forward")
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appTertiary)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(.appPrimary)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 15))
+            .chatTimelineAccessorySurface(fallbackMaterial: .thinMaterial, cornerRadius: 15)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 @MainActor struct HermesDelegatedWorkView: View {
     let work: HermesDelegatedWork
+    let checkouts: HermesWorkerCheckouts
+    let progress: ReviewProgressStore
+    let checkoutGit: (HermesWorkerCheckout) -> HermesGitClient?
+    @State private var path: [HermesWorkerCheckout] = []
+    @State private var detent = PresentationDetent.medium
     @Environment(\.dismiss) private var dismiss
     @State private var interruptAction: HermesDelegatedWork.InterruptAction?
     @State private var steerAction: HermesDelegatedWork.SteerAction?
     @State private var steerText = ""
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             AppList {
                 if let error = work.errorMessage {
                     Section {
@@ -282,7 +312,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                     }
                 }
 
-                if work.workers.isEmpty {
+                if work.workers.isEmpty, checkouts.checkouts.isEmpty {
                     Section {
                         ContentUnavailableView {
                             Label("No active workers", systemImage: "person.2")
@@ -292,7 +322,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                             }
                         }
                     }
-                } else {
+                } else if !work.workers.isEmpty {
                     Section {
                         ForEach(work.workers) { worker in
                             workerRow(worker)
@@ -303,6 +333,18 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                         if work.omittedWorkerCount > 0 {
                             Text("Showing the first \(HermesDelegatedWork.maximumWorkers) workers. \(work.omittedWorkerCount) more are active.")
                         }
+                    }
+                }
+
+                if !checkouts.checkouts.isEmpty {
+                    Section {
+                        ForEach(checkouts.checkouts) { checkout in
+                            NavigationLink(value: checkout) {
+                                HermesCheckoutLabel(checkout: checkout)
+                            }
+                        }
+                    } header: {
+                        Text("Checkouts")
                     }
                 }
             }
@@ -316,7 +358,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        Task { await work.refresh() }
+                        Task { await refresh() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -324,7 +366,7 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                     .accessibilityLabel("Refresh delegated work")
                 }
             }
-            .refreshable { await work.refresh() }
+            .refreshable { await refresh() }
             .confirmationDialog(
                 interruptTitle,
                 isPresented: Binding(isPresenting: $interruptAction),
@@ -358,7 +400,20 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 steerAction = nil
                 interruptAction = nil
             }
+            .navigationDestination(for: HermesWorkerCheckout.self) { checkout in
+                HermesCheckoutReviewView(checkout: checkout, git: checkoutGit(checkout), progress: progress)
+            }
         }
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .onChange(of: path) { if path.isEmpty { checkouts.refreshSoon() } else { detent = .large } }
+        .onChange(of: checkouts.replacements) { path = [] }
+    }
+
+    private func refresh() async {
+        async let workers: Void = work.refresh()
+        async let folders: Void = checkouts.refresh()
+        _ = await (workers, folders)
     }
 
     private var interruptTitle: String {
@@ -471,6 +526,203 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
             Text("Live output is no longer available for this worker.")
                 .font(AppFont.caption())
                 .foregroundStyle(.appSecondary)
+        }
+    }
+}
+
+private struct HermesCheckoutLabel: View {
+    let checkout: HermesWorkerCheckout
+    var head: HermesCheckoutHead?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if checkout.workers.isEmpty {
+                title(Text("Other checkout"))
+            } else {
+                ForEach(checkout.workers, id: \.self) { title(Text(verbatim: $0)) }
+            }
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.triangle.branch")
+                    .foregroundStyle(.appSecondary)
+                    .accessibilityHidden(true)
+                branch
+                    .font(AppFont.mono(style: .subheadline))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Text(verbatim: checkout.path)
+                .font(AppFont.mono(style: .caption))
+                .foregroundStyle(.appSecondary)
+                .lineLimit(1)
+                .truncationMode(.head)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func title(_ text: Text) -> some View {
+        text
+            .font(AppFont.body(weight: .semibold))
+            .foregroundStyle(.appPrimary)
+            .lineLimit(2)
+    }
+
+    private var branch: Text {
+        switch head {
+        case .branch(let name): Text(verbatim: name)
+        case .detached(let sha): Text("Detached HEAD at \(String(sha.prefix(7)))")
+        case nil: checkout.branch.map { Text(verbatim: $0) } ?? Text("Detached")
+        }
+    }
+}
+
+@MainActor private struct HermesCheckoutReviewView: View {
+    let checkout: HermesWorkerCheckout
+    let progress: ReviewProgressStore
+    @State private var review: HermesCheckoutReview
+    @State private var headerHeight: CGFloat = 0
+    @State private var height: CGFloat = 0
+    @State private var retryTask: Task<Void, Never>?
+
+    init(checkout: HermesWorkerCheckout, git: HermesGitClient?, progress: ReviewProgressStore) {
+        self.checkout = checkout
+        self.progress = progress
+        _review = State(initialValue: HermesCheckoutReview(git: git, listedBranch: checkout.branch))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                header.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(headerHeight, height / 2))
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .themedPageBackground()
+        .navigationTitle("Checkout")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if #available(iOS 26, *) {
+                ToolbarItem(placement: .topBarTrailing) { readOnlyTag }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { readOnlyTag }
+            }
+        }
+        .task {
+            guard case .loading = review.phase else { return }
+            await review.load()
+        }
+        .task(id: review.revision) { await review.loadPullRequest() }
+        .onDisappear { retryTask?.cancel() }
+    }
+
+    private var readOnlyTag: some View {
+        Text("Read-only")
+            .font(AppFont.footnote(weight: .semibold))
+            .foregroundStyle(.appSecondary)
+            .fixedSize()
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HermesCheckoutLabel(checkout: checkout, head: review.head)
+            if let pullRequest = review.pullRequest { pullRequestRow(pullRequest) }
+            if case .ready(let contents) = review.phase {
+                if contents.branch != nil {
+                    Picker("Changes", selection: $review.scope) {
+                        Text("Uncommitted").tag(GitReviewScope.uncommitted)
+                        Text("This Branch").tag(GitReviewScope.branch)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+                summary(contents)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func pullRequestRow(_ pullRequest: GitPullRequest) -> some View {
+        Button { SafariView.present(pullRequest.url) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.triangle.pull").accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pull Request #\(String(pullRequest.number))")
+                        .font(AppFont.subheadline(weight: .semibold))
+                    if let title = pullRequest.title {
+                        Text(verbatim: title)
+                            .font(AppFont.footnote())
+                            .foregroundStyle(.appSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let state = pullRequest.state {
+                    Text(state.title)
+                        .font(AppFont.footnote(weight: .semibold))
+                        .foregroundStyle(.appSecondary)
+                }
+                Image(systemName: "arrow.up.right")
+                    .font(AppFont.footnote())
+                    .foregroundStyle(.appSecondary)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(.appPrimary)
+            .padding(12)
+            .frame(minHeight: 44)
+            .background(Color(.appSurface), in: .rect(cornerRadius: 12))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func summary(_ contents: HermesCheckoutReview.Contents) -> some View {
+        let files = files(contents)
+        return HStack {
+            Text("\(files.count) files changed")
+                .font(AppFont.subheadline(weight: .semibold))
+            Spacer()
+            DiffCountsLabel(additions: files.reduce(0) { $0 + ($1.additions ?? 0) },
+                            deletions: files.reduce(0) { $0 + ($1.deletions ?? 0) })
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func files(_ contents: HermesCheckoutReview.Contents) -> [GitFile] {
+        review.scope == .branch ? contents.branch?.files ?? [] : contents.status.trackedFiles
+    }
+
+    @ViewBuilder private var content: some View {
+        switch review.phase {
+        case .loading:
+            ProgressView("Loading…")
+        case .failed(let message):
+            ContentUnavailableView {
+                Label("Could Not Load Changes", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(verbatim: message)
+            } actions: {
+                Button("Try Again") {
+                    retryTask?.cancel()
+                    retryTask = Task { await review.load() }
+                }
+            }
+        case .ready(let contents):
+            let files = files(contents)
+            if files.isEmpty {
+                ScrollView {
+                    ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
+                }
+                .refreshable { await review.load() }
+            } else {
+                GitDiffView(git: contents.reader, files: files, initialFile: files.first, scope: review.scope,
+                            base: contents.branch?.base, progress: progress, onReload: review.load)
+                    .id("\(review.revision)|\(review.scope)")
+            }
         }
     }
 }

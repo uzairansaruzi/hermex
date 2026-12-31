@@ -1251,7 +1251,7 @@ import SwiftUI
         XCTAssertFalse(sent)
         let methods = chat.host.requests.dropFirst(before).compactMap { $0["method"].text }
         XCTAssertEqual(methods.filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog",
-                                          "subagent.list", "process.list"].contains($0) }, [], "nothing reattached or sent")
+                                          "subagent.list", "process.list", "session.worktrees"].contains($0) }, [], "nothing reattached or sent")
         XCTAssertEqual(chat.turn.engine.connectionState, .disconnected)
     }
 
@@ -1555,7 +1555,7 @@ import SwiftUI
         XCTAssertEqual(chat.model.messages.map(\.content), ["Write a haiku", "Autumn moonlight"])
         let methods = chat.host.requests.dropFirst(leaving).compactMap { $0["method"].text }
         XCTAssertEqual(methods.filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog",
-                                          "subagent.list", "process.list"].contains($0) },
+                                          "subagent.list", "process.list", "session.worktrees"].contains($0) },
                        ["session.resume", "session.events.since", "session.resume"], "reattaching only reads")
         XCTAssertEqual(chat.writes("prompt.submit").count, 1)
         XCTAssertNotNil(chat.model.activeStreamID)
@@ -2262,7 +2262,7 @@ import SwiftUI
 
     private func socketReads(_ chat: Chat, since index: Int) -> [String] {
         chat.host.requests.dropFirst(index).compactMap { $0["method"].text }
-            .filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog", "subagent.list", "process.list"].contains($0) }
+            .filter { !["session.control.read", "model.options", "profiles.list", "commands.catalog", "subagent.list", "process.list", "session.worktrees"].contains($0) }
     }
 
     private func assertRebuild(after frame: BotJSON, replayed: [BotJSON] = [], reply: String = "Hello there, friend",

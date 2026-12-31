@@ -99,10 +99,12 @@ struct HermesPlanState: Equatable {
     }
 
     let delegatedWork: HermesDelegatedWork
+    let checkouts: HermesWorkerCheckouts
     let processes: HermesBackgroundProcesses
 
     init(wire: any BotTransport) {
         delegatedWork = HermesDelegatedWork(wire: wire)
+        checkouts = HermesWorkerCheckouts(wire: wire)
         processes = HermesBackgroundProcesses(wire: wire)
     }
 

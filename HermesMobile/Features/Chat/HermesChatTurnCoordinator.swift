@@ -235,7 +235,11 @@ struct HermesLostTurn: Equatable {
         sideTasks.onGoalChange = { [weak self] in self?.delegate?.hermesGoalDidChange($0) }
         settings.onRosterRead = { [weak self] in self?.botRosterDidChange() }
         settings.onAvatarsChange = { [weak self] in self?.botPictureDidChange() }
-        activity.delegatedWork.onWorkersChanged = { [weak self] in self?.syncBotWorkSummary() }
+        activity.delegatedWork.onWorkersChanged = { [weak self] in
+            guard let self else { return }
+            self.syncBotWorkSummary()
+            self.activity.checkouts.workersDidChange(self.activity.delegatedWork.workers)
+        }
         self.ratingPromptState.register(self, server: engine.server)
     }
 
@@ -649,6 +653,13 @@ struct HermesLostTurn: Equatable {
             guard let self else { throw BotFailure.stale }
             return try self.gitWriteDispatch(in: workspace, showsCachedData: showsCachedData)
         })
+    }
+
+    func checkoutGit(_ checkout: HermesWorkerCheckout) -> HermesGitClient? {
+        guard terminalBackend != "ssh", let key = engine.storedKey, let http = (engine.wire as? BotClient)?.http else { return nil }
+        let context = HermesWorkspaceContext(server: engine.server, profile: engine.target.profile, storedKey: key,
+                                             cwd: checkout.path, terminalBackend: terminalBackend)
+        return HermesGitClient(context: context, http: http, root: checkout.path)
     }
 
     private func gitWriteDispatch(in workspace: HermesWorkspaceContext,
@@ -1229,6 +1240,7 @@ struct HermesLostTurn: Equatable {
             syncBotWorkSummary()
         case "subagent.spawn_requested", "subagent.start", "subagent.progress", "subagent.tool", "subagent.complete":
             activity.delegatedWork.noteSubagentEvent()
+            if frame["type"].text == "subagent.complete" { activity.checkouts.refreshSoon() }
         case "agent.terminal.output" where live:
             activity.processes.receiveOutput(payload)
         case "status.update":
@@ -1401,7 +1413,7 @@ struct HermesLostTurn: Equatable {
     private func noteWorkspace(folder: String?, backend: String?) {
         let folder = folder.flatMap { $0 == cwd ? nil : $0 }
         let backend = backend.flatMap { $0 == terminalBackend ? nil : $0 }
-        if let folder { cwd = folder; turnBase = nil }
+        if let folder { cwd = folder; turnBase = nil; activity.checkouts.setFolder(folder) }
         if let backend { terminalBackend = backend }
         if folder != nil || backend != nil { delegate?.hermesWorkspaceDidChange() }
     }
@@ -1994,6 +2006,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         turnBase = nil; screenUse = nil
         finish(.cancelled)
         sideTasks.forgetChat()
+        activity.checkouts.forgetChat()
         hostNotices.removeAll()
         forgetHistoryUntilRebuild()
         delegate?.hermesBotChatWasReplaced()
@@ -2010,6 +2023,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         requests.reset()
         settings.disconnect()
         activity.delegatedWork.disconnect()
+        activity.checkouts.disconnect()
         activity.processes.disconnect()
         heldFrames = []; deltasInRebuild = []; replayedReply = ""
     }
@@ -2070,6 +2084,10 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         }
         Task { [weak self] in
             guard let self, self.engine.generation == attempt, self.engine.connectionState == .connected else { return }
+            await self.activity.checkouts.connect(context)
+        }
+        Task { [weak self] in
+            guard let self, self.engine.generation == attempt, self.engine.connectionState == .connected else { return }
             await self.activity.processes.connect(context)
         }
     }
@@ -2108,6 +2126,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         requests.willLeave()
         requests.disconnect()
         activity.delegatedWork.disconnect()
+        activity.checkouts.disconnect()
         activity.processes.disconnect()
     }
 

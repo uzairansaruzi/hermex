@@ -65,6 +65,64 @@ import Observation
         XCTAssertNil(work.workers[1].model)
     }
 
+    func testCheckoutsKeepSharedDetachedAndUnattributedFoldersApart() async {
+        let wire = HermesDelegatedWorkWire()
+        wire.handler = { method, _ in
+            XCTAssertEqual(method, "session.worktrees")
+            return .object(["worktrees": .array([
+                self.checkout("/repo", branch: "main"),
+                self.checkout("/repo/.worktrees/map", branch: "map-refresh"),
+                self.checkout("/repo/.worktrees/cache", branch: "offline-routes", worker: "a", goal: "Cache routes"),
+                self.checkout("/repo/.worktrees/cache", branch: "offline-routes", worker: "b", goal: "Add tests"),
+                self.checkout("/repo/.worktrees/trip", branch: nil, worker: "a", goal: "Cache routes"),
+                self.checkout("/repo/.worktrees/space", branch: "\u{a0}feature", worker: "a", goal: "Keep spelling"),
+                self.checkout("/repo/.worktrees/caf\u{e9}", branch: "menu", worker: "a", goal: "Add menu"),
+                self.checkout("/repo/.worktrees/cafe\u{301}", branch: "menu", worker: "b", goal: "Test menu"),
+                .object(["future": .bool(true)])
+            ])])
+        }
+        let model = HermesWorkerCheckouts(wire: wire)
+        model.setFolder("/repo/Sources")
+
+        await model.connect(context())
+
+        XCTAssertEqual(model.checkouts, [
+            HermesWorkerCheckout(path: "/repo/.worktrees/cache", branch: "offline-routes", workers: ["Cache routes", "Add tests"]),
+            HermesWorkerCheckout(path: "/repo/.worktrees/trip", branch: nil, workers: ["Cache routes"]),
+            HermesWorkerCheckout(path: "/repo/.worktrees/space", branch: "\u{a0}feature", workers: ["Keep spelling"]),
+            HermesWorkerCheckout(path: "/repo/.worktrees/caf\u{e9}", branch: "menu", workers: ["Add menu"]),
+            HermesWorkerCheckout(path: "/repo/.worktrees/cafe\u{301}", branch: "menu", workers: ["Test menu"]),
+            HermesWorkerCheckout(path: "/repo/.worktrees/map", branch: "map-refresh", workers: [])
+        ])
+    }
+
+    func testCheckoutsAreReadAgainWhenAWorkerLeavesAndOutliveAReconnect() async throws {
+        let wire = HermesDelegatedWorkWire()
+        var rows = [checkout("/repo", branch: "main", worker: "a", goal: "Cache routes")]
+        wire.handler = { _, _ in .object(["worktrees": .array(rows)]) }
+        let model = HermesWorkerCheckouts(wire: wire)
+        model.setFolder("/repo")
+        await model.connect(context())
+        XCTAssertTrue(model.checkouts.isEmpty)
+
+        model.workersDidChange([try XCTUnwrap(HermesDelegatedWorker(worker(id: "a", startedAt: 1)))])
+        rows.append(checkout("/repo/.worktrees/cache", branch: "offline-routes", worker: "a", goal: "Cache routes"))
+        model.workersDidChange([])
+        await waitUntil("finished worker's checkout listed") { model.checkouts.count == 2 }
+
+        wire.handler = { _, _ in throw BotFailure.transport }
+        await model.connect(context())
+        XCTAssertEqual(model.checkouts.count, 2)
+
+        model.forgetChat()
+        XCTAssertTrue(model.checkouts.isEmpty)
+    }
+
+    private func checkout(_ path: String, branch: String?, worker: String? = nil, goal: String? = nil) -> BotJSON {
+        .object(["path": .string(path), "repo": .string("/repo"), "branch": branch.map(BotJSON.string) ?? .null,
+                 "subagent_id": worker.map(BotJSON.string) ?? .null, "goal": goal.map(BotJSON.string) ?? .null])
+    }
+
     func testTailIsLoadedOnlyOnDemandAndClientBoundsUnexpectedLargeText() async throws {
         let wire = HermesDelegatedWorkWire()
         let row = worker(id: "child", startedAt: 1)

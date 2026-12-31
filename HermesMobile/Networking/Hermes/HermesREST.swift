@@ -101,8 +101,9 @@ enum HermesREST: Equatable, Sendable {
     case skillContent(name: String, profile: String?)
     case fsList(path: String, profile: String? = nil)
     case fsReadText(path: String, profile: String? = nil)
-    case gitRoot(path: String)
+    case gitRoot(path: String, profile: String? = nil)
     case gitStatus(repository: String)
+    case gitWorktrees(repository: String)
     case gitChanges(repository: String)
     case gitDiff(repository: String, file: String, staged: Bool)
     case gitFileDiff(repository: String, file: String)
@@ -123,6 +124,7 @@ enum HermesREST: Equatable, Sendable {
     case gitPull(repository: String)
     case gitCreateBranch(repository: String, name: String)
     case gitShipInfo(repository: String)
+    case gitPullRequests(repository: String, branch: String)
     case gitCreatePullRequest(repository: String)
     case filesRead(path: String)
     case filesUpload(path: String, text: String)
@@ -387,8 +389,9 @@ enum HermesREST: Equatable, Sendable {
             return .get("api/skills/content", query: ["name": name, "profile": present(profile)])
         case .fsList(let path, let profile): return .get("api/fs/list", query: ["path": path, "profile": profile])
         case .fsReadText(let path, let profile): return .get("api/fs/read-text", query: ["path": path, "profile": profile])
-        case .gitRoot(let path): return .get("api/fs/git-root", query: ["path": path])
+        case .gitRoot(let path, let profile): return .get("api/fs/git-root", query: ["path": path, "profile": profile])
         case .gitStatus(let repository): return .get("api/git/status", query: ["path": repository])
+        case .gitWorktrees(let repository): return .get("api/git/worktrees", query: ["path": repository])
         case .gitChanges(let repository): return .get("api/git/review/list", query: ["path": repository, "scope": "uncommitted"])
         case .gitDiff(let repository, let file, let staged):
             return .get("api/git/review/diff",
@@ -420,6 +423,9 @@ enum HermesREST: Equatable, Sendable {
             return .send("POST", "api/plugins/hermex-push/git/branch", body: ["path": .string(repository), "name": .string(name)],
                          when: !repository.isEmpty && isBranchName(name))
         case .gitShipInfo(let repository): return .get("api/git/review/ship-info", query: ["path": repository])
+        case .gitPullRequests(let repository, let branch):
+            return .send("POST", "api/git/review/pr-list",
+                         body: ["path": .string(repository), "branches": .array([.string(branch)])])
         case .gitCreatePullRequest(let repository):
             return .send("POST", "api/git/review/create-pr", body: ["path": .string(repository)])
         case .filesRead(let path): return .get("api/files/read", query: ["path": path])

@@ -406,7 +406,7 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         return (String(decoding: bytes.suffix(maximumTailBytes), as: UTF8.self), true)
     }
 
-    private static func isUnsupported(_ error: Error) -> Bool {
+    fileprivate static func isUnsupported(_ error: Error) -> Bool {
         error as? BotFailure == .unsupported || error as? BotFailure == .rejected(-32601)
     }
 
@@ -422,5 +422,197 @@ struct HermesDelegationCompletion: Identifiable, Equatable, Sendable {
         }
         return (error as? LocalizedError)?.errorDescription
             ?? String(localized: "Delegated work could not be refreshed.")
+    }
+}
+
+struct HermesWorkerCheckout: Identifiable, Hashable, Sendable {
+    let path: String
+    let branch: String?
+    let workers: [String]
+
+    var id: Data { Data(path.utf8) }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.branch.map { Data($0.utf8) } == rhs.branch.map { Data($0.utf8) } && lhs.workers == rhs.workers
+    }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    static func list(_ rows: [BotJSON], folder: String?) -> [Self] {
+        var paths: [String] = []
+        var branches: [Data: String] = [:]
+        var workers: [Data: [String]] = [:]
+        for row in rows {
+            guard let path = row["path"].text, !path.isEmpty else { continue }
+            let id = Data(path.utf8)
+            if workers[id] == nil {
+                paths.append(path)
+                workers[id] = []
+            }
+            branches[id] = row["branch"].text.flatMap { $0.isEmpty ? nil : $0 }
+            let unnamed = row["subagent_id"].text?.nonEmpty.map { _ in String(localized: "Delegated worker") }
+            if let worker = row["goal"].text?.nonEmpty ?? unnamed, workers[id]?.contains(worker) != true {
+                workers[id, default: []].append(worker)
+            }
+        }
+        let own = folder.flatMap { folder in
+            let ancestors = paths.filter { HermesGitClient.contains(folder, in: $0) }
+            let matches = ancestors.isEmpty
+                ? paths.filter { HermesGitClient.rowPath(folder + "/file", folder: folder, root: $0) != nil } : ancestors
+            return matches.max { $0.count < $1.count }.map { Data($0.utf8) }
+        }
+        let checkouts = paths.map { path in
+            let id = Data(path.utf8)
+            return Self(path: path, branch: branches[id], workers: workers[id] ?? [])
+        }
+        guard checkouts.contains(where: { $0.id != own }) else { return [] }
+        return checkouts.filter { !$0.workers.isEmpty } + checkouts.filter { $0.workers.isEmpty && $0.id != own }
+    }
+}
+
+@MainActor @Observable final class HermesWorkerCheckouts {
+    private(set) var checkouts: [HermesWorkerCheckout] = []
+    private(set) var replacements = 0
+
+    @ObservationIgnored private let wire: any BotTransport
+    @ObservationIgnored private var rows: [BotJSON] = []
+    @ObservationIgnored private var folder: String?
+    @ObservationIgnored private var context: HermesDelegatedWork.Context?
+    @ObservationIgnored private var requestID = UUID()
+    @ObservationIgnored private var workers: Set<HermesDelegatedWorker.Identity>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+
+    init(wire: any BotTransport) {
+        self.wire = wire
+    }
+
+    func connect(_ next: HermesDelegatedWork.Context) async {
+        disconnect()
+        context = next
+        await refresh()
+    }
+
+    func disconnect() {
+        context = nil
+        requestID = UUID()
+        workers = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+    }
+
+    func forgetChat() {
+        disconnect()
+        replacements += 1
+        install([])
+    }
+
+    func setFolder(_ next: String?) {
+        folder = next
+        install(rows)
+    }
+
+    func workersDidChange(_ current: [HermesDelegatedWorker]) {
+        let next = Set(current.map(\.identity))
+        defer { workers = next }
+        guard let workers, workers != next else { return }
+        refreshSoon()
+    }
+
+    func refreshSoon() {
+        guard context != nil else { return }
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in await self?.refresh() }
+    }
+
+    func refresh() async {
+        guard let owner = context, !Task.isCancelled else { return }
+        let request = UUID()
+        requestID = request
+        do {
+            let reply = try await wire.call(.sessionWorktrees(sessionID: owner.runtime)) { [weak self] in
+                guard let self, self.context == owner else { throw BotFailure.stale }
+            }
+            guard context == owner, requestID == request, let rows = reply["worktrees"].list else { return }
+            install(rows)
+        } catch {
+            guard context == owner, requestID == request, HermesDelegatedWork.isUnsupported(error) else { return }
+            install([])
+        }
+    }
+
+    private func install(_ received: [BotJSON]) {
+        rows = received
+        let next = HermesWorkerCheckout.list(received, folder: folder)
+        if next != checkouts { checkouts = next }
+    }
+}
+
+@MainActor @Observable final class HermesCheckoutReview {
+    struct Contents {
+        let reader: HermesCheckoutReader
+        let status: GitStatus
+        let branch: GitBranchReview?
+    }
+
+    enum Phase {
+        case loading
+        case failed(String)
+        case ready(Contents)
+    }
+
+    private(set) var phase = Phase.loading
+    private(set) var revision = 0
+    private(set) var pullRequest: GitPullRequest?
+    var scope = GitReviewScope.uncommitted
+
+    @ObservationIgnored private let git: HermesGitClient?
+    @ObservationIgnored private var pinnedHead: HermesCheckoutHead?
+    @ObservationIgnored private var read = 0
+
+    init(git: HermesGitClient?, listedBranch: String?) {
+        self.git = git
+        pinnedHead = listedBranch.map { .branch($0) }
+    }
+
+    var head: HermesCheckoutHead? {
+        if case .ready(let contents) = phase { contents.reader.head } else { nil }
+    }
+
+    func load() async {
+        read += 1
+        let current = read
+        do {
+            guard let git else { throw HermesGitUnavailable() }
+            let reader = try await HermesCheckoutReader(git: git)
+            guard current == read, !Task.isCancelled else { return }
+            if pinnedHead == nil, case .detached = reader.head { pinnedHead = reader.head }
+            guard reader.head == pinnedHead else { throw HermesCheckoutFailure.branchChanged }
+            let changes = try await reader.changes()
+            guard let status = changes.status, status.isGit == true else { throw HermesGitUnavailable() }
+            guard current == read, !Task.isCancelled else { return }
+            if revision == 0, status.trackedFiles.isEmpty, changes.branch?.files.isEmpty == false { scope = .branch }
+            reader.onFailure = { [weak self, weak reader] failure in
+                guard let self, case .ready(let shown) = self.phase, shown.reader === reader else { return }
+                self.fail(failure)
+            }
+            phase = .ready(Contents(reader: reader, status: status, branch: changes.branch))
+        } catch {
+            guard current == read, !Task.isCancelled else { return }
+            fail(error)
+        }
+        revision += 1
+    }
+
+    private func fail(_ error: Error) {
+        pullRequest = nil
+        phase = .failed(error.localizedDescription)
+    }
+
+    func loadPullRequest() async {
+        guard case .ready(let contents) = phase else { return }
+        let started = revision
+        let found = try? await contents.reader.pullRequest()
+        guard started == revision, case .ready = phase, !Task.isCancelled else { return }
+        pullRequest = found
     }
 }

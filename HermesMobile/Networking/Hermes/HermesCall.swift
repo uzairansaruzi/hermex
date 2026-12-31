@@ -126,6 +126,7 @@ enum HermesCall: Equatable, Sendable {
 
     case subagentList(sessionID: String)
     case subagentRoster(profile: String)
+    case sessionWorktrees(sessionID: String)
     case subagentTail(sessionID: String, subagentID: String)
     case subagentInterrupt(sessionID: String, subagentID: String)
     case subagentSteer(sessionID: String, subagentID: String, text: String)
@@ -398,6 +399,7 @@ enum HermesCall: Equatable, Sendable {
         case .commitMessage, .approvalSummary: return "llm.oneshot"
         case .subagentList: return "subagent.list"
         case .subagentRoster: return "subagent.roster"
+        case .sessionWorktrees: return "session.worktrees"
         case .subagentTail: return "subagent.tail"
         case .subagentInterrupt: return "subagent.interrupt"
         case .subagentSteer: return "subagent.steer"
@@ -583,7 +585,7 @@ enum HermesCall: Equatable, Sendable {
         case .sessionInterrupt(let sessionID, _, true):
             return ["session_id": .string(sessionID), "hold_queue": .bool(true)]
         case .sessionInterrupt(let sessionID, _, false), .commandsCatalog(let sessionID), .subagentList(let sessionID),
-             .processList(let sessionID), .approvalPending(let sessionID):
+             .processList(let sessionID), .approvalPending(let sessionID), .sessionWorktrees(let sessionID):
             return ["session_id": .string(sessionID)]
         case .fileAttach(let sessionID, let name, let dataURL):
             return ["session_id": .string(sessionID), "name": .string(name), "data_url": .string(dataURL)]
@@ -765,7 +767,7 @@ enum HermesCall: Equatable, Sendable {
             valid = !runtime.isEmpty && !profile.isEmpty && focus?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true
         case .sessionTitle(let sessionID), .commandsCatalog(let sessionID), .subagentList(let sessionID),
              .sessionClose(let sessionID), .sessionUndo(let sessionID), .approvalPending(let sessionID),
-             .rollbackList(let sessionID), .processList(let sessionID):
+             .rollbackList(let sessionID), .processList(let sessionID), .sessionWorktrees(let sessionID):
             valid = !sessionID.isEmpty
         case .rollbackDiff(let runtime, let hash): valid = !runtime.isEmpty && !Self.isBlank(hash)
         case .rollbackRestore(let runtime, let hash, let filePath):

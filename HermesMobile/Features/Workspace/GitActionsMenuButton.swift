@@ -144,7 +144,7 @@ struct GitActionsMenuButton: UIViewRepresentable {
     }
 }
 
-private extension GitPullRequest.State {
+extension GitPullRequest.State {
     var title: String {
         switch self {
         case .open: String(localized: "Open", comment: "A pull request's state")

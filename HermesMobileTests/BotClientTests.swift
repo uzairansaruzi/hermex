@@ -130,7 +130,7 @@ import XCTest
         let calls: [HermesCall] = [
             .botDeliveryList(profile: "default"),
             .subagentList(sessionID: "runtime"), .subagentTail(sessionID: "runtime", subagentID: "worker"), .sessionActiveList(),
-            .subagentRoster(profile: "default"), .processList(sessionID: "runtime"),
+            .subagentRoster(profile: "default"), .processList(sessionID: "runtime"), .sessionWorktrees(sessionID: "runtime"),
             .fileAttach(sessionID: "runtime", name: "a.txt", dataURL: "data:text/plain;base64,aGVsbG8=")
         ]
         for call in calls {
@@ -157,7 +157,7 @@ import XCTest
 
     func testDelegatedReadTimeoutFailsOnlyTheOptionalRequest() async throws {
         let socket = BotScriptedSocket()
-        socket.withholdReply = { ["subagent.list", "session.active_list", "subagent.roster", "process.list"].contains($0["method"].text) }
+        socket.withholdReply = { ["subagent.list", "session.active_list", "subagent.roster", "process.list", "session.worktrees"].contains($0["method"].text) }
         let client = BotClient(connection: connection(), configuration: HermesHostFixture.configuration { _ in nil },
                                rpcDeadline: .milliseconds(50)) { _ in socket }
         var disconnects = 0
@@ -166,7 +166,7 @@ import XCTest
         defer { client.close() }
 
         for call in [HermesCall.subagentList(sessionID: "runtime"), .sessionActiveList(), .subagentRoster(profile: "default"),
-                     .processList(sessionID: "runtime")] {
+                     .processList(sessionID: "runtime"), .sessionWorktrees(sessionID: "runtime")] {
             await XCTAssertThrowsErrorAsync(try await client.call(call), BotFailure.transport, call.method)
         }
 

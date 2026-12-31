@@ -1,6 +1,168 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Checkout" : {
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "نسخة العمل" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "چک‌اوت" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עותק עבודה" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "チェックアウト" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "체크아웃" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Рабочая копия" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Робоча копія" } },
+        "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "چیک آؤٹ" } },
+        "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "檢出目錄" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "检出目录" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檢出目錄" } }
+      }
+    },
+    "Checkouts" : {
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "نسخ العمل" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkouts" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkouts" } },
+        "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "چک‌اوت‌ها" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkouts" } },
+        "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עותקי עבודה" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "チェックアウト" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "체크아웃" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkouts" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkouty" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkouts" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Рабочие копии" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout’lar" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Робочі копії" } },
+        "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "چیک آؤٹس" } },
+        "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "檢出目錄" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "检出目录" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檢出目錄" } }
+      }
+    },
+    "Other checkout" : {
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "نسخة عمل أخرى" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Anderer Checkout" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Otro checkout" } },
+        "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "چک‌اوت دیگر" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Autre checkout" } },
+        "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עותק עבודה אחר" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Altro checkout" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "その他のチェックアウト" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "다른 체크아웃" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Andere checkout" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Inny checkout" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Outro checkout" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Другая рабочая копия" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Diğer checkout" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Інша робоча копія" } },
+        "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "دوسرا چیک آؤٹ" } },
+        "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "其他檢出目錄" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "其他检出目录" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "其他檢出目錄" } }
+      }
+    },
+    "Detached HEAD at %@" : {
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD منفصل عند %@" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Losgelöster HEAD bei %@" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD separado en %@" } },
+        "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD جداشده در %@" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD détachée sur %@" } },
+        "he" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD מנותק ב-%@" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD scollegato su %@" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ で分離された HEAD" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "%@에서 분리된 HEAD" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Losgekoppelde HEAD op %@" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Odłączony HEAD na %@" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD desanexado em %@" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Отделённый HEAD на %@" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ konumunda ayrık HEAD" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Відокремлений HEAD на %@" } },
+        "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "%@ پر الگ شدہ HEAD" } },
+        "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD 分離於 %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD 分离于 %@" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "HEAD 分離於 %@" } }
+      }
+    },
+    "Checkout removed on the host" : {
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "أُزيلت نسخة العمل على المضيف" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout auf dem Host entfernt" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout eliminado en el host" } },
+        "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "چک‌اوت روی هاست حذف شد" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout supprimé sur l’hôte" } },
+        "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עותק העבודה הוסר במארח" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout rimosso sull’host" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "ホスト上でチェックアウトが削除されました" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "호스트에서 체크아웃이 제거되었습니다" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout verwijderd op de host" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout usunięty na hoście" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout removido no host" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Рабочая копия удалена на хосте" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout host’tan kaldırıldı" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Робочу копію видалено на хості" } },
+        "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "ہوسٹ پر چیک آؤٹ ہٹا دیا گیا" } },
+        "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "主機上的檢出目錄已移除" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "主机上的检出目录已移除" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "主機上的檢出目錄已移除" } }
+      }
+    },
+    "%lld worker checkouts" : {
+      "localizations" : {
+        "ar" : { "variations" : { "plural" : { "zero" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld من نسخ العمل للعمليات العاملة" } }, "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld نسخة عمل لعملية عاملة" } }, "two" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld من نسخ العمل للعمليات العاملة" } }, "few" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld نسخ عمل للعمليات العاملة" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld نسخة عمل للعمليات العاملة" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld نسخة عمل للعمليات العاملة" } } } } },
+        "de" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld Worker-Checkout" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld Worker-Checkouts" } } } } },
+        "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld worker checkout" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld worker checkouts" } } } } },
+        "es" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkout de worker" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkouts de workers" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkouts de workers" } } } } },
+        "fa" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld چک‌اوت ورکر" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld چک‌اوت ورکر" } } } } },
+        "fr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkout de worker" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkouts de workers" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkouts de workers" } } } } },
+        "he" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld עותק עבודה של תהליך עבודה" } }, "two" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld עותקי עבודה של תהליכי עבודה" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld עותקי עבודה של תהליכי עבודה" } } } } },
+        "it" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkout di worker" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkout di worker" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkout di worker" } } } } },
+        "ja" : { "variations" : { "plural" : { "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld 件のワーカーチェックアウト" } } } } },
+        "ko" : { "variations" : { "plural" : { "other" : { "stringUnit" : { "state" : "needs_review", "value" : "워커 체크아웃 %lld개" } } } } },
+        "nl" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld worker-checkout" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld worker-checkouts" } } } } },
+        "pl" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkout procesu roboczego" } }, "few" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkouty procesów roboczych" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkoutów procesów roboczych" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkoutu procesów roboczych" } } } } },
+        "pt-BR" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkout de worker" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkouts de workers" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld checkouts de workers" } } } } },
+        "ru" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld рабочая копия воркера" } }, "few" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld рабочие копии воркеров" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld рабочих копий воркеров" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld рабочей копии воркеров" } } } } },
+        "tr" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld worker checkout’u" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld worker checkout’u" } } } } },
+        "uk" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld робоча копія виконавця" } }, "few" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld робочі копії виконавців" } }, "many" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld робочих копій виконавців" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld робочої копії виконавців" } } } } },
+        "ur" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld ورکر چیک آؤٹ" } }, "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld ورکر چیک آؤٹس" } } } } },
+        "zh-HK" : { "variations" : { "plural" : { "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld 個工作程序檢出目錄" } } } } },
+        "zh-Hans" : { "variations" : { "plural" : { "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld 个工作进程检出目录" } } } } },
+        "zh-Hant" : { "variations" : { "plural" : { "other" : { "stringUnit" : { "state" : "needs_review", "value" : "%lld 個工作程序檢出目錄" } } } } }
+      }
+    },
+    "Checkout switched to another branch" : {
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "انتقلت نسخة العمل إلى فرع آخر" } },
+        "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout hat den Branch gewechselt" } },
+        "es" : { "stringUnit" : { "state" : "needs_review", "value" : "El checkout cambió a otra rama" } },
+        "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "چک‌اوت به شاخه دیگری منتقل شد" } },
+        "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Le checkout a changé de branche" } },
+        "he" : { "stringUnit" : { "state" : "needs_review", "value" : "עותק העבודה עבר לענף אחר" } },
+        "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Il checkout è passato a un altro branch" } },
+        "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "チェックアウトが別のブランチに切り替わりました" } },
+        "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "체크아웃이 다른 브랜치로 전환되었습니다" } },
+        "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout overgeschakeld naar andere branch" } },
+        "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout przełączony na inną gałąź" } },
+        "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "O checkout mudou para outro branch" } },
+        "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Рабочая копия переключена на другую ветку" } },
+        "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Checkout başka bir branch’e geçti" } },
+        "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Робочу копію перемкнуто на іншу гілку" } },
+        "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "چیک آؤٹ دوسری برانچ پر منتقل ہو گیا" } },
+        "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "檢出目錄已切換到其他分支" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "检出目录已切换到其他分支" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "檢出目錄已切換至其他分支" } }
+      }
+    },
     "Add entry" : { "localizations" : { "ar" : { "stringUnit" : { "state" : "needs_review", "value" : "إضافة إدخال" } }, "de" : { "stringUnit" : { "state" : "needs_review", "value" : "Eintrag hinzufügen" } }, "es" : { "stringUnit" : { "state" : "needs_review", "value" : "Añadir entrada" } }, "fa" : { "stringUnit" : { "state" : "needs_review", "value" : "افزودن یادداشت" } }, "fr" : { "stringUnit" : { "state" : "needs_review", "value" : "Ajouter une entrée" } }, "he" : { "stringUnit" : { "state" : "needs_review", "value" : "הוספת רשומה" } }, "it" : { "stringUnit" : { "state" : "needs_review", "value" : "Aggiungi voce" } }, "ja" : { "stringUnit" : { "state" : "needs_review", "value" : "項目を追加" } }, "ko" : { "stringUnit" : { "state" : "needs_review", "value" : "항목 추가" } }, "nl" : { "stringUnit" : { "state" : "needs_review", "value" : "Item toevoegen" } }, "pl" : { "stringUnit" : { "state" : "needs_review", "value" : "Dodaj wpis" } }, "pt-BR" : { "stringUnit" : { "state" : "needs_review", "value" : "Adicionar entrada" } }, "ru" : { "stringUnit" : { "state" : "needs_review", "value" : "Добавить запись" } }, "tr" : { "stringUnit" : { "state" : "needs_review", "value" : "Kayıt ekle" } }, "uk" : { "stringUnit" : { "state" : "needs_review", "value" : "Додати запис" } }, "ur" : { "stringUnit" : { "state" : "needs_review", "value" : "اندراج شامل کریں" } }, "zh-HK" : { "stringUnit" : { "state" : "needs_review", "value" : "新增項目" } }, "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "添加条目" } }, "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "新增項目" } } } },
     "Back to attachment choices" : {
       "localizations" : {

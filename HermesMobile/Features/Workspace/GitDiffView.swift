@@ -3,6 +3,7 @@ import SwiftUI
 struct GitDiffView: View {
     let onAddToPrompt: ((String) -> Void)?
     let onReturnToChat: (() -> Void)?
+    private let onReload: (() async -> Void)?
 
     private let git: (any GitDataClient)?
     private let files: [GitFile]
@@ -36,7 +37,8 @@ struct GitDiffView: View {
         base: String? = nil,
         progress: ReviewProgressStore,
         onAddToPrompt: ((String) -> Void)? = nil,
-        onReturnToChat: (() -> Void)? = nil
+        onReturnToChat: (() -> Void)? = nil,
+        onReload: (() async -> Void)? = nil
     ) {
         self.git = git
         self.files = files
@@ -44,6 +46,7 @@ struct GitDiffView: View {
         self.scope = scope
         self.onAddToPrompt = onAddToPrompt
         self.onReturnToChat = onReturnToChat
+        self.onReload = onReload
         _scrollTarget = State(initialValue: initialFile.map { ReviewDiffScrollTarget(anchor: .fileHeader($0.id)) })
         let progressScope = git?.progressScope(scope, base: base)
         _review = State(initialValue: ReviewDiffProgress(files: files, initialFile: initialFile, store: progress, scope: progressScope))
@@ -60,55 +63,66 @@ struct GitDiffView: View {
         ReviewDiffHighlightModel.Appearance(isDark: colorScheme == .dark, increasedContrast: colorSchemeContrast == .increased)
     }
 
-    var body: some View {
-        NavigationStack {
-            content
-                .themedPageBackground()
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
+    @ViewBuilder var body: some View {
+        if onReload != nil {
+            surface
                 .toolbar {
-                    if files.count > 1 {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Changed files", systemImage: "list.bullet") { isShowingFileJump = true }
+                    ToolbarItem(placement: .topBarTrailing) { diffActionsMenu }
+                }
+        } else {
+            NavigationStack {
+                surface
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        if files.count > 1 {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Changed files", systemImage: "list.bullet") { isShowingFileJump = true }
+                            }
+                        }
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            diffActionsMenu
+                            Button("Done") { dismiss() }
                         }
                     }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        diffActionsMenu
-                        Button("Done") { dismiss() }
-                    }
-                }
-                .safeAreaInset(edge: .bottom) {
-                    let selected = selectedRowIDs
-                    if !selected.isEmpty {
-                        selectionBar(count: selected.count)
-                    } else if commentComposer.addedCount > 0 {
-                        ReviewCommentStatusBar(addedCount: commentComposer.addedCount, onReturnToChat: onReturnToChat)
-                    }
-                }
-                .sheet(item: $commentComposer.context) { context in
-                    ReviewCommentSheet(context: context, onAdd: addComment)
-                }
-                .task {
-                    guard !hasLoaded else { return }
-                    hasLoaded = true
-                    await load()
-                }
-                .sheet(isPresented: $isShowingFileJump) {
-                    GitDiffFileJumpList(files: files, viewedFileIDs: review.viewedFileIDs) { file in
-                        isShowingFileJump = false
-                        scrollTarget = Self.jump(to: file.id, review: &review)
-                    }
-                }
-                .onChange(of: highlightAppearance, initial: true) { highlights.setAppearance(highlightAppearance) }
-                .onChange(of: review.collapsedFileIDs, initial: true) { highlights.setCollapsedFileIDs(review.collapsedFileIDs) }
+            }
+            .themedPageBackground()
+            .presentationDetents([.medium, .large])
+            .adaptivePagePresentation()
         }
-        .onDisappear {
-            refreshTask?.cancel()
-            highlights.cancel()
-        }
-        .themedPageBackground()
-        .presentationDetents([.medium, .large])
-        .adaptivePagePresentation()
+    }
+
+    private var surface: some View {
+        content
+            .themedPageBackground()
+            .safeAreaInset(edge: .bottom) {
+                let selected = selectedRowIDs
+                if !selected.isEmpty {
+                    selectionBar(count: selected.count)
+                } else if commentComposer.addedCount > 0 {
+                    ReviewCommentStatusBar(addedCount: commentComposer.addedCount, onReturnToChat: onReturnToChat)
+                }
+            }
+            .sheet(item: $commentComposer.context) { context in
+                ReviewCommentSheet(context: context, onAdd: addComment)
+            }
+            .task {
+                guard !hasLoaded else { return }
+                hasLoaded = true
+                await load()
+            }
+            .sheet(isPresented: $isShowingFileJump) {
+                GitDiffFileJumpList(files: files, viewedFileIDs: review.viewedFileIDs) { file in
+                    isShowingFileJump = false
+                    scrollTarget = Self.jump(to: file.id, review: &review)
+                }
+            }
+            .onChange(of: highlightAppearance, initial: true) { highlights.setAppearance(highlightAppearance) }
+            .onChange(of: review.collapsedFileIDs, initial: true) { highlights.setCollapsedFileIDs(review.collapsedFileIDs) }
+            .onDisappear {
+                refreshTask?.cancel()
+                highlights.cancel()
+            }
     }
 
     @ViewBuilder
@@ -133,7 +147,7 @@ struct GitDiffView: View {
                 onLinePress: handleLinePress,
                 onRefresh: {
                     refreshTask?.cancel()
-                    refreshTask = Task { await refresh() }
+                    refreshTask = Task { if let onReload { await reload(onReload) } else { await refresh() } }
                 }
             )
         }
@@ -141,6 +155,9 @@ struct GitDiffView: View {
 
     private var diffActionsMenu: some View {
         Menu {
+            if onReload != nil, files.count > 1 {
+                Button("Changed files", systemImage: "list.bullet") { isShowingFileJump = true }
+            }
             Toggle("Wrap Lines", systemImage: "text.justify.leading", isOn: $wrapsLines)
         } label: {
             Image(systemName: "ellipsis.circle")
@@ -191,6 +208,12 @@ struct GitDiffView: View {
         onAddToPrompt?(markdown)
         AppHaptics.play(.light)
         selection.clear()
+    }
+
+    private func reload(_ reload: () async -> Void) async {
+        isRefreshing = true
+        await reload()
+        isRefreshing = false
     }
 
     private func refresh() async {

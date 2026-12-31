@@ -686,6 +686,283 @@ extension APIClientGitTests {
     }
 }
 
+extension APIClientGitTests {
+    @MainActor
+    func testACheckoutReviewReadsOnlyItsOwnFolderAndBranch() async throws {
+        let git = HermesGitHost.checkout { request in
+            if request.url?.path == "/api/git/review/pr-list" {
+                return .json(200, .object(["ghReady": .bool(true), "prs": .array([
+                    HermesGitHost.listedPullRequest(7, branch: "main"), HermesGitHost.listedPullRequest(184, branch: "offline-routes")
+                ])]))
+            }
+            if request.url?.path == "/api/git/file-diff" { return .json(200, .object(["diff": .string("staged and unstaged")])) }
+            return HermesGitHost.repositoryReply(request, root: HermesGitHost.checkoutPath, branch: "offline-routes",
+                                                 rows: [("RouteCache.swift", 11, 1, "M", true)],
+                                                 flags: [("RouteCache.swift", true, true, false, false)])
+        }
+        let review = HermesCheckoutReview(git: git, listedBranch: "offline-routes")
+
+        await review.load()
+        await review.loadPullRequest()
+
+        guard case .ready(let contents) = review.phase else { return XCTFail("Expected the checkout's changes") }
+        XCTAssertEqual(contents.status.files?.map(\.path), ["RouteCache.swift"])
+        let diff = try await contents.reader.diff(for: try XCTUnwrap(contents.status.files?.first), in: .uncommitted)
+        XCTAssertEqual(diff?.diff, "staged and unstaged")
+        XCTAssertEqual(review.pullRequest?.number, 184)
+        XCTAssertEqual(review.pullRequest?.state, .open)
+        let paths = HermesGitHost.requests.map { HermesGitHost.query($0, "path") ?? HermesCronFixture.body($0)["path"].text }
+        XCTAssertTrue(paths.allSatisfy { $0?.hasPrefix(HermesGitHost.checkoutPath) == true })
+    }
+
+    @MainActor
+    func testARemovedCheckoutNeverShowsItsParentsChanges() async throws {
+        var root = HermesGitHost.checkoutPath
+        let git = HermesGitHost.checkout { request in
+            HermesGitHost.repositoryReply(request, root: root, branch: "offline-routes", rows: [("Secret.swift", 1, 0, "M", false)])
+        }
+        let review = HermesCheckoutReview(git: git, listedBranch: "offline-routes")
+        await review.load()
+        guard case .ready(let contents) = review.phase else { return XCTFail("Expected the checkout's changes") }
+
+        root = HermesGitHost.repository
+        do {
+            _ = try await contents.reader.diff(for: try XCTUnwrap(contents.status.files?.first), in: .uncommitted)
+            XCTFail("Expected the parent's diff to be refused")
+        } catch {
+            XCTAssertEqual(error as? HermesCheckoutFailure, .removed)
+        }
+        await review.load()
+
+        guard case .failed = review.phase else { return XCTFail("Expected the removed checkout to fail") }
+    }
+
+    @MainActor
+    func testAReviewShowsOnlyTheBranchItsRowListed() async throws {
+        var branch = "offline-routes"
+        let git = HermesGitHost.checkout { request in
+            if request.url?.path == "/api/git/review/pr-list" {
+                branch = "main"
+                return .json(200, .object(["ghReady": .bool(true),
+                                           "prs": .array([HermesGitHost.listedPullRequest(184, branch: "offline-routes")])]))
+            }
+            return HermesGitHost.repositoryReply(request, root: HermesGitHost.checkoutPath, branch: branch,
+                                                 rows: [("RouteCache.swift", 11, 1, "M", false)])
+        }
+        let review = HermesCheckoutReview(git: git, listedBranch: "offline-routes")
+        await review.load()
+        guard case .ready(let contents) = review.phase else { return XCTFail("Expected the checkout's changes") }
+
+        await review.loadPullRequest()
+        XCTAssertNil(review.pullRequest)
+        guard case .failed = review.phase else { return XCTFail("Expected the switch to end the review") }
+        do {
+            _ = try await contents.reader.diff(for: try XCTUnwrap(contents.status.files?.first), in: .uncommitted)
+            XCTFail("Expected the other branch's diff to be refused")
+        } catch {
+            XCTAssertEqual(error as? HermesCheckoutFailure, .branchChanged)
+        }
+        await review.load()
+        guard case .failed = review.phase else { return XCTFail("Expected a refresh to refuse the other branch") }
+
+        let rows: [(listed: String?, opens: Bool)] = [("offline-routes", false), (nil, false), ("main", true)]
+        for (listed, opens) in rows {
+            let reopened = HermesCheckoutReview(git: git, listedBranch: listed)
+            await reopened.load()
+            XCTAssertEqual(reopened.head == .branch("main"), opens, "A row listing \(listed ?? "a detached HEAD")")
+        }
+        branch = "offline-routes"
+        await review.load()
+        guard case .ready = review.phase else { return XCTFail("Expected the listed branch to load again") }
+    }
+
+    @MainActor
+    func testAReviewTakesItsBranchFromTheHostsCheckoutList() async throws {
+        let own = HermesGitHost.checkoutPath
+        let cases: [(name: String, status: String?, checkouts: [(path: String, branch: String?)], listed: String?, opens: Bool)] = [
+            ("status and list agree", "offline-routes", [(own, "offline-routes")], "offline-routes", true),
+            ("detached in both", nil, [(own, nil)], nil, true),
+            ("only status names the row's branch", "offline-routes", [(own, "main")], "offline-routes", false),
+            ("only the list names the row's branch", "main", [(own, "offline-routes")], "offline-routes", false),
+            ("only status is detached", nil, [(own, "main")], nil, false),
+            ("checkout listed twice", "offline-routes", [(own, "offline-routes"), (own, "main")], "offline-routes", false),
+            ("checkout not listed", "offline-routes", [(own + "-2", "offline-routes")], "offline-routes", false),
+        ]
+        for item in cases {
+            let git = HermesGitHost.checkout { request in
+                if request.url?.path == "/api/git/worktrees" { return HermesGitHost.worktrees(item.checkouts) }
+                return HermesGitHost.repositoryReply(request, root: own, branch: item.status ?? "", detached: item.status == nil,
+                                                     rows: [("Secret.swift", 1, 0, "M", false)])
+            }
+            let review = HermesCheckoutReview(git: git, listedBranch: item.listed)
+            await review.load()
+            var opened = false
+            if case .ready = review.phase { opened = true }
+            XCTAssertEqual(opened, item.opens, item.name)
+        }
+    }
+
+    @MainActor
+    func testAReviewRefusesChangesReadWhileTheCheckoutWasOnAnotherBranch() async throws {
+        var branch = "offline-routes"
+        let git = HermesGitHost.checkout { request in
+            if request.url?.path == "/api/git/review/list" { branch = "main" }
+            if request.url?.path == "/api/fs/git-root" { branch = "offline-routes" }
+            return HermesGitHost.repositoryReply(request, root: HermesGitHost.checkoutPath, branch: branch,
+                                                 rows: [("Secret.swift", 1, 0, "M", false)])
+        }
+        let review = HermesCheckoutReview(git: git, listedBranch: "offline-routes")
+
+        await review.load()
+
+        guard case .failed = review.phase else { return XCTFail("Expected the other branch's changes to be refused") }
+    }
+
+    @MainActor
+    func testACheckoutReviewShowsNoFileReachedThroughALink() async throws {
+        let checkout = HermesGitHost.checkoutPath
+        let deletion = "--- a/Deleted.sql\n+++ /dev/null\n@@ -1 +0,0 @@\n--- /dev/null\n"
+        let modification = "--- a/Notes.md\n+++ b/Notes.md\n@@ -1 +1 @@\n-old\n+new\n"
+        let sources = ["New.swift": checkout + "/New.swift", "Linked.swift": HermesGitHost.repository + "/Secret.swift",
+                       "Nested.swift": checkout + "/.worktrees/other/Secret.swift", "tmp/secret.txt": "/tmp/secret.txt",
+                       "~/notes.txt": checkout + "/~/notes.txt",
+                       "Caf\u{e9}.swift": checkout + "/Cafe\u{301}.swift",
+                       ".worktrees/other/Secret.swift": checkout + "/.worktrees/other/Secret.swift",
+                       "Staged.swift": HermesGitHost.repository + "/Secret.swift"]
+        let git = HermesGitHost.checkout { request in
+            switch request.url?.path {
+            case "/api/git/review/diff" where HermesGitHost.query(request, "file") == checkout + "/Deleted.sql":
+                return .json(200, .object(["diff": .string(deletion)]))
+            case "/api/git/file-diff":
+                let isRename = HermesGitHost.query(request, "file") == checkout + "/New.swift"
+                return .json(200, .object(["diff": .string(isRename ? HermesGitHost.diffText(for: "New.swift") : "")]))
+            case "/api/fs/git-root" where HermesGitHost.query(request, "path") == checkout + "/.worktrees/other/Secret.swift":
+                return .json(200, .object(["root": .string(checkout + "/.worktrees/other")]))
+            case "/api/fs/git-root" where HermesGitHost.query(request, "path")?.hasPrefix(checkout + "/nested") == true:
+                return .json(200, .object(["root": .string(checkout + "/nested")]))
+            case "/api/git/review/diff" where ["Notes.md", "nested"].contains(HermesGitHost.query(request, "file")?.split(separator: "/").last):
+                return .json(200, .object(["diff": .string(modification)]))
+            case "/api/fs/read-text" where HermesGitHost.query(request, "profile") == "research":
+                let path = String((HermesGitHost.query(request, "path") ?? "").dropFirst(checkout.count + 1))
+                guard let source = sources[path] else { return .json(404, .object(["detail": .string("File not found")])) }
+                return .json(200, .object(["path": .string(source), "text": .string("text")]))
+            default:
+                return HermesGitHost.repositoryReply(request, root: checkout, branch: "offline-routes")
+            }
+        }
+        let reader = try await HermesCheckoutReader(git: git)
+        var shown: Set<String> = []
+        for path in sources.keys where path != "Staged.swift" {
+            let file = GitFile(path: path, status: "?", staged: false, unstaged: false, untracked: true, conflict: false,
+                               additions: nil, deletions: nil)
+            if try await reader.diff(for: file, in: .uncommitted) != nil { shown.insert(path) }
+        }
+        let staged = GitFile(path: "Staged.swift", status: "A", staged: true, unstaged: true, untracked: false, conflict: false,
+                             additions: nil, deletions: nil)
+        let stagedDiff = try await reader.diff(for: staged, in: .uncommitted)
+        let deleted = GitFile(path: "Deleted.sql", status: "D", staged: false, unstaged: true, untracked: false, conflict: false,
+                              additions: nil, deletions: nil)
+        let deletedDiff = try await reader.diff(for: deleted, in: .uncommitted)
+
+        XCTAssertEqual(shown, ["New.swift", "~/notes.txt"])
+        let diffed = HermesGitHost.requests.filter { $0.url?.path == "/api/git/review/diff" }
+        XCTAssertTrue(diffed.allSatisfy { HermesGitHost.query($0, "file")?.hasPrefix(checkout + "/") == true })
+        for (status, isUntracked) in [("M", false), ("?", true)] {
+            let trimmed = GitFile(path: ".worktrees/other/Secret.swift", status: status, staged: false, unstaged: true,
+                                  untracked: isUntracked, conflict: false, additions: 1, deletions: 0)
+            let trimmedDiff = try await reader.diff(for: trimmed, in: .uncommitted)
+            XCTAssertNil(trimmedDiff, "A file of a checkout nested in this one, listed as \(status)")
+        }
+        var modified: [String?] = []
+        for path in ["nested/Notes.md", "nested", "docs/Notes.md"] {
+            let file = GitFile(path: path, status: "M", staged: false, unstaged: true, untracked: false, conflict: false,
+                               additions: 1, deletions: 1)
+            modified.append(try await reader.diff(for: file, in: .uncommitted)?.diff)
+        }
+        let renamed = GitFile(path: "New.swift", status: "R", staged: true, unstaged: true, untracked: false, conflict: false,
+                              additions: 1, deletions: 0)
+        let renamedDiff = try await reader.diff(for: renamed, in: .uncommitted)
+
+        XCTAssertEqual(modified, [nil, nil, modification])
+        XCTAssertEqual(renamedDiff?.diff, HermesGitHost.diffText(for: "New.swift"))
+        XCTAssertNil(stagedDiff)
+        XCTAssertEqual(deletedDiff?.diff, deletion)
+    }
+
+    @MainActor
+    func testACheckoutReviewReadsEachFileByItsExactPath() async throws {
+        let cases: [(root: String, path: String, resolved: String?)] = [
+            ("/repo", " .worktrees/other/Secret.swift", "/repo/ .worktrees/other/Secret.swift"),
+            ("/repo", "New.swift ", nil),
+            ("/repo", "a%20b.swift", "/repo/a b.swift"),
+            ("/repo", "a%20c.swift", "/repo/a%20c.swift"),
+            ("/", "Sources/odd\\name.swift", "/Sources/odd\\name.swift"),
+            ("/repo\\", "New.swift", "/repo\\/New.swift"),
+            ("C:\\", "Sources/New.swift", "C:\\Sources\\New.swift"),
+            ("C:\\repo", "Sources/New.swift", "C:\\repo\\Sources\\New.swift"),
+            ("\\\\server\\share\\", "New.swift", "\\\\server\\share\\New.swift")
+        ]
+        var shown: [String] = []
+        for (root, path, resolved) in cases {
+            let git = HermesGitHost.checkout(at: root) { request in
+                if request.url?.path == "/api/fs/read-text", let resolved {
+                    return .json(200, .object(["path": .string(resolved), "text": .string("text")]))
+                }
+                return HermesGitHost.repositoryReply(request, root: root, branch: "offline-routes")
+            }
+            let reader = try await HermesCheckoutReader(git: git)
+            let added = GitFile(path: path, status: "?", staged: false, unstaged: true, untracked: true, conflict: false,
+                                additions: 1, deletions: 0)
+            if try await reader.diff(for: added, in: .uncommitted) != nil { shown.append(root + "|" + path) }
+        }
+
+        XCTAssertEqual(shown, cases.filter { !["New.swift ", "a%20b.swift"].contains($0.path) }.map { $0.root + "|" + $0.path })
+    }
+
+    @MainActor
+    func testACheckoutReviewReadsBranchFilesByTheirExactPath() async throws {
+        let git = HermesGitHost.checkout { request in
+            if request.url?.path == "/api/git/review/diff" {
+                let isExact = HermesGitHost.query(request, "file") == HermesGitHost.checkoutPath + "/ Notes.md"
+                return .json(200, .object(["diff": .string(isExact ? "exact" : "")]))
+            }
+            return HermesGitHost.repositoryReply(request, root: HermesGitHost.checkoutPath, branch: "offline-routes")
+        }
+        let reader = try await HermesCheckoutReader(git: git)
+        var diffs: [String?] = []
+        for path in [" Notes.md", "Unread.md"] {
+            let file = GitFile(path: path, status: nil, staged: nil, unstaged: nil, untracked: nil, conflict: nil,
+                               additions: 1, deletions: 0)
+            diffs.append(try await reader.diff(for: file, in: .branch)?.diff)
+        }
+
+        XCTAssertEqual(diffs, ["exact", nil])
+    }
+
+    @MainActor
+    func testACheckoutReviewRefusesFilenamesThatLookIdentical() async throws {
+        let git = HermesGitHost.checkout { request in
+            if request.url?.path == "/api/git/review/diff" { return .json(200, .object(["diff": .string("text")])) }
+            return HermesGitHost.repositoryReply(request, root: HermesGitHost.checkoutPath, branch: "offline-routes",
+                                                 rows: [("Caf\u{e9}.swift", 1, 0, "M", false), ("Cafe\u{301}.swift", 2, 0, "M", false),
+                                                        ("Map.swift", 1, 0, "M", false)],
+                                                 flags: [("Map.swift", false, true, false, false)])
+        }
+        let reader = try await HermesCheckoutReader(git: git)
+        let changes = try await reader.changes()
+        let files = try XCTUnwrap(changes.status?.files)
+        XCTAssertEqual(files.count, 3)
+
+        for scope in [GitReviewScope.uncommitted, .branch] {
+            var shown: [String?] = []
+            for file in files {
+                if try await reader.diff(for: file, in: scope) != nil { shown.append(file.path) }
+            }
+            XCTAssertEqual(shown, ["Map.swift"])
+        }
+    }
+}
+
 @MainActor final class HermesGitChatStub {
     var turnRunning = false
     var turnStartsAfterDispatches: Int?
@@ -720,6 +997,27 @@ enum HermesGitHost {
                         writeMessage: writeMessage, writeOwner: writeOwner)
     }
 
+    static let checkoutPath = repository + "/.worktrees/offline-routes"
+
+    @MainActor static func checkout(at root: String = checkoutPath,
+                                    _ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> HermesGitClient {
+        HermesGitClient(context: HermesWorkspaceFileClientTests.context(cwd: root),
+                        http: HermesConnection(connection: record, configuration: HermesHostFixture.configuration(script)),
+                        root: root)
+    }
+
+    static func worktrees(_ rows: [(path: String, branch: String?)]) -> HermesHostFixture.Reply {
+        .json(200, .object(["worktrees": .array(rows.map {
+            .object(["path": .string($0.path), "branch": $0.branch.map(BotJSON.string) ?? .null, "isMain": .bool(false),
+                     "detached": .bool($0.branch == nil), "locked": .bool(false)])
+        })]))
+    }
+
+    static func listedPullRequest(_ number: Int, branch: String) -> BotJSON {
+        .object(["branch": .string(branch), "draft": .bool(false), "number": .number(Double(number)), "state": .string("open"),
+                 "title": .string("Add offline trail route cache"), "url": .string("https://github.com/o/r/pull/\(number)")])
+    }
+
     static func repositoryReply(
         _ request: URLRequest, root: String? = repository, branch: String = "main", detached: Bool = false,
         unborn: Bool = false, ahead: Int = 0, behind: Int = 0,
@@ -735,6 +1033,9 @@ enum HermesGitHost {
             })]))
         case "/api/fs/git-root":
             return .json(200, .object(["root": root.map(BotJSON.string) ?? .null]))
+        case "/api/git/worktrees":
+            let path = root.map { $0.hasPrefix("/") ? $0 : $0.replacingOccurrences(of: "\\", with: "/") } ?? ""
+            return worktrees([("/elsewhere", "other"), (path, detached ? nil : branch)])
         case "/api/git/status":
             let count = { (flag: KeyPath<(path: String, staged: Bool, unstaged: Bool, untracked: Bool, conflicted: Bool), Bool>) in
                 BotJSON.number(Double(flags.filter { $0[keyPath: flag] }.count))

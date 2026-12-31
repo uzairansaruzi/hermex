@@ -30,7 +30,7 @@ Lives in: `HermesMobile/Features/Chat/ChatTranscriptSupportingViews.swift`
 
 ## Keep delegated-work observation in its leaf
 
-`HermesDelegatedWorkInlineView`, a bounded preview at the live end of the transcript, observes the roster itself, so tool updates stay in this leaf and the transcript only observes whether any workers are active. It is equal by `work`, which `onOpen` opens, so a stream tick above it skips its body. `HermesDelegatedWork` stores the count of every live worker, the omitted included, apart from `workers`, whose rows change with each tool a worker calls, so a toolbar reading it redraws only when the count does.
+`HermesDelegatedWorkInlineView`, a bounded preview at the live end of the transcript, observes the roster itself, so tool updates stay in this leaf and the transcript only observes whether any workers are active. It is equal by `work`, which `onOpen` opens, so a stream tick above it skips its body. `HermesDelegatedWork` stores the count of every live worker, the omitted included, apart from `workers`, whose rows change with each tool a worker calls, so a toolbar reading it redraws only when the count does. `HermesWorkerCheckouts` publishes `checkouts` only when the list differs, for the row the transcript shows once no worker is live.
 
 Lives in: `HermesMobile/Features/Chat/HermesDelegatedWorkView.swift`, `HermesMobile/Features/Chat/HermesDelegatedWork.swift`
 
