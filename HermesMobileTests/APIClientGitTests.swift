@@ -777,6 +777,32 @@ extension APIClientGitTests {
     }
 
     @MainActor
+    func testAReviewTakesItsBranchFromTheHostsCheckoutList() async throws {
+        let own = HermesGitHost.checkoutPath
+        let cases: [(name: String, status: String?, checkouts: [(path: String, branch: String?)], listed: String?, opens: Bool)] = [
+            ("status and list agree", "offline-routes", [(own, "offline-routes")], "offline-routes", true),
+            ("detached in both", nil, [(own, nil)], nil, true),
+            ("only status names the row's branch", "offline-routes", [(own, "main")], "offline-routes", false),
+            ("only the list names the row's branch", "main", [(own, "offline-routes")], "offline-routes", false),
+            ("only status is detached", nil, [(own, "main")], nil, false),
+            ("checkout listed twice", "offline-routes", [(own, "offline-routes"), (own, "main")], "offline-routes", false),
+            ("checkout not listed", "offline-routes", [(own + "-2", "offline-routes")], "offline-routes", false),
+        ]
+        for item in cases {
+            let git = HermesGitHost.checkout { request in
+                if request.url?.path == "/api/git/worktrees" { return HermesGitHost.worktrees(item.checkouts) }
+                return HermesGitHost.repositoryReply(request, root: own, branch: item.status ?? "", detached: item.status == nil,
+                                                     rows: [("Secret.swift", 1, 0, "M", false)])
+            }
+            let review = HermesCheckoutReview(git: git, listedBranch: item.listed)
+            await review.load()
+            var opened = false
+            if case .ready = review.phase { opened = true }
+            XCTAssertEqual(opened, item.opens, item.name)
+        }
+    }
+
+    @MainActor
     func testAReviewRefusesChangesReadWhileTheCheckoutWasOnAnotherBranch() async throws {
         var branch = "offline-routes"
         let git = HermesGitHost.checkout { request in
@@ -980,6 +1006,13 @@ enum HermesGitHost {
                         root: root)
     }
 
+    static func worktrees(_ rows: [(path: String, branch: String?)]) -> HermesHostFixture.Reply {
+        .json(200, .object(["worktrees": .array(rows.map {
+            .object(["path": .string($0.path), "branch": $0.branch.map(BotJSON.string) ?? .null, "isMain": .bool(false),
+                     "detached": .bool($0.branch == nil), "locked": .bool(false)])
+        })]))
+    }
+
     static func listedPullRequest(_ number: Int, branch: String) -> BotJSON {
         .object(["branch": .string(branch), "draft": .bool(false), "number": .number(Double(number)), "state": .string("open"),
                  "title": .string("Add offline trail route cache"), "url": .string("https://github.com/o/r/pull/\(number)")])
@@ -1000,6 +1033,9 @@ enum HermesGitHost {
             })]))
         case "/api/fs/git-root":
             return .json(200, .object(["root": root.map(BotJSON.string) ?? .null]))
+        case "/api/git/worktrees":
+            let path = root.map { $0.hasPrefix("/") ? $0 : $0.replacingOccurrences(of: "\\", with: "/") } ?? ""
+            return worktrees([("/elsewhere", "other"), (path, detached ? nil : branch)])
         case "/api/git/status":
             let count = { (flag: KeyPath<(path: String, staged: Bool, unstaged: Bool, untracked: Bool, conflicted: Bool), Bool>) in
                 BotJSON.number(Double(flags.filter { $0[keyPath: flag] }.count))

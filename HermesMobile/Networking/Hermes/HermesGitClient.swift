@@ -458,10 +458,20 @@ import Foundation
     func checkoutHead() async throws -> HermesCheckoutHead {
         let found = try Self.json(try await send(.gitRoot(path: context.cwd, profile: context.profile)))["root"].text
         guard found?.hasSameBytes(as: context.cwd) == true else { throw HermesCheckoutFailure.removed }
-        let summary = try Self.json(try await send(.gitStatus(repository: context.cwd)))
-        if let branch = Self.text(summary["branch"]) { return .branch(branch) }
-        guard summary["detached"].flag == true, let sha = try await headSHA() else { throw HermesGitUnavailable() }
-        return .detached(sha: sha)
+        let checkouts = try Self.json(try await send(.gitWorktrees(repository: context.cwd)))["worktrees"].list ?? []
+        let own = checkouts.filter { $0["path"].text.map(spelledLikeCheckout)?.hasSameBytes(as: context.cwd) == true }
+        guard own.count == 1 else { throw HermesGitUnavailable() }
+        switch (Self.text(own[0]["branch"]), own[0]["detached"].flag) {
+        case (let branch?, false): return .branch(branch)
+        case (nil, true):
+            guard let sha = try await headSHA() else { throw HermesGitUnavailable() }
+            return .detached(sha: sha)
+        default: throw HermesGitUnavailable()
+        }
+    }
+
+    private func spelledLikeCheckout(_ path: String) -> String {
+        context.cwd.hasPrefix("/") ? path : path.replacingOccurrences(of: "/", with: "\\")
     }
 
     func pullRequest(on branch: String) async throws -> GitPullRequest? {
@@ -667,9 +677,7 @@ enum HermesCheckoutFailure: LocalizedError, Equatable {
 
     func changes() async throws -> (status: GitStatus?, branch: GitBranchReview?) {
         try await confirmed {
-            let (status, branch) = (try await git.status(), try await git.branchReview())
-            if let status { try requireHead(branch: status.branch, detached: status.detached == true) }
-            if let branch { try requireHead(branch: branch.branch, detached: branch.detached) }
+            let (status, branch) = (try await ownStatus(), try await ownBranchReview())
             ambiguousPaths = Self.repeatedPaths(status?.files).union(Self.repeatedPaths(branch?.files))
             return (status, branch)
         }
@@ -685,7 +693,19 @@ enum HermesCheckoutFailure: LocalizedError, Equatable {
         case .branch: !detached && branch.map(HermesCheckoutHead.branch) == head
         case .detached: detached
         }
-        guard matches else { throw HermesCheckoutFailure.branchChanged }
+        guard matches else { throw HermesGitUnavailable() }
+    }
+
+    private func ownStatus() async throws -> GitStatus? {
+        let status = try await git.status()
+        if let status { try requireHead(branch: status.branch, detached: status.detached == true) }
+        return status
+    }
+
+    private func ownBranchReview() async throws -> GitBranchReview? {
+        let review = try await git.branchReview()
+        if let review { try requireHead(branch: review.branch, detached: review.detached) }
+        return review
     }
 
     func pullRequest() async throws -> GitPullRequest? {
@@ -694,8 +714,8 @@ enum HermesCheckoutFailure: LocalizedError, Equatable {
     }
 
     func info() async throws -> GitInfo? { try await confirmed { try await git.info() } }
-    func status() async throws -> GitStatus? { try await confirmed { try await git.status() } }
-    func branchReview() async throws -> GitBranchReview? { try await confirmed { try await git.branchReview() } }
+    func status() async throws -> GitStatus? { try await confirmed { try await ownStatus() } }
+    func branchReview() async throws -> GitBranchReview? { try await confirmed { try await ownBranchReview() } }
     func diff(for file: GitFile) async throws -> GitDiff? { try await diff(for: file, in: .uncommitted) }
     func diff(for file: GitFile, in scope: GitReviewScope) async throws -> GitDiff? {
         if let path = file.path, ambiguousPaths.contains(path) { return nil }

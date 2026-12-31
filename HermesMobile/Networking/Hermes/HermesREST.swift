@@ -103,6 +103,7 @@ enum HermesREST: Equatable, Sendable {
     case fsReadText(path: String, profile: String? = nil)
     case gitRoot(path: String, profile: String? = nil)
     case gitStatus(repository: String)
+    case gitWorktrees(repository: String)
     case gitChanges(repository: String)
     case gitDiff(repository: String, file: String, staged: Bool)
     case gitFileDiff(repository: String, file: String)
@@ -390,6 +391,7 @@ enum HermesREST: Equatable, Sendable {
         case .fsReadText(let path, let profile): return .get("api/fs/read-text", query: ["path": path, "profile": profile])
         case .gitRoot(let path, let profile): return .get("api/fs/git-root", query: ["path": path, "profile": profile])
         case .gitStatus(let repository): return .get("api/git/status", query: ["path": repository])
+        case .gitWorktrees(let repository): return .get("api/git/worktrees", query: ["path": repository])
         case .gitChanges(let repository): return .get("api/git/review/list", query: ["path": repository, "scope": "uncommitted"])
         case .gitDiff(let repository, let file, let staged):
             return .get("api/git/review/diff",
