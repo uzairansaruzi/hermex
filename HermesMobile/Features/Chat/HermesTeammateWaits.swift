@@ -70,6 +70,9 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
     private var rows: [HermesTeammateDelivery] = []
     private var dismissed: Set<String>
     private var failedReads = 0
+    private(set) var unopenedTaps = 0
+    @ObservationIgnored private var startedReads = 0
+    @ObservationIgnored private var installedRead = 0
     @ObservationIgnored private var lookedUpTargets: Set<String> = []
     @ObservationIgnored private let engine: HermesConversation
     @ObservationIgnored private let settings: HermesChatSettings
@@ -113,24 +116,44 @@ struct HermesTeammateDelivery: Identifiable, Equatable, Sendable {
         failedReads > 0 && (!isEmpty || failedReads <= Self.maximumEmptyRetries)
     }
 
-    func refresh() async {
-        guard isSupported, let attempt = generation else { return }
+    func teammateToOpen(for delivery: HermesTeammateDelivery) async -> BotProfile? {
+        let attempt = generation
+        let wasRead = await refresh()
+        guard !Task.isCancelled, generation == attempt else { return nil }
+        if wasRead, !dismissed.contains(delivery.id),
+           let current = rows.first(where: { $0.id == delivery.id }), current.target == delivery.target,
+           let teammate = teammate(for: current) {
+            return teammate
+        }
+        unopenedTaps += 1
+        return nil
+    }
+
+    @discardableResult func refresh() async -> Bool {
+        guard isSupported, let attempt = generation else { return false }
+        startedReads += 1
+        let read = startedReads
         let sender = engine.target.profile
         do {
             let reply = try await engine.request(.botDeliveryList(profile: sender), attempt: attempt)
             guard let listed = reply["deliveries"].list, reply["sender"].text.map({ $0 == sender }) ?? true else {
                 throw BotFailure.unsupported
             }
-            install(listed.compactMap(HermesTeammateDelivery.init))
+            if read > installedRead {
+                installedRead = read
+                install(listed.compactMap(HermesTeammateDelivery.init))
+            }
             await lookUpNewTeammates()
+            return true
         } catch {
-            guard !Task.isCancelled, engine.generation == attempt else { return }
+            guard !Task.isCancelled, engine.generation == attempt, read > installedRead else { return false }
             if error as? BotFailure == .rejected(-32601) {
                 rows = []
                 failedReads = 0
             } else {
                 failedReads += 1
             }
+            return false
         }
     }
 

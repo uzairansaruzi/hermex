@@ -58,6 +58,25 @@ import XCTest
         XCTAssertEqual(selection.profile?.id, "atlas")
     }
 
+    func testATapOpensOnlyADeliveryTheHostStillLists() async throws {
+        let chat = await openChat()
+        chat.answer([delivery("d1", "fern", "failed", ["reason": .string("unknown_outcome")])])
+        await chat.waits.refresh()
+        let failure = try XCTUnwrap(chat.waits.failed.first)
+        let opened = await chat.waits.teammateToOpen(for: failure)
+        XCTAssertEqual(opened?.id, "fern")
+
+        chat.host.always("bot_delivery.list", .init(error: 5096, message: "storage unavailable"))
+        let unread = await chat.waits.teammateToOpen(for: failure)
+        XCTAssertNil(unread)
+        XCTAssertEqual(chat.waits.failed, [failure], "A failed read keeps the row and stays put")
+
+        chat.answer([delivery("d2", "fern", "working")])
+        let recreated = await chat.waits.teammateToOpen(for: failure)
+        XCTAssertNil(recreated, "A Bot recreated under the same name isn't the one that failed")
+        XCTAssertEqual(chat.waits.ongoing.map(\.id), ["d2"])
+    }
+
     func testADismissedFailureStaysHiddenForThisSenderOnly() async throws {
         let chat = await openChat()
         let failure = delivery("d1", "fern", "failed", ["reason": .string("unknown_outcome")])

@@ -67,15 +67,6 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         owningViewController?.navigationController?.transitionCoordinator != nil
     }
 
-    private var owningViewController: UIViewController? {
-        var responder: UIResponder? = next
-        while let current = responder {
-            if let controller = current as? UIViewController { return controller }
-            responder = current.next
-        }
-        return nil
-    }
-
     var acceptsAttachments = true
     var keyboardCommands = ComposerKeyboardCommands()
     var returnSends = false {
@@ -737,5 +728,16 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
 
     private var pasteboardRoute: ComposerDropRoute? {
         ComposerDropRoute(providers: pasteboard.itemProviders, skipsUnroutable: true)
+    }
+}
+
+extension UIView {
+    var owningViewController: UIViewController? {
+        var responder: UIResponder? = next
+        while let current = responder {
+            if let controller = current as? UIViewController { return controller }
+            responder = current.next
+        }
+        return nil
     }
 }

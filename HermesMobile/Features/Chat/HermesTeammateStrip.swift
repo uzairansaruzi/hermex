@@ -30,11 +30,12 @@ struct HermesTeammateWatchModifier: ViewModifier {
         let generation: Int
         let turn: Int?
         let isTurnRunning: Bool
+        let unopenedTaps: Int
     }
 
     private var watch: Watch? {
-        guard isVisible, let generation = waits?.generation else { return nil }
-        return Watch(generation: generation, turn: turn, isTurnRunning: isTurnRunning)
+        guard isVisible, let waits, let generation = waits.generation else { return nil }
+        return Watch(generation: generation, turn: turn, isTurnRunning: isTurnRunning, unopenedTaps: waits.unopenedTaps)
     }
 
     func body(content: Content) -> some View {
@@ -45,6 +46,25 @@ struct HermesTeammateWatchModifier: ViewModifier {
     }
 }
 
+@MainActor private final class ChatCover {
+    weak var view: UIView?
+
+    var isCovered: Bool { view?.owningViewController?.presentedViewController != nil }
+}
+
+private struct ChatCoverProbe: UIViewRepresentable {
+    let cover: ChatCover
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        cover.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { cover.view = view }
+}
+
 struct HermesTeammateStrip: View {
     let waits: HermesTeammateWaits
     let avatars: [String: UIImage]
@@ -53,6 +73,8 @@ struct HermesTeammateStrip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openTeammateChat) private var openTeammateChat
     @State private var showsOngoing = false
+    @State private var opening: HermesTeammateDelivery?
+    @State private var cover = ChatCover()
 
     private var pinned: [HermesTeammateDelivery] { waits.needingYou + waits.failed }
 
@@ -100,6 +122,15 @@ struct HermesTeammateStrip: View {
         .onChange(of: waits.ongoing.isEmpty) { _, isEmpty in
             if isEmpty { showsOngoing = false }
         }
+        .task(id: opening) {
+            guard let requested = opening else { return }
+            let teammate = await waits.teammateToOpen(for: requested)
+            guard !Task.isCancelled, opening == requested else { return }
+            opening = nil
+            if let teammate, !cover.isCovered { openTeammateChat?(teammate) }
+        }
+        .onDisappear { opening = nil }
+        .background { ChatCoverProbe(cover: cover).accessibilityHidden(true) }
     }
 
     private func rows(_ deliveries: [HermesTeammateDelivery], showsPreview: Bool) -> some View {
@@ -111,7 +142,8 @@ struct HermesTeammateStrip: View {
                 avatar: avatars[delivery.target],
                 isMissing: waits.hasRoster && waits.teammate(for: delivery) == nil,
                 showsPreview: showsPreview,
-                open: { openTeammateChat?($0) },
+                isOpening: opening?.id == delivery.id,
+                open: { opening = delivery },
                 dismiss: delivery.hasFailed ? { waits.dismiss(delivery) } : nil
             )
         }
@@ -230,14 +262,16 @@ private struct HermesTeammateRow: View {
     let avatar: UIImage?
     let isMissing: Bool
     let showsPreview: Bool
-    let open: (BotProfile) -> Void
+    let isOpening: Bool
+    let open: () -> Void
     let dismiss: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 0) {
-            if let teammate {
-                Button { open(teammate) } label: { content }
+            if teammate != nil {
+                Button(action: open) { content }
                     .buttonStyle(.plain)
+                    .disabled(isOpening)
             } else {
                 content.accessibilityElement(children: .combine)
             }

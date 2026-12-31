@@ -474,7 +474,7 @@ import SwiftUI
         .onDisappear { inbox.noteReturn(from: profile) }
         .modifier(BotScreenOpenerModifier(isOffered: canOpenScreen) { takingOver in openScreen(profile, takingOver: takingOver) })
         .modifier(TeammateChatOpenerModifier { teammate in
-            guard inbox.connection?.id == connection.id else { return }
+            guard inbox.connection?.id == connection.id, inbox.selection.visibleContinuity === continuity else { return }
             inbox.selection.open(teammate: inbox.profiles.first { $0.id == teammate.id } ?? teammate)
         })
     }
