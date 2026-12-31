@@ -643,12 +643,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     var pushPresence: PushPresence.Viewer? {
         (hermesSessionLink?.key ?? sessionID).map { PushPresence.Viewer(server: server, sessionID: $0) }
     }
-    var pushReadMark: PushReadMark? { isViewingCachedData ? nil : hermesTurn?.readMark }
-    var showsConnectedHermesChat: Bool { !isViewingCachedData && hermesTurn?.engine.connectionState == .connected }
+    private var showsLatestHermesHistory: Bool { !isViewingCachedData && promptJump?.page == nil }
+    var pushReadMark: PushReadMark? { showsLatestHermesHistory ? hermesTurn?.readMark : nil }
+    var showsConnectedHermesChat: Bool { showsLatestHermesHistory && hermesTurn?.engine.connectionState == .connected }
 
     func alertForShownReply() async -> ShownReplyAlert? {
         let alert = await hermesTurn?.alertForShownReply()
-        return isViewingCachedData ? nil : alert
+        return showsLatestHermesHistory ? alert : nil
     }
     let client: APIClient
     private let streamCoordinator: ChatStreamCoordinator

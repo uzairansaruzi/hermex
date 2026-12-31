@@ -229,14 +229,14 @@ private struct PushPresenceModifier: ViewModifier {
         content
             .onAppear {
                 isVisible = true
-                record(viewer)
+                PushPresence.shared.enter(viewer, owner: owner)
             }
             .onDisappear {
                 isVisible = false
                 PushPresence.shared.leave(owner: owner)
             }
             .onChange(of: viewer) {
-                if isVisible { record(viewer) }
+                if isVisible { PushPresence.shared.enter(viewer, owner: owner) }
             }
             .onChange(of: seen) {
                 if let seen { DeliveredPushAlerts.shared.clearReplies(seen) }
@@ -251,10 +251,5 @@ private struct PushPresenceModifier: ViewModifier {
                 else { return }
                 DeliveredPushAlerts.shared.clear(alert)
             }
-    }
-
-    private func record(_ viewer: PushPresence.Viewer?) {
-        if let viewer { PushPresence.shared.enter(viewer, owner: owner) }
-        else { PushPresence.shared.leave(owner: owner) }
     }
 }
