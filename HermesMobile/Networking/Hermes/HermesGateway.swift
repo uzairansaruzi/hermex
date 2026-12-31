@@ -482,7 +482,7 @@ private extension HermesCall {
         case .fileAttach, .completePath, .completeFolder, .completeWorkspacePath, .completeSlash, .subagentList, .subagentTail,
              .subagentRoster, .processList,
              .sessionActiveList, .approvalPending, .sessionMostRecent, .setupStatus, .profilesList, .profileModelOptions,
-             .projectsTree,
+             .projectsTree, .botDeliveryList,
              .commitMessage, .approvalSummary, .displayStatus, .displayObserve, .pluginsList, .mcpServersStatus,
              .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
         default: return false
@@ -494,7 +494,7 @@ private extension HermesCall {
         case .subagentList, .subagentTail, .subagentRoster, .sessionActiveList, .approvalPending, .sessionMostRecent,
              .setupStatus, .processList, .completeSlash, .slashExec,
              .profileModelOptions, .projectsTree, .completeFolder, .completeWorkspacePath, .commitMessage,
-             .approvalSummary, .displayStatus, .displayObserve, .displayLeaseAcquire, .displayLeaseRelease,
+             .approvalSummary, .botDeliveryList, .displayStatus, .displayObserve, .displayLeaseAcquire, .displayLeaseRelease,
              .displayStart, .displayStop, .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate,
              .pluginsSettings, .mcpServersStatus, .mcpServerTest, .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
         case .completePath(_, _, _, let timesOutLocally): return timesOutLocally

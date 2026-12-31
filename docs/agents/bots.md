@@ -404,6 +404,20 @@ iteration. Eager is affordable only over a bounded list, which is what incident 
 about: `BotRoomTranscriptWindow` draws a room's newest 50 events, anchored by sequence
 number because room history is prepended.
 
+A bot's canonical chat shows the teammates it is waiting on (`HermesTeammateWaits`, #2149) from
+`bot_delivery.list({profile})`, where `profile` is the sender. `HermesTeammateStrip` sits above the
+composer: `waiting_on_you` and failed deliveries always show, and the rest fold into one line. The
+read runs when the chat appears, on each connection and when its turn starts or ends, then every 5
+seconds only while that turn runs or a delivery is unsettled; the inbox never reads it. A failed
+read keeps the last rows and says so, or retries three times when there are none, and a host without
+the method is asked once per connection record. A row names a Profile, never a prompt, so nothing is
+answered, retried or resent from the sender: a tap pushes the target's own canonical chat
+(`BotInboxSelection.teammates`) over the sender's, matched by Profile id in the sender connection's
+roster. No match, or more than one, keeps the row without a route. Dismissing a failure only hides
+it on this phone. A teammate's question reaches the list only if a client had the teammate's chat
+open when it asked: the host declines it otherwise (`_unanswerable_clarify`), while an approval
+waits either way. Hermex doesn't attach to teammates' chats to change that.
+
 Delegated work stays attached to its owning Hermes chat. A toolbar count
 appears only while `subagent.list({session_id})` reports live workers; it opens a
 sheet with at most 64 rows showing the host's hierarchy, goal, status, model and

@@ -424,6 +424,7 @@ struct ChatView: View {
     @State private var btwInsetHeight: CGFloat = 0
     @State private var showsBtwFullScreen = false
     @State private var planStripHeight: CGFloat = 30
+    @State private var teammateStripHeight: CGFloat = 52
     @State private var updateSignInPillHeight: CGFloat = 36
     @State private var textOrigin: ImportedTextOrigin?
     @State private var textBeforeHiddenRemoval: (text: String, origin: ImportedTextOrigin)?
@@ -1246,6 +1247,10 @@ struct ChatView: View {
                 HermesSessionListView(entry: entry).id(entry.id).preserveNavigationOnResize()
             }
             .navigationDestination(isPresented: $showsBotProfileEditor) { botProfileEditor }
+            .modifier(HermesTeammateWatchModifier(waits: viewModel.hermesBotChat?.teammateWaits,
+                                                  turn: viewModel.hermesActivity?.turn,
+                                                  isTurnRunning: viewModel.activeStreamID != nil,
+                                                  isVisible: isOnScreen && scenePhase == .active))
             .onChange(of: showsBotProfileEditor) { _, isShown in
                 if !isShown, let botChat = viewModel.hermesBotChat { Task { await botChat.settings.refreshProfiles() } }
             }
@@ -2067,6 +2072,13 @@ struct ChatView: View {
                     .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
                 }
 
+                if let teammateWaits, let botChat = viewModel.hermesBotChat {
+                    HermesTeammateStrip(waits: teammateWaits, avatars: botChat.settings.avatars) { height in
+                        teammateStripHeight = height
+                    }
+                    .transition(ChatMotion.bottomOverlayTransition(reduceMotion: reduceMotion))
+                }
+
                 if viewModel.hermesNeedsSignIn {
                     BotComposerPillView(pill: .updateSignIn, onUpdateSignIn: { updateHermesSignIn() })
                         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -2095,6 +2107,7 @@ struct ChatView: View {
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: composerLocalNotices)
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsHostNotice)
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: pinnedPlan == nil)
+            .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: teammateWaits == nil)
             .animation(ChatMotion.quickState(reduceMotion: reduceMotion), value: showsShortcutNotice)
         }
     }
@@ -2389,6 +2402,11 @@ struct ChatView: View {
         guard let work = delegatedWork else { return }
         showsDelegatedWork = true
         Task { await work.refresh() }
+    }
+
+    private var teammateWaits: HermesTeammateWaits? {
+        guard !viewModel.isViewingCachedData, let waits = viewModel.hermesBotChat?.teammateWaits, !waits.isEmpty else { return nil }
+        return waits
     }
 
     private var pinnedPlan: HermesPlan? {
@@ -2775,6 +2793,9 @@ struct ChatView: View {
         if pinnedPlan != nil {
             height += planStripHeight
         }
+        if teammateWaits != nil {
+            height += teammateStripHeight
+        }
         if viewModel.hermesNeedsSignIn {
             height += updateSignInPillHeight
         }
@@ -2798,6 +2819,9 @@ struct ChatView: View {
             count += 1
         }
         if pinnedPlan != nil {
+            count += 1
+        }
+        if teammateWaits != nil {
             count += 1
         }
         if viewModel.hermesNeedsSignIn {

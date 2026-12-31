@@ -502,6 +502,9 @@ import UIKit
 
     private func forget(_ profile: String) async {
         if selection.profile?.id == profile { selection = BotInboxSelection() }
+        if let visited = selection.teammates.firstIndex(where: { $0.profile.id == profile }) {
+            selection.returnFromTeammates(to: visited)
+        }
         guard let connection else { return }
         seen.removeValue(forKey: profile); persistSeen()
         dropChatSlots { $0 == ChatRow.botID(profile) }

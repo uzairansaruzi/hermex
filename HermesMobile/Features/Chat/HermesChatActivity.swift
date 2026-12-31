@@ -109,7 +109,7 @@ struct HermesPlanState: Equatable {
     private var planState = HermesPlanState()
     private var planTurn: PlanTurn?
     private var planRuntimeIsNew = false
-    private var turn = 0
+    private(set) var turn = 0
     private var isTurnRunning = false
     private var turnShowsPrompt = false
     private var turnPromptRowID: Int?
