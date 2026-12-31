@@ -1565,7 +1565,7 @@ struct ScheduledSessionsDisclosure: View {
                 .transition(SessionListMotion.sessionRowTransition(reduceMotion: reduceMotion))
             }
 
-            if !isSearchActive && groups.hasAdditionalScheduledSessions {
+            if !isSearchActive && (viewModel.isHermes || groups.hasAdditionalScheduledSessions) {
                 HapticButton(action: viewAll) {
                     HStack(spacing: 12) {
                         Image(systemName: "magnifyingglass")
@@ -1642,6 +1642,7 @@ struct ScheduledSessionsView: View {
     var selectedProjectID: String?
     var statusFilter: HermesSessionStatusFilter = .all
     var draftRows: Set<ChatDraftStore.DraftRow> = []
+    var filter: Binding<ScheduledFilter> = .constant(.all)
 
     @State private var searchText = ""
     @State private var retry = 0
@@ -1652,7 +1653,9 @@ struct ScheduledSessionsView: View {
         let canLoadMore = showsCronSessions && viewModel.isHermes && !viewModel.isViewingCachedData
             && viewModel.hasMoreScheduledSessions && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         AppList(rows: .plain) {
-            if sessions.isEmpty, viewModel.isHermes, let errorMessage = viewModel.errorMessage {
+            if shownFilter != .all {
+                ScheduledReportsSection(viewModel: viewModel, filter: shownFilter, searchText: searchText, actions: actions)
+            } else if sessions.isEmpty, viewModel.isHermes, let errorMessage = viewModel.errorMessage {
                 let content = SessionListRowsSection.errorContent(for: viewModel.sessionLoadError, fallbackMessage: errorMessage)
                 SessionListStatusRow(title: content.title, description: content.description,
                                      systemImage: "exclamationmark.triangle", descriptionLineLimit: 3)
@@ -1681,11 +1684,11 @@ struct ScheduledSessionsView: View {
                     )
                 }
             }
-            if let status {
+            if shownFilter == .all, let status {
                 SessionSearchStatusRow(status: status) { retry += 1 }
                     .sessionsScreenListRow()
             }
-            if canLoadMore {
+            if shownFilter == .all, canLoadMore {
                 Button("Load more") { Task { await viewModel.loadMoreHermesScheduledSessions() } }
                     .font(AppFont.subheadline())
                     .foregroundStyle(.appSecondary)
@@ -1699,10 +1702,18 @@ struct ScheduledSessionsView: View {
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
         .themedPageBackground()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if offersReports {
+                let unreadCount = viewModel.unreadReportCount
+                AppFilterBar(options: ScheduledFilter.allCases, selection: filter) { $0.title(unreadCount: unreadCount) }
+            }
+        }
+        .onAppear { viewModel.reports.isShowing = showsCronSessions }
+        .onDisappear { viewModel.reports.isShowing = false }
         .navigationTitle("Scheduled sessions")
         .searchable(text: $searchText, prompt: "Search sessions")
-        .task(id: SessionSearchScope(query: searchText, retry: retry)) {
-            if viewModel.isHermes { await viewModel.searchSessions(query: searchText) }
+        .task(id: SessionSearchScope(query: searchText, retry: retry, showingScheduled: shownFilter == .all)) {
+            if viewModel.isHermes, shownFilter == .all { await viewModel.searchSessions(query: searchText) }
         }
         .overlay(alignment: .bottom) {
             if let actionToast {
@@ -1713,6 +1724,10 @@ struct ScheduledSessionsView: View {
             }
         }
     }
+
+    private var offersReports: Bool { showsCronSessions && viewModel.reports.isOffered }
+
+    private var shownFilter: ScheduledFilter { offersReports ? filter.wrappedValue : .all }
 
     private var sessions: [SessionSummary] {
         guard showsCronSessions else { return [] }
@@ -2390,7 +2405,7 @@ struct CompactStatusRow: View {
     }
 }
 
-private struct SessionListStatusRow: View {
+struct SessionListStatusRow: View {
     let title: String
     let description: String?
     let systemImage: String

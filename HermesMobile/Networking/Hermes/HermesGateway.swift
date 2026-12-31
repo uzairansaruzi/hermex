@@ -481,7 +481,7 @@ private extension HermesCall {
         switch self {
         case .fileAttach, .completePath, .completeFolder, .completeWorkspacePath, .completeSlash, .subagentList, .subagentTail,
              .subagentRoster, .processList,
-             .sessionActiveList, .approvalPending, .sessionMostRecent, .setupStatus, .profilesList, .profileModelOptions,
+             .sessionActiveList, .approvalPending, .sessionMostRecent, .setupStatus, .inboxList, .profilesList, .profileModelOptions,
              .projectsTree,
              .commitMessage, .approvalSummary, .displayStatus, .displayObserve, .pluginsList, .mcpServersStatus,
              .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
@@ -492,7 +492,7 @@ private extension HermesCall {
     var timesOutLocally: Bool {
         switch self {
         case .subagentList, .subagentTail, .subagentRoster, .sessionActiveList, .approvalPending, .sessionMostRecent,
-             .setupStatus, .processList, .completeSlash, .slashExec,
+             .setupStatus, .inboxList, .inboxRead, .processList, .completeSlash, .slashExec,
              .profileModelOptions, .projectsTree, .completeFolder, .completeWorkspacePath, .commitMessage,
              .approvalSummary, .displayStatus, .displayObserve, .displayLeaseAcquire, .displayLeaseRelease,
              .displayStart, .displayStop, .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate,

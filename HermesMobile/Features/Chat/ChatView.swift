@@ -478,6 +478,7 @@ struct ChatView: View {
         onReplaceHermesSession: ((HermesSessionChat) -> Void)? = nil,
         onOpenHermesSessions: ((HermesSessionListEntry) -> Void)? = nil,
         onHermesDraftKeyChange: ((ChatDraftKey) -> Void)? = nil,
+        onHermesOpened: (() -> Void)? = nil,
         waitingShortcut: WaitingShortcutText? = nil,
         continuity: ChatContinuity? = nil
     ) {
@@ -521,6 +522,7 @@ struct ChatView: View {
         model.hermesBotChatRoot = hermesSession?.botChatRoot
         model.hermesLineageRoot = hermesSession?.lineageRoot
         model.onHermesDraftKeyChange = onHermesDraftKeyChange
+        if continuity.model == nil { model.onHermesOpened = onHermesOpened }
         _viewModel = State(initialValue: model)
         _isScrolledNearBottom = State(initialValue: model.followLatch.isFollowing)
         _gitAvailabilityViewModel = State(initialValue: GitWorkspaceAvailabilityViewModel(
@@ -531,7 +533,7 @@ struct ChatView: View {
 
     init(hermesSession: HermesSessionChat, onReplace: ((HermesSessionChat) -> Void)? = nil,
          onOpenSessions: ((HermesSessionListEntry) -> Void)? = nil,
-         onDraftKeyChange: ((ChatDraftKey) -> Void)? = nil, waitingShortcut: WaitingShortcutText? = nil,
+         onDraftKeyChange: ((ChatDraftKey) -> Void)? = nil, onOpened: (() -> Void)? = nil, waitingShortcut: WaitingShortcutText? = nil,
          onReturnToSessionSearch: (() -> Void)? = nil, continuity: ChatContinuity? = nil) {
         self.init(
             session: SessionSummary(title: hermesSession.title, model: hermesSession.model,
@@ -543,6 +545,7 @@ struct ChatView: View {
             onReplaceHermesSession: onReplace,
             onOpenHermesSessions: onOpenSessions,
             onHermesDraftKeyChange: onDraftKeyChange,
+            onHermesOpened: onOpened,
             waitingShortcut: waitingShortcut,
             continuity: continuity
         )

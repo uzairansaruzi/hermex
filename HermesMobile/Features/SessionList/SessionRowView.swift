@@ -16,6 +16,7 @@ struct SessionRowView: View {
     var attentionState: SessionRowAttentionState?
     var isAttentionStale = false
     var searchExcerpt: SessionSearchExcerpt?
+    var reportPreview: String?
     var labelsArchived = false
     var profileTag: String?
 
@@ -166,6 +167,14 @@ struct SessionRowView: View {
 
             if let searchExcerpt {
                 excerptText(searchExcerpt)
+            }
+
+            if let reportPreview {
+                Text(verbatim: reportPreview)
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appSecondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if showsSupplementalContent {
@@ -401,6 +410,8 @@ struct SessionRowView: View {
             let line = speakerPrefix(searchExcerpt) + searchExcerpt.text
             parts.append(String(localized: "Matched: \(line)"))
         }
+
+        if let reportPreview { parts.append(reportPreview) }
 
         if let profileTag {
             parts.append(String(localized: "Profile: \(profileTag)"))

@@ -26,6 +26,55 @@ struct AppFilterStrip<Option: Hashable>: View {
     }
 }
 
+struct AppFilterBar<Option: Hashable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    let title: (Option) -> String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                ForEach(options, id: \.self) { option in
+                    let selected = option == selection
+                    Button {
+                        selection = option
+                    } label: {
+                        Text(title(option))
+                            .font(AppFont.subheadline(weight: selected ? .semibold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(selected ? .appPrimary : .appSecondary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(selected ? Color(.appFillSecondary) : .clear, in: Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            Menu {
+                Picker("Filter", selection: $selection) {
+                    ForEach(options, id: \.self) { option in
+                        Text(title(option)).tag(option)
+                    }
+                }
+            } label: {
+                Label(title(selection), systemImage: "line.3.horizontal.decrease.circle")
+                    .font(AppFont.body(weight: .medium))
+                    .foregroundStyle(.appPrimary)
+                    .frame(minHeight: 44)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Filter"))
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        .background(.appMaterial(.bar))
+    }
+}
+
 extension View {
     func filterStripListRow() -> some View {
         scrollClipDisabled()

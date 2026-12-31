@@ -8,6 +8,7 @@ enum HermesCall: Equatable, Sendable {
     static let botChatTitle = "Bot Chat"
     static let roomPageSize = 500
     static let source = "gui"
+    static let inboxLimit = 200
 
     case profilesList(includeSessions: Bool)
     case profilesDescribe(name: String)
@@ -55,6 +56,8 @@ enum HermesCall: Equatable, Sendable {
     case approvalPending(sessionID: String)
     case sessionMostRecent(profile: String)
     case setupStatus(profile: String)
+    case inboxList(profile: String)
+    case inboxRead(profile: String, sessionID: String, read: Bool)
 
     case sessionNew(profile: String, cwd: String? = nil, model: Model? = nil)
     case sessionDraft(profile: String)
@@ -347,6 +350,8 @@ enum HermesCall: Equatable, Sendable {
         case .approvalPending: return "approval.pending"
         case .sessionMostRecent: return "session.most_recent"
         case .setupStatus: return "setup.status"
+        case .inboxList: return "inbox.list"
+        case .inboxRead: return "inbox.read"
         case .displayStatus: return "display.status"
         case .displayObserve: return "display.observe"
         case .displayLeaseAcquire: return "display.lease.acquire"
@@ -493,6 +498,10 @@ enum HermesCall: Equatable, Sendable {
         case .sessionMostRecent(let profile), .displayStatus(let profile), .displayStart(let profile),
              .subagentRoster(let profile), .setupStatus(let profile):
             return ["profile": .string(profile)]
+        case .inboxList(let profile):
+            return ["profile": .string(profile), "limit": .number(Double(Self.inboxLimit))]
+        case .inboxRead(let profile, let sessionID, let read):
+            return ["profile": .string(profile), "session_id": .string(sessionID), "read": .bool(read)]
         case .displayStop(let profile, let force):
             return force ? ["profile": .string(profile), "force": .bool(true)] : ["profile": .string(profile)]
         case .displayObserve(let profile, let viewerID):
@@ -741,7 +750,8 @@ enum HermesCall: Equatable, Sendable {
         case .profilesConfigure(let changes): valid = changes.isAdmissible
         case .profilesCreate(let profile): valid = profile.isAdmissible
         case .sessionCreate(let profile), .sessionMostRecent(let profile), .sessionDraft(let profile),
-             .subagentRoster(let profile), .setupStatus(let profile): valid = !profile.isEmpty
+             .subagentRoster(let profile), .setupStatus(let profile), .inboxList(let profile): valid = !profile.isEmpty
+        case .inboxRead(let profile, let sessionID, _): valid = !profile.isEmpty && !sessionID.isEmpty
         case .sessionNew(let profile, let cwd, let model):
             valid = !profile.isEmpty && cwd?.isEmpty != true && model?.isAdmissible != false
         case .sessionCompress(let runtime, let focus, let profile):
