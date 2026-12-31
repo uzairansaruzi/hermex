@@ -24,15 +24,15 @@ extension APIClient {
     static let profileSwitches = WebuiProfileSwitches()
 
     @MainActor var dictationTranscriber: ComposerTranscriber {
-        var hasUploaded = false
-        var switchesAtFirstUpload: Int?
+        let switchesAtStart = Self.profileSwitches.settledCount(on: baseURL)
+        var isRetry = false
         return { [baseURL] data, filename in
-            let switches = Self.profileSwitches.settledCount(on: baseURL)
-            if hasUploaded {
-                guard let switches, switches == switchesAtFirstUpload else { throw BotFailure.stale }
+            if isRetry {
+                guard let switchesAtStart, switchesAtStart == Self.profileSwitches.settledCount(on: baseURL) else {
+                    throw BotFailure.stale
+                }
             }
-            hasUploaded = true
-            switchesAtFirstUpload = switches
+            isRetry = true
             let reply = try await self.transcribeAudio(data: data, filename: filename)
             guard reply.transcript?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false else { return reply }
             return TranscribeResponse(ok: nil, transcript: reply.transcript, error: reply.error)

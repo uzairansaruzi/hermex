@@ -327,13 +327,14 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
-    func testARetryNeverUploadsDuringOrAfterAWebuiProfileSwitch() async throws {
-        for isSwitchPending in [true, false] {
+    func testARetryNeverUploadsOnceAWebuiProfileSwitchHasStarted() async throws {
+        enum SwitchTiming { case whileRecording, pendingAtRetry, beforeRetry }
+        for timing in [SwitchTiming.whileRecording, .pendingAtRetry, .beforeRetry] {
             let recorder = DictationTestRecorder()
             let controller = makeController(recorder)
             let switchSent = expectation(description: "Switch sent")
             let switchReply = DispatchSemaphore(value: 0)
-            if !isSwitchPending { switchReply.signal() }
+            if timing != .pendingAtRetry { switchReply.signal() }
             var uploads = 0
             let client = makeClient { request in
                 guard request.url?.path == "/api/transcribe" else {
@@ -347,16 +348,17 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
             controller.transcribe = client.dictationTranscriber
             let draft = DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") }
             await controller.toggle(draft: draft)
+            if timing == .whileRecording { _ = try await client.switchProfile(name: "work") }
             await finishRecording(controller)
             XCTAssertEqual(controller.failedTake?.reason, "Offline")
 
-            let switching = Task { try await client.switchProfile(name: "work") }
+            let switching = timing == .whileRecording ? nil : Task { try await client.switchProfile(name: "work") }
             await fulfillment(of: [switchSent], timeout: 2)
-            if !isSwitchPending { _ = try await switching.value }
+            if timing == .beforeRetry { _ = try await switching?.value }
             controller.retryFailedTake(draft: draft)
             await waitUntil("Retry refused") { controller.failedTake == nil }
-            if isSwitchPending { switchReply.signal() }
-            _ = try await switching.value
+            if timing == .pendingAtRetry { switchReply.signal() }
+            _ = try await switching?.value
 
             XCTAssertEqual(uploads, 1)
             XCTAssertNotNil(controller.errorMessage)
