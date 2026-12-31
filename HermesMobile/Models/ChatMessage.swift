@@ -130,6 +130,11 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         Self.strippedSteerText(from: content) ?? content ?? ""
     }
 
+    var sentPromptText: String? {
+        guard role == "user", [nil, Self.steerDisplayKind, "skill_invocation"].contains(displayKind) else { return nil }
+        return Self.strippedSteerText(from: content) ?? content ?? ""
+    }
+
     static func strippedSteerText(from content: String?) -> String? {
         guard let content else { return nil }
         let lines = content

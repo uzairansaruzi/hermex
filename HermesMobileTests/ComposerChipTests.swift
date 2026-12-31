@@ -503,6 +503,40 @@ final class ComposerChipPresentationTests: XCTestCase {
         XCTAssertEqual(state.text, "draft にほん")
     }
 
+    func testHostedEditorKeepsTheTextAndUndoOfTwoDocumentsApart() throws {
+        let draft = ComposerPresentationHarnessState()
+        draft.text = "draft"
+        let followUp = ComposerPresentationHarnessState()
+        followUp.text = "reply"
+        let host = UIHostingController(rootView: ComposerPresentationHarness(state: draft, updateRevision: 0))
+        let window = try show(host, size: CGSize(width: 390, height: 844))
+        defer { cleanUp(window) }
+        host.view.layoutIfNeeded()
+        let editor = try XCTUnwrap(findEditor(in: host.view))
+        XCTAssertTrue(editor.becomeFirstResponder())
+        let undoManager = try XCTUnwrap(editor.undoManager)
+        undoManager.groupsByEvent = false
+        func type(_ text: String) {
+            undoManager.beginUndoGrouping()
+            editor.insertText(text)
+            undoManager.endUndoGrouping()
+        }
+
+        type("!")
+        host.rootView = ComposerPresentationHarness(state: followUp, updateRevision: 1, documentID: UUID())
+        host.view.layoutIfNeeded()
+        XCTAssertEqual(editor.sourceText, "reply")
+        XCTAssertFalse(undoManager.canUndo)
+        type("?")
+        XCTAssertEqual(followUp.text, "reply?")
+        XCTAssertEqual(draft.text, "draft!")
+
+        host.rootView = ComposerPresentationHarness(state: draft, updateRevision: 2)
+        host.view.layoutIfNeeded()
+        XCTAssertEqual(editor.sourceText, "draft!")
+        XCTAssertFalse(undoManager.canUndo)
+    }
+
     func testHostedDictationWritesAreNotUserEditsButTypingIs() async throws {
         let state = ComposerPresentationHarnessState()
         state.text = "one two"
@@ -551,6 +585,7 @@ private final class ComposerPresentationHarnessState {
 private struct ComposerPresentationHarness: View {
     let state: ComposerPresentationHarnessState
     let updateRevision: Int
+    var documentID: UUID?
 
     var body: some View {
         let _ = updateRevision
@@ -569,7 +604,8 @@ private struct ComposerPresentationHarness: View {
             onAttach: { _ in },
             onTapChip: { _ in },
             onTapQuote: { _ in },
-            onRemoveQuote: { _ in }
+            onRemoveQuote: { _ in },
+            documentID: documentID
         )
         .frame(width: 350)
     }

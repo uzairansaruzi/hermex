@@ -67,6 +67,7 @@ import Observation
     private(set) var answeringRequestID: String?
     private(set) var errorMessage: String?
     private(set) var withdrawal: BotRequestWithdrawal?
+    @ObservationIgnored private(set) var approvalsSeen = 0
     private(set) var approvalBypass = false
     private(set) var approvalMode: String?
     private var hostApprovesAll: Bool { approvalMode == HermesApprovalMode.off.rawValue }
@@ -444,6 +445,7 @@ import Observation
             }
             open[index] = request
         } else { open.append(request) }
+        if request.method == "approval" { approvalsSeen += 1 }
         withdrawal = nil
     }
 
@@ -599,6 +601,7 @@ import Observation
         var seen = Set<String>()
         open = (rows.list ?? []).filter { !answersTheme($0) }.compactMap(BotServerRequest.init)
             .filter { $0.sessionID == engine.runtime && seen.insert($0.id).inserted }
+        approvalsSeen += open.count { $0.method == "approval" }
         retainPendingSummaries()
     }
 

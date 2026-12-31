@@ -379,16 +379,28 @@ private struct BotCredentialRequestBody: View {
 
 struct BotRequestWithdrawalNote: View {
     let withdrawal: BotRequestWithdrawal
+    var onAskAgain: (() -> Void)?
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content }
+            VStack(spacing: 4) { content }
+        }
+        .frame(maxWidth: .infinity)
+        .onChange(of: withdrawal, initial: true) {
+            guard UIAccessibility.isVoiceOverRunning else { return }
+            AccessibilityNotification.Announcement(withdrawal.message).post()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         Label(withdrawal.message, systemImage: withdrawal.systemImage)
             .font(AppFont.caption())
             .foregroundStyle(.appSecondary)
             .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .onChange(of: withdrawal, initial: true) {
-                guard UIAccessibility.isVoiceOverRunning else { return }
-                AccessibilityNotification.Announcement(withdrawal.message).post()
-            }
+        if let onAskAgain, withdrawal.allowsAskingAgain {
+            TranscriptFollowUpButton(title: "Ask Again", action: onAskAgain)
+        }
     }
 }

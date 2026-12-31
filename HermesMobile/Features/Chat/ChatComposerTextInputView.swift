@@ -55,6 +55,7 @@ struct ComposerTextInputView: View {
 
     var placeholder = String(localized: "Ask anything...")
     var acceptsAttachments = true
+    var documentID: UUID?
     var collapsedHorizontalPadding: CGFloat = 16
     var collapsedLineLimit = 1
     var fillsViewport = false
@@ -101,6 +102,7 @@ struct ComposerTextInputView: View {
                 onAttach: onAttach,
                 onPasteLargeText: onPasteLargeText,
                 acceptsAttachments: acceptsAttachments,
+                documentID: documentID,
                 accessibilityLabel: placeholder
             )
             .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.down) } action: { width in
@@ -251,11 +253,13 @@ private struct ComposerTextView: UIViewRepresentable {
     let onPasteLargeText: ((String) -> Void)?
 
     let acceptsAttachments: Bool
+    let documentID: UUID?
     let accessibilityLabel: String
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             text: $text,
+            documentID: documentID,
             selection: $selection,
             isFocused: $isFocused,
             renderedChips: $renderedChips,
@@ -313,6 +317,7 @@ private struct ComposerTextView: UIViewRepresentable {
         textView.chipFilePaths = chipFilePaths
         textView.chipBots = chipBots
         context.coordinator.onAttach = onAttach
+        context.coordinator.showDocument(documentID, text: $text, in: textView)
         context.coordinator.applyBoundText(text, generation: selection.publishGeneration, to: textView)
         context.coordinator.syncSelection(selection, to: textView, expecting: text)
         context.coordinator.applyingBoundValue { textView.refreshChipsIfNeeded() }
@@ -331,6 +336,7 @@ private struct ComposerTextView: UIViewRepresentable {
         var acceptsAttachments = true
         var fontFamily = AppFontFamily.sanFrancisco
         var onAttach: (ComposerDropRoute) -> Void = { _ in }
+        private var documentID: UUID?
         private var heightUpdatePending = false
         private var pendingFocusTarget: Bool?
         private var pendingEditingTarget: Bool?
@@ -340,12 +346,14 @@ private struct ComposerTextView: UIViewRepresentable {
 
         init(
             text: Binding<String>,
+            documentID: UUID?,
             selection: Binding<ComposerSelection>,
             isFocused: Binding<Bool>,
             renderedChips: Binding<[ComposerChipToken]>,
             onHeightChange: @escaping (CGFloat) -> Void
         ) {
             _text = text
+            self.documentID = documentID
             _selection = selection
             _isFocused = isFocused
             _renderedChips = renderedChips
@@ -365,6 +373,13 @@ private struct ComposerTextView: UIViewRepresentable {
                 }
                 self.renderedChips = chips
             }
+        }
+
+        func showDocument(_ documentID: UUID?, text: Binding<String>, in textView: ComposerChipTextView) {
+            _text = text
+            guard self.documentID != documentID else { return }
+            self.documentID = documentID
+            applyingBoundValue { textView.replaceDocument(with: text.wrappedValue) }
         }
 
         func applyBoundText(_ text: String, generation: Int, to textView: ComposerChipTextView) {

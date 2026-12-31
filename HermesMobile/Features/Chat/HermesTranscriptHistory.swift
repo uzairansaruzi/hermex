@@ -461,7 +461,7 @@ enum HermesTranscriptProjection {
                 tools.append(ToolCall(
                     id: "\(root)/row-\(rowID)", name: call?.name ?? row["tool_name"].text,
                     preview: row["content"].toolResultPreview, args: call?.args, isCompleted: true,
-                    startedAt: row["timestamp"].number ?? 0
+                    startedAt: row["timestamp"].number ?? 0, savedCallID: row["tool_call_id"].text
                 ))
             case "assistant", "user":
                 flushRound()

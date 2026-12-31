@@ -91,9 +91,56 @@ final class ClarifyResultTests: XCTestCase {
             let result = try XCTUnwrap(ClarifyResult(
                 preview: #"{"question":"Ship it?","choices_offered":["Yes","No"],"user_response":\#(answer)}"#
             ))
-            XCTAssertEqual(result.exchanges, [ClarifyResult.Exchange(question: "Ship it?", answer: .unanswered)])
+            XCTAssertEqual(result.exchanges, [ClarifyResult.Exchange(question: "Ship it?", answer: .unanswered, choices: ["Yes", "No"], wasMissed: true)])
             XCTAssertEqual(result.outcome, .timedOut)
         }
+    }
+
+    func testOnlyQuestionsMissedInTheNewestTimedOutBatchStayOpen() {
+        func batch(_ id: String, _ questions: [(text: String, status: String)], outcome: String) -> ToolCallGroup {
+            let responses = questions.map { #"{"question":"\#($0.text)","choices_offered":null,"status":"\#($0.status)","user_response":null}"# }
+            return ToolCallGroup(anchorMessageID: "after-\(id)", toolCalls: [ToolCall(
+                id: id, name: "clarify", preview: #"{"responses":[\#(responses.joined(separator: ","))],"outcome":"\#(outcome)"}"#,
+                args: nil, isCompleted: true
+            )])
+        }
+        func open(_ groups: [ToolCallGroup], live: [ToolCall] = [], later: [String] = []) -> [String] {
+            let messages = groups.map { ChatMessage(role: "assistant", content: "Done", timestamp: nil, messageId: $0.anchorMessageID) }
+                + later.enumerated().map { ChatMessage(role: "user", content: $1, timestamp: nil, messageId: "u\($0)") }
+            return MissedQuestions(completed: groups, live: .live(anchorMessageID: nil, toolCalls: live),
+                                   messages: messages, messageOffset: nil)?.open(queued: []).map(\.text) ?? []
+        }
+        let missed = batch("c1", [("Region?", "unanswered"), ("Which Region?", "unanswered"), ("Color?", "unanswered"),
+                                  ("Branch?", "skipped"), ("Port?", "cancelled")], outcome: "timed_out")
+        XCTAssertEqual(open([missed]), ["Region?", "Which Region?", "Color?"])
+
+        for outcome in ["submitted", "cancelled"] {
+            XCTAssertEqual(open([missed, batch("c2", [("Size?", "unanswered")], outcome: outcome)]), [], outcome)
+        }
+        XCTAssertEqual(open([missed], live: [ToolCall(name: "clarify", preview: nil, args: nil)]), [])
+
+        XCTAssertEqual(open([missed], later: ["For “Which Region?”, use the one from Color?"]), ["Region?", "Color?"])
+        XCTAssertEqual(open([missed], later: ["For “Region?”, use Oregon.\n\nFor “Color?”, use red."]), ["Which Region?"])
+        XCTAssertEqual(open([missed], later: ["Never mind"]), [])
+    }
+
+    func testAMissedQuestionNeverOffersACredential() {
+        let ordinary = ["Rotate the token?", "What's next: A, B or C?", "npm_config_registry", "ssh://git@github.com/org/repo",
+                        "https://example.com/a?page=2", "@scope/pkg@1.2.3", "2e0157dd930767521e3f9ed1a7f61a7b59a0576d", "MAX_TOKENS=4096"]
+        let secrets = ["Use sk-proj-abc123DEF456ghi789", "https://ada:hunter2@example.com/x", "postgres://:hunter2@db/app",
+                       "API_KEY=abcdef", "password: hunter2", "curl -H 'Authorization: Bearer abcdef1234567890'",
+                       "deploy --token abc123def", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4"]
+        func offered(_ question: String, _ choices: [String]) -> [MissedQuestions.Question] {
+            let result = JSONValue.object(["outcome": .string("timed_out"), "responses": .array([.object([
+                "question": .string(question), "choices_offered": .array(choices.map(JSONValue.string)),
+                "status": .string("unanswered"), "user_response": .null
+            ])])])
+            let call = ToolCall(id: "c1", name: "clarify", preview: result.compactJSONString, args: nil, isCompleted: true)
+            return MissedQuestions(completed: [], live: .live(anchorMessageID: nil, toolCalls: [call]),
+                                   messages: [], messageOffset: nil)?.open(queued: []) ?? []
+        }
+        XCTAssertEqual(offered("Which one?", ordinary + secrets).first?.choices, ordinary)
+        XCTAssertEqual(offered("Keep \(secrets[1])?", ["Yes"]), [])
     }
 
     func testUnrecognizedResultsKeepTheGenericRow() throws {

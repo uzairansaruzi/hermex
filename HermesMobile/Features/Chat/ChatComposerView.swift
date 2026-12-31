@@ -147,6 +147,55 @@ private struct ComposerQuoteDetailView: View {
     }
 }
 
+struct ComposerFollowUp {
+    let id: UUID
+    let title: String
+    let keepsDraft: Bool
+    let isSending: Bool
+    let onCancel: () -> Void
+}
+
+private struct ComposerFollowUpStrip: View {
+    let followUp: ComposerFollowUp
+    let isDictating: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrowshape.turn.up.left")
+                .font(AppFont.caption(weight: .semibold))
+                .foregroundStyle(.appSecondary)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Following up: \(followUp.title)")
+                    .font(AppFont.footnote(weight: .semibold))
+                    .foregroundStyle(.appPrimary)
+                    .lineLimit(2)
+                if followUp.keepsDraft {
+                    Text("Draft saved")
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+
+            Button(action: followUp.onCancel) {
+                Image(systemName: "xmark")
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appSecondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.chatTactile(.icon))
+            .disabled(followUp.isSending || isDictating)
+            .accessibilityLabel("Cancel")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+    }
+}
+
 struct MessageComposerView: View {
     @Environment(\.composerViewportIsShort) private var viewportIsShort
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -163,6 +212,7 @@ struct MessageComposerView: View {
     private let circleSize = ChatComposerMetrics.actionSize
     private let pillInset = ChatComposerMetrics.pillInset
 
+    var followUp: ComposerFollowUp?
     @Binding var draftMessage: String
     @Binding var quotes: [ComposerQuote]
     @Binding var isFocused: Bool
@@ -706,6 +756,15 @@ struct MessageComposerView: View {
             voiceNoteRecorder.dismissError()
             voiceInput.dismissError()
         }
+        .onChange(of: followUp?.id) { _, id in
+            let kept = id == nil ? editorPosition?.wrappedValue : nil
+            let position = kept?.draft == draftMessage ? kept : nil
+            toolSearch = nil
+            expandsDraft = position?.expanded == true
+            composerSelection = composerSelection.moved(
+                to: position?.selection ?? NSRange(location: (draftMessage as NSString).length, length: 0)
+            )
+        }
         .onChange(of: isDictating) { _, isDictating in
             if !isDictating { restoreFocusAfterDictation() }
         }
@@ -886,7 +945,7 @@ struct MessageComposerView: View {
             }
         }
         .onChange(of: currentEditorPosition) { _, position in
-            editorPosition?.wrappedValue = position
+            if let position { editorPosition?.wrappedValue = position }
         }
         .onChange(of: toolSearch != nil && !access.allowsHostControls) { _, invalid in
             if invalid { toolSearch = nil }
@@ -942,7 +1001,7 @@ struct MessageComposerView: View {
     }
 
     private var currentEditorPosition: ComposerEditorPosition? {
-        guard editorPosition != nil else { return nil }
+        guard editorPosition != nil, followUp == nil else { return nil }
         return ComposerEditorPosition(
             draft: draftMessage, selection: toolSearch?.selection ?? composerSelection.range,
             focused: isFocused, expanded: expandsDraft, search: toolSearch
@@ -972,7 +1031,7 @@ struct MessageComposerView: View {
     }
 
     private var usesCardLayout: Bool {
-        isExpanded || !pendingAttachments.isEmpty || !draftMessage.isEmpty
+        isExpanded || followUp != nil || !pendingAttachments.isEmpty || !draftMessage.isEmpty
     }
 
     private var canExpandDraft: Bool {
@@ -1009,6 +1068,7 @@ struct MessageComposerView: View {
         let showsPill = !usesCardLayout && toolSearch == nil
         return VStack(spacing: 0) {
             if showsCard {
+                if let followUp { ComposerFollowUpStrip(followUp: followUp, isDictating: isDictating) }
                 ComposerAttachmentStripView(
                     attachments: pendingAttachments,
                     transfer: attachmentTransfer,
@@ -1047,6 +1107,8 @@ struct MessageComposerView: View {
                     onRemoveQuote: removeQuote,
                     recallLastSentText: recallLastSentText,
                     onPasteLargeText: onPasteLargeText,
+                    acceptsAttachments: followUp == nil,
+                    documentID: followUp?.id,
                     collapsedHorizontalPadding: usesCardLayout || access.isOffline ? 16 : 4,
                     collapsedLineLimit: usesCardLayout ? 2 : 1,
                     fillsViewport: fillsViewport
@@ -1342,7 +1404,7 @@ struct MessageComposerView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.chatTactile(.icon))
-        .disabled(!controlGate.allowsAttaching || !selectedPhotos.isEmpty)
+        .disabled(!controlGate.allowsAttaching || !selectedPhotos.isEmpty || followUp != nil)
         .accessibilityLabel("Composer options")
     }
 
