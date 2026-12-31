@@ -386,16 +386,25 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         updateMissedQuestions()
     }
     private var missedQuestions: MissedQuestions?
+    @ObservationIgnored private var newestClarifyID: String?
+    @ObservationIgnored private var promptsBeforeNewestClarify: Set<String> = []
     private func updateMissedQuestions() {
         guard hermesTurn != nil else { return }
+        let live = ToolCallGroup.live(anchorMessageID: toolCallAnchorMessageID, toolCalls: liveToolCalls)
+        let newest = MissedQuestions.newestCall(completed: completedToolCallGroups, live: live)?.id
+        if newest != newestClarifyID {
+            newestClarifyID = newest
+            promptsBeforeNewestClarify = Set(messages.filter { $0.sentPromptText != nil }.compactMap(\.messageId))
+        }
         let latest = MissedQuestions(
-            completed: completedToolCallGroups,
-            live: .live(anchorMessageID: toolCallAnchorMessageID, toolCalls: liveToolCalls),
-            messages: messages, messageOffset: messagesOffset
+            completed: completedToolCallGroups, live: live, messages: messages, messageOffset: messagesOffset,
+            promptsBeforeLiveCall: promptsBeforeNewestClarify
         )
         if latest != missedQuestions { missedQuestions = latest }
-        if case .question(let question)? = followUp?.target, let saved = latest?.saved(question) {
+        if case .question(let question)? = followUp?.target, let saved = latest?.saved(question),
+           followUp?.liveCallMark.map({ prompts(after: $0.lastRowID, excluding: nil) == $0.laterPrompts }) != false {
             followUp?.target = .question(saved)
+            followUp?.liveCallMark = nil
         }
         updateNewApprovalOffer()
     }
@@ -3413,8 +3422,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         didSet { if followUp == nil, oldValue != nil { followUpClosedAt = .now } }
     }
     @ObservationIgnored private var followUpClosedAt: ContinuousClock.Instant?
+    private var lostFollowUpSend: ChatFollowUp.LostSend?
     @ObservationIgnored private var expiredApproval: ChatFollowUp.Target?
-    private(set) var offersNewApproval = false
+    private var promptsAfterExpiredApproval: [String]?
 
     var mayBeSecondTapOnFollowUp: Bool {
         followUpClosedAt.map { ContinuousClock.now - $0 < .milliseconds(600) } ?? false
@@ -3429,9 +3439,17 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func updateNewApprovalOffer() {
-        let offers = expiredApproval.map { isOpen($0, excluding: nil) } ?? false
-        if offers != offersNewApproval { offersNewApproval = offers }
+        var latest: [String]?
+        if case .approval(_, let mark)? = expiredApproval { latest = sentPrompts(after: mark.lastRowID, excluding: nil) }
+        if latest != promptsAfterExpiredApproval { promptsAfterExpiredApproval = latest }
     }
+
+    var offersNewApproval: Bool {
+        guard let promptsAfterExpiredApproval, case .approval(_, let mark)? = expiredApproval else { return false }
+        return promptsAfterExpiredApproval + queuedPromptTexts == mark.laterPrompts
+    }
+
+    private var queuedPromptTexts: [String] { hermesTurn?.queuedPrompts.map(\.text) ?? [] }
 
     var openMissedQuestions: [MissedQuestions.Question] {
         guard let hermesTurn, let missedQuestions else { return [] }
@@ -3441,6 +3459,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     func beginFollowUp(_ next: ChatFollowUp) {
         guard hermesTurn != nil, followUp == nil else { return }
         followUp = next
+        if case .question(let question) = next.target, question.batch.isLive { followUp?.liveCallMark = promptMark }
     }
 
     func askForNewApproval() {
@@ -3476,7 +3495,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         guard await hasCurrentHistory(for: sent, on: hermesTurn) else {
             guard followUp?.id == id else { return false }
             followUp?.isSending = false
-            sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
+            sendErrorMessage = lostFollowUpSend != nil && activeStreamID != nil
+                ? String(localized: "Hermes did not confirm this message. Your draft is still here.")
+                : String(localized: "Reconnect to the server to send a message.")
             return false
         }
         let expired = String(localized: "This request was already answered or has expired.")
@@ -3495,14 +3516,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 return wasStillOpen
             }
         ) == .started
+        if !accepted, isHermesSubmissionUncertain { lostFollowUpSend = attempt }
         guard followUp?.id == id else { return accepted }
         followUp?.isSending = false
         if accepted {
             if followUp?.text == sent.text { followUp = nil }
         } else if !wasStillOpen {
             sendErrorMessage = expired
-        } else if isHermesSubmissionUncertain {
-            followUp?.lostSend = attempt
         }
         return accepted
     }
@@ -3510,14 +3530,21 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private func hasCurrentHistory(for sent: ChatFollowUp, on hermesTurn: HermesChatTurnCoordinator) async -> Bool {
         await hermesTurn.retryHistoryIfFailed()
         guard !hermesTurn.hasHistoryFailure else { return false }
-        guard let lost = sent.lostSend else { return true }
-        guard let saved = try? await hermesTurn.newestSavedMessages() else { return false }
-        if followUp?.id == sent.id, wasDelivered(lost, in: saved) { followUp = nil }
+        guard let lost = lostFollowUpSend else { return true }
+        if activeStreamID == nil {
+            guard (try? await hermesTurn.refreshSettledHistory()) != nil else { return false }
+        }
+        let isDelivered = wasDelivered(lost)
+        guard isDelivered || activeStreamID == nil else { return false }
+        lostFollowUpSend = nil
+        if isDelivered, let followUp, followUp.id == sent.id,
+           followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text { self.followUp = nil }
         return true
     }
 
     private func mayStillSend(_ id: UUID, excluding promptID: String?) -> Bool {
         guard let followUp, followUp.id == id, !followUp.isFromReplacedChat, hermesTurn?.hasHistoryFailure == false else { return false }
+        if let mark = followUp.liveCallMark, prompts(after: mark.lastRowID, excluding: promptID) != mark.laterPrompts { return false }
         return isOpen(followUp.target, excluding: promptID)
     }
 
@@ -3538,8 +3565,11 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func prompts(after rowID: Int, excluding promptID: String?) -> [String] {
+        sentPrompts(after: rowID, excluding: promptID) + queuedPromptTexts
+    }
+
+    private func sentPrompts(after rowID: Int, excluding promptID: String?) -> [String] {
         messages.filter { ($0.rowID ?? .max) > rowID && (promptID == nil || $0.messageId != promptID) }.compactMap(\.sentPromptText)
-            + (hermesTurn?.queuedPrompts.map(\.text) ?? [])
     }
 
     private func lostSendMark(for draft: String) -> ChatFollowUp.LostSend {
@@ -3553,12 +3583,12 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     var deliveredFollowUpID: UUID? {
-        guard let followUp, !followUp.isSending, let lost = followUp.lostSend,
+        guard let followUp, !followUp.isSending, let lost = lostFollowUpSend,
               followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text else { return nil }
-        return wasDelivered(lost, in: messages) ? followUp.id : nil
+        return wasDelivered(lost) ? followUp.id : nil
     }
 
-    private func wasDelivered(_ lost: ChatFollowUp.LostSend, in messages: [ChatMessage]) -> Bool {
+    private func wasDelivered(_ lost: ChatFollowUp.LostSend) -> Bool {
         let saved = messages.reversed().prefix { ($0.rowID ?? .max) > lost.lastRowID }
             .count { $0.rowID != nil && $0.sentPromptText?.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text }
         let isQueued = hermesTurn?.queuedPrompts.contains { !lost.queuedIDs.contains($0.id) && $0.text == lost.text } == true
@@ -7993,6 +8023,7 @@ extension ChatViewModel {
         stopListening()
         followUp?.isFromReplacedChat = true
         expiredApproval = nil
+        lostFollowUpSend = nil
         messages = []
         promptCacheWarmUntil = nil
         hasOlderMessages = false

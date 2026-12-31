@@ -37,7 +37,8 @@ starts with it, so a response that mentions another question leaves that one ope
 "Which Region?" does not answer "Region?". Lines are read apart because the host joins
 queued prompts and steers into one message. A batch that asks the same text twice numbers the copies,
 “Region? (2)”, because the plain text could not say which one was answered. A result that ends
-the saved history has no message to anchor to, so the prompts after it are found by row ID. A prompt that repeats no question means the user
+the saved history has no message to anchor to, so the prompts after it are found by row ID. A live
+batch sits under its turn's reply, so prompts already sent when it was asked are left out. A prompt that repeats no question means the user
 moved on, which retires the batch, and so does rewriting the question out of the message. No
 record is kept on the phone, so a relaunch, a reconnect and another device all agree.
 
@@ -59,7 +60,8 @@ sent twice. A prepared answer belongs to one `clarify` call. For a saved call th
 `tool_call_id` (`ToolCall.savedCallID`), so the answer survives the turn being saved. Hermes keeps
 call IDs unique among the messages it holds in memory, but an ID can return after a compaction,
 so a live call's answer is refused when two loaded calls share its ID, and moves to the saved row
-as soon as that row loads. A follow-up is refused once Hermes has replaced its Bot Chat. Ask Again stays open while
+as soon as that row loads. The prompts seen when it was prepared (`liveCallMark`) must still match,
+so a later batch that reuses the ID after a compaction is not mistaken for it. A follow-up is refused once Hermes has replaced its Bot Chat. Ask Again stays open while
 no newer approval arrived and the prompts above the highest row ID known when it was prepared,
 saved or not, are the same list.
 
@@ -68,8 +70,11 @@ follow-up closes when the host then shows the same text in a row above the highe
 known at the send, or as a new queue entry (`deliveredFollowUpID`). Counting copies in the
 loaded history would mistake an older page for a delivery. The connection can return while the
 history read fails, which leaves the old rows on screen and the question looking open. So no
-follow-up is sent while the last read failed, and one whose acknowledgement was lost first reads
-the newest rows and closes if they hold it.
+follow-up is sent while the last read failed, and the next one after a lost acknowledgement
+(`lostFollowUpSend`) first reads the newest rows. It closes if they hold its exact text; edited text
+stays, and the retired question refuses it. Hermes keeps an accepted steer in memory until the
+current tool batch ends, so missing rows prove nothing while the turn runs: the resend waits for the
+turn to end. The lost send belongs to the chat, so cancelling and answering again waits too.
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
@@ -119,7 +124,8 @@ Lives in: `HermesMobile/Models/ClarifyResult.swift`
 `tools/clarify_tool.py` redacts the live card's question and choices, but its saved result holds
 the raw text. `ChatFollowUp.showsCredential` checks that text for the shapes Hermes masks: vendor
 key prefixes, long mixed tokens, secret assignments and flags, URL logins, signed URLs, private
-keys and phone numbers. Vendor prefixes match with or without a digit, as they do there. A matching choice is left out, and a matching question gets no Answer,
+keys and phone numbers. Vendor prefixes, secret flags and quoted secret fields match with or without a digit, as they do
+there. A matching choice is left out, and a matching question gets no Answer,
 because the message has to quote it. It leans toward leaving things out, and is not a copy of
 Hermes's redactor: a secret with no recognisable shape, or one known only to the host's vault,
 passes. The history row keeps showing what it did before.

@@ -1729,20 +1729,14 @@ struct HermesLostTurn: Equatable {
 
     var hasHistoryFailure: Bool { historyFailure != nil }
 
-    func newestSavedMessages() async throws -> [ChatMessage] {
-        guard engine.connectionState == .connected else { throw BotFailure.transport }
+    func refreshSettledHistory() async throws {
+        guard engine.connectionState == .connected, isIdle else { throw BotFailure.transport }
         let attempt = engine.generation
-        guard isIdle else {
-            let fresh = try await newestRows(attempt: attempt)
-            try engine.check(attempt)
-            return HermesTranscriptProjection.project(fresh.rows, root: engine.storedKey ?? "").messages
-        }
         await readNewestRows(attempt: attempt)
         try engine.check(attempt)
         if let historyFailure { throw historyFailure }
-        let transcript = historyTranscript()
-        if isIdle { delegate?.hermesReplaceTranscript(transcript) }
-        return transcript.messages
+        guard isIdle else { throw BotFailure.stale }
+        delegate?.hermesReplaceTranscript(historyTranscript())
     }
 
     private func reportHistoryFailure(_ error: Error) {
