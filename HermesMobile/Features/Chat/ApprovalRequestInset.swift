@@ -9,9 +9,11 @@ struct ApprovalRequestContent: Equatable {
     let choices: [ApprovalChoice]
     var target: BotApprovalRequest.Target? = nil
     var risk: String? = nil
+    var schedule: BotScheduleSelection? = nil
 
     var barSummary: String {
-        [target?.name, command, description]
+        if schedule != nil { return String(localized: "Schedule Tasks?") }
+        return [target?.name, command, description]
             .map { ClarificationRequestBar.summary(for: $0 ?? "") }
             .first { !$0.isEmpty } ?? ""
     }
@@ -25,11 +27,11 @@ extension ApprovalPromptState {
 }
 
 extension BotApprovalRequest {
-    func requestContent(pendingCount: Int) -> ApprovalRequestContent {
+    func requestContent(pendingCount: Int, schedule: BotScheduleSelection? = nil) -> ApprovalRequestContent {
         ApprovalRequestContent(description: consequence, command: command, scopeLine: scopeLine,
                                pendingCount: max(pendingCount, 1),
                                choices: choices.compactMap { ApprovalChoice(rawValue: $0.rawValue) },
-                               target: target, risk: risk)
+                               target: target, risk: risk, schedule: schedule)
     }
 }
 
@@ -119,6 +121,7 @@ struct ApprovalRequestCard: View {
     let onChoice: (ApprovalChoice) -> Void
     var onSkipAll: (() -> Void)? = nil
     var summary: ApprovalSummaryPresentation? = nil
+    var onToggleJob: (Int) -> Void = { _ in }
     @Environment(\.pendingRequestExpansion) private var expansion
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
 
@@ -126,7 +129,9 @@ struct ApprovalRequestCard: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             details
-            ApprovalActions(content: content, isResponding: isResponding, onChoice: onChoice, onSkipAll: onSkipAll)
+            if content.schedule == nil {
+                ApprovalActions(content: content, isResponding: isResponding, onChoice: onChoice, onSkipAll: onSkipAll)
+            }
         }
         .padding(16)
         .frame(maxWidth: 560, alignment: .leading)
@@ -166,6 +171,8 @@ struct ApprovalRequestCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if let target = content.target {
                 ApprovalTargetDetails(target: target, risk: content.risk, offersOnce: content.choices.contains(.once))
+            } else if let schedule = content.schedule {
+                ApprovalScheduleList(selection: schedule, isResponding: isResponding, onToggle: onToggleJob)
             } else {
                 commandDetails
             }
@@ -183,11 +190,8 @@ struct ApprovalRequestCard: View {
                     .foregroundStyle(.appSecondary)
             }
 
-            if let errorMessage = errorMessage?.nonEmpty {
-                Text(errorMessage)
-                    .font(AppFont.caption())
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+            if content.schedule == nil, let errorMessage = errorMessage?.nonEmpty {
+                ApprovalErrorText(message: errorMessage)
             }
         }
     }
@@ -207,6 +211,109 @@ struct ApprovalRequestCard: View {
         if explainsApprovals, let summary {
             ApprovalSummaryLine(presentation: summary)
         }
+    }
+}
+
+private struct ApprovalErrorText: View {
+    let message: String
+
+    var body: some View {
+        Text(message)
+            .font(AppFont.caption())
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct ApprovalScheduleList: View {
+    let selection: BotScheduleSelection
+    let isResponding: Bool
+    let onToggle: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Schedule Tasks?")
+                .font(AppFont.subheadline())
+                .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(selection.batch.jobs) { job in
+                if job.id != selection.batch.jobs.first?.id { Divider() }
+                row(job, isKept: selection.kept.contains(job.index))
+            }
+
+            if let note = selection.batch.note {
+                Text(verbatim: note)
+                    .font(AppFont.footnote())
+                    .foregroundStyle(.appSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+            }
+        }
+    }
+
+    private func row(_ job: BotApprovalRequest.ScheduleBatch.Job, isKept: Bool) -> some View {
+        Button { onToggle(job.index) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: isKept ? "checkmark.circle.fill" : "circle")
+                    .font(AppFont.headline())
+                    .foregroundStyle(isKept ? .appPrimary : .appSecondary)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: job.name)
+                        .font(AppFont.callout(weight: .semibold))
+                        .foregroundStyle(isKept ? .appPrimary : .appSecondary)
+                    if let details = job.details {
+                        Text(verbatim: details)
+                            .font(AppFont.subheadline())
+                            .foregroundStyle(.appSecondary)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isResponding)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: [job.name, job.details].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityValue(isKept ? Text("Selected") : Text("Not selected"))
+        .accessibilityAddTraits([.isButton, .isToggle])
+    }
+}
+
+struct ApprovalScheduleFooter: View {
+    let content: ApprovalRequestContent
+    let selection: BotScheduleSelection
+    let isResponding: Bool
+    let errorMessage: String?
+    let onChoice: (ApprovalChoice) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let errorMessage = errorMessage?.nonEmpty {
+                ApprovalErrorText(message: errorMessage)
+            }
+            Group {
+                if selection.kept.isEmpty {
+                    Text("Select at least one Task to allow.")
+                } else {
+                    Text("\(selection.kept.count) of \(selection.batch.jobs.count) selected")
+                }
+            }
+            .font(AppFont.subheadline())
+            .foregroundStyle(.appSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            ApprovalActions(content: content, isResponding: isResponding, onChoice: onChoice)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .overlay(alignment: .top) { Divider() }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -230,7 +337,7 @@ struct ApprovalActions: View {
                 }
             }
 
-            if content.target == nil, content.choices.contains(.once), let onSkipAll {
+            if content.target == nil, content.schedule == nil, content.choices.contains(.once), let onSkipAll {
                 Button { confirmingSkip = true } label: {
                     Label("Skip all this session", systemImage: "bolt.slash")
                         .frame(maxWidth: .infinity)
@@ -269,11 +376,14 @@ struct ApprovalActions: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.chatDecision(Self.emphasis(for: choice)))
-        .disabled(isResponding)
+        .disabled(isResponding || (choice != .deny && content.schedule?.kept.isEmpty == true))
     }
 
     private func title(for choice: ApprovalChoice) -> String {
         if content.target != nil, let title = BotApprovalRequest.Target.choiceTitle(choice) { return title }
+        if choice == .once, let kept = content.schedule?.kept.count {
+            return kept == 0 ? String(localized: "Allow Tasks") : String(localized: "Allow \(kept) Tasks")
+        }
         switch choice {
         case .once: return String(localized: "Allow once")
         case .session: return String(localized: "Allow session")
