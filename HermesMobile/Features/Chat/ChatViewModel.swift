@@ -5587,7 +5587,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     func hasReplyChatDraft(for context: MessageActionContext) -> Bool {
-        replyChat(for: context).map { drafts.hasReplyDraft(for: Self.draftKey(of: $0)) } ?? false
+        [replyChat(for: context).map(Self.draftKey), rowReplyDraftKey(for: context)]
+            .compactMap { $0 }.contains(where: drafts.hasReplyDraft)
     }
 
     var canOpenReplyChat: Bool { !isOpeningReplyChat && hermesTurn?.engine.connectionState != .recovering }
@@ -5606,11 +5607,14 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         defer { isOpeningReplyChat = false }
         let key = Self.draftKey(of: chat)
         let isAvailable = await servesProfile(of: hermesTurn.engine)
-        let saved = await drafts.draft(for: key)
+        var saved = await drafts.draft(for: key)
         guard !Task.isCancelled else { return nil }
         guard isAvailable else {
             isReplyChatUnavailable = hermesTurn.engine.connectionState != .recovering
             return nil
+        }
+        if saved?.isEmpty != false, let rowKey = rowReplyDraftKey(for: context), drafts.hasReplyDraft(for: rowKey) {
+            saved = drafts.moveDraft(from: rowKey, to: key)
         }
         if saved?.isEmpty != false { drafts.setQuotes([ComposerQuote(text: reply)], for: key) }
         if let folder = saved?.replyFolder, case .new(let profile, _, let model, let reply) = chat.target {
@@ -5626,8 +5630,15 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return roster["profiles"].list?.contains { $0["name"].text == engine.target.profile } == true
     }
 
-    private func replyChat(for context: MessageActionContext, listedFolder: String? = nil) -> HermesSessionChat? {
-        guard let hermesTurn, let replyID = context.replyID else { return nil }
+    private func rowReplyDraftKey(for context: MessageActionContext) -> ChatDraftKey? {
+        guard let replyID = context.replyID, let rowID = context.savedRowID else { return nil }
+        let rowReplyID = HermesTranscriptProjection.replyID(rowID: rowID)
+        return rowReplyID == replyID ? nil : replyChat(for: context, replyID: rowReplyID).map(Self.draftKey)
+    }
+
+    private func replyChat(for context: MessageActionContext, replyID: String? = nil,
+                           listedFolder: String? = nil) -> HermesSessionChat? {
+        guard let hermesTurn, let replyID = replyID ?? context.replyID else { return nil }
         let engine = hermesTurn.engine
         let source: String?
         if case .hermesSession(_, _, let key, _) = hermesTurn.currentDraftKey.context { source = key } else { source = engine.root }
@@ -8348,6 +8359,7 @@ struct MessageActionContext: Equatable, Identifiable {
     let offersHistoryActions: Bool
     let offersFork: Bool
     let replyID: String?
+    let savedRowID: Int?
 
     init?(message: ChatMessage, visibleIndex: Int, messagesOffset: Int?, offersHistoryActions: Bool = true,
           offersFork: Bool = true, replyID: String? = nil) {
@@ -8374,6 +8386,7 @@ struct MessageActionContext: Equatable, Identifiable {
         self.offersHistoryActions = offersHistoryActions
         self.offersFork = offersFork
         self.replyID = replyID
+        savedRowID = message.rowID
     }
 }
 

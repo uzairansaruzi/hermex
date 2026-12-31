@@ -756,6 +756,12 @@ import SwiftUI
         XCTAssertEqual(fresh?.quotes.map(\.text), [answer])
         XCTAssertEqual(fresh?.attachments, [])
 
+        drafts.moveDraft(from: secondKey, to: .hermesReply(server: server, connectionID: connection.id, profile: "default",
+                                                           reply: HermesReplySource(sessionKey: "root", messageID: "row-4")))
+        XCTAssertTrue(chat.model.hasReplyChatDraft(for: second), "a draft saved before the host gave the row an ID")
+        let adoptedKey = try await open(second), adopted = await drafts.draft(for: adoptedKey)
+        XCTAssertEqual(adopted?.quotes, fresh?.quotes)
+
         let ordinary = await drafts.draft(for: ordinaryKey), source = await drafts.draft(for: sourceKey)
         XCTAssertEqual([ordinary?.text, source?.text], ["Another idea", "Half a thought"])
         XCTAssertTrue(chat.writes("prompt.submit").isEmpty)

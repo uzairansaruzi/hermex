@@ -683,8 +683,13 @@ final class ChatDraftStore {
         didStart: Bool,
         draftWasEdited: Bool,
         preserveRejectedSubmission: Bool = false,
+        composerIsGone: Bool = false,
         for key: ChatDraftKey
     ) -> ComposerDraftContent {
+        if !didStart, composerIsGone, let saved = drafts[key] {
+            let content = ComposerDraftContent(text: saved.text, quotes: saved.quotes)
+            if content != submitted, content != current { return current }
+        }
         if !didStart, preserveRejectedSubmission {
             let text = current.text.isEmpty || (!draftWasEdited && current.text == submitted.text)
                 ? submitted.text

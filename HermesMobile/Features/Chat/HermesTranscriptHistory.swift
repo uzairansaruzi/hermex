@@ -509,8 +509,10 @@ enum HermesTranscriptProjection {
         "interrupted", "incomplete", "length", "error", "agent_error", "tool_calls", "content_filter"
     ]
 
+    static func replyID(rowID: Int) -> String { "row-\(rowID)" }
+
     private static func replyID(_ row: BotJSON, rowID: Int) -> String {
-        guard let uid = row["message_uid"].text, !uid.isEmpty else { return "row-\(rowID)" }
+        guard let uid = row["message_uid"].text, !uid.isEmpty else { return replyID(rowID: rowID) }
         return uid
     }
 

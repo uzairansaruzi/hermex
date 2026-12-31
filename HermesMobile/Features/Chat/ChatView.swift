@@ -2705,6 +2705,8 @@ struct ChatView: View {
             viewModel.followLatch = .init(isFollowing: false)
         }
         .onChange(of: viewModel.promptJump?.page?.id) { oldID, pageID in
+            replyChatOpening?.cancel()
+            replyChatOpening = nil
             dropSessionReferenceOpen()
             if let oldID, chatFind.target?.pageID == oldID, chatFind.pendingSelection == nil { chatFind.close() }
             followScrollGeneration += 1
@@ -3334,6 +3336,7 @@ struct ChatView: View {
             draftWasEdited: draftRevision != submittedDraftRevision,
             preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated
                 || (isHermesSession && !submittedContent.quotes.isEmpty),
+            composerIsGone: isHermesSession && !isOnScreen,
             for: draftKey
         )
         draftMessage = resolvedContent.text
