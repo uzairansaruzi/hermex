@@ -34,8 +34,7 @@ final class HermesMCPHealth {
     private let server: URL
     private let signIns: HermesMCPSignInMemory
     @ObservationIgnored private var readSerial = 0
-    @ObservationIgnored private var selectionSerial = 0
-
+    @ObservationIgnored private var currentTests: [HermesMCPServer.ID: UUID] = [:]
     @ObservationIgnored private var signInTask: Task<Void, Never>?
 
     init(http: HermesConnection, server: URL, signIns: HermesMCPSignInMemory = .shared) {
@@ -51,7 +50,7 @@ final class HermesMCPHealth {
     }
 
     func offersSignIn(_ server: HermesMCPServer) -> Bool {
-        status(of: server) == .needsSignIn || foundByTest.contains(server.id)
+        status(of: server) == .needsSignIn || (foundByTest.contains(server.id) && isUnchecked(server))
     }
 
     func appear() async {
@@ -85,7 +84,8 @@ final class HermesMCPHealth {
     func test(_ server: HermesMCPServer) async {
         guard let profile, tests[server.id] != .running else { return }
         tests[server.id] = .running
-        let selection = selectionSerial
+        let current = UUID()
+        currentTests[server.id] = current
         let result: HermesMCPServer.TestResult
         var needsSignIn = false
         do {
@@ -97,12 +97,12 @@ final class HermesMCPHealth {
         } catch {
             result = .failed(error.localizedDescription)
         }
-        guard selection == selectionSerial else { return }
+        guard currentTests[server.id] == current else { return }
         tests[server.id] = .finished(result)
         guard needsSignIn else { return }
         signIns.forget(target(server, profile: profile))
         signedIn.remove(server.id)
-        if server.status == .notChecked || server.status == .notStarted { foundByTest.insert(server.id) }
+        if isUnchecked(server) { foundByTest.insert(server.id) }
     }
 
     func signIn(_ server: HermesMCPServer, presenter: HermesBrowserSignIn.Presenter) async {
@@ -110,6 +110,7 @@ final class HermesMCPHealth {
         signingIn = server.id
         failedSignIns[server.id] = nil
         tests[server.id] = nil
+        currentTests[server.id] = nil
         let flow = HermesMCPSignIn(http: http, server: self.server, name: server.name, profile: profile, memory: signIns)
         let task = Task {
             let outcome = await flow.run(presenter)
@@ -123,7 +124,7 @@ final class HermesMCPHealth {
             case .signedIn:
                 signedIn.insert(server.id)
                 foundByTest.remove(server.id)
-                await read()
+                await read(quietly: true)
             }
         }
         signInTask = task
@@ -138,13 +139,17 @@ final class HermesMCPHealth {
 
     private func show(_ name: String) {
         stopSignIn()
-        selectionSerial += 1
         profile = name
         state = .loading
         tests = [:]
+        currentTests = [:]
         failedSignIns = [:]
         signedIn = []
         foundByTest = []
+    }
+
+    private func isUnchecked(_ server: HermesMCPServer) -> Bool {
+        server.status == .notChecked || server.status == .notStarted
     }
 
     private func target(_ server: HermesMCPServer, profile: String) -> HermesMCPSignInMemory.Target {

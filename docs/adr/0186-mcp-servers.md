@@ -64,7 +64,7 @@ Lives in: `HermesMobile/Networking/Hermes/HermesMCPSignIn.swift`
 
 ## Never send an MCP callback twice without asking the host first
 
-A callback that never left the phone is sent once the socket is back. One that was sent and got no reply is followed by a poll, and goes out a second time only if the host still reports `pending`. The host refuses a replay, so a second copy can't do harm.
+A callback that never left the phone is sent once the socket is back. One that was sent and got no reply is followed by a poll, and goes out again only while the host still reports `pending`, up to 8 times and with a poll before each. `pending` doesn't say whether the first copy landed. If it did, the host refuses the next one ("already received") and leaves the flow as it is. A refused resend therefore counts as delivered, and the poll decides how the sign-in ended.
 
 Lives in: `HermesMobile/Networking/Hermes/HermesMCPSignIn.swift`
 

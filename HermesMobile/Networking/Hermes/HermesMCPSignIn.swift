@@ -17,6 +17,7 @@ import Network
 
     private static let pollLimit = 120
     private static let interruptionLimit = 8
+    private static let resendLimit = 8
 
     private var target: HermesMCPSignInMemory.Target { .init(http.connection, profile: profile, name: name) }
 
@@ -117,7 +118,7 @@ import Network
     }
 
     private func result(of sessionID: String, callback: HermesLoopbackCallback, relay: Relay) async throws -> Outcome {
-        var relay = relay, interruptions = 0
+        var relay = relay, interruptions = 0, resends = 0
         for _ in 0..<Self.pollLimit {
             let reply: BotJSON
             do {
@@ -133,10 +134,13 @@ import Network
             case ("approved", _): return .signedIn
             case ("error", _): return .failed(Self.message(in: reply))
             case (_, .refused(let message)): return .failed(message)
-            case (_, .unconfirmed):
-                relay = .accepted
-                _ = try? await http.once(delivery(of: callback, to: sessionID))
-            case (_, .accepted): break
+            case (_, .unconfirmed) where resends < Self.resendLimit:
+                resends += 1
+                do {
+                    if case .unconfirmed = try await deliver(callback, to: sessionID) { break }
+                    relay = .accepted
+                } catch is BotSettingFailure {}
+            case (_, .accepted), (_, .unconfirmed): break
             }
             try await sleep(.seconds(1))
         }

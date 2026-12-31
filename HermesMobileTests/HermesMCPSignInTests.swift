@@ -82,16 +82,23 @@ import XCTest
         host.withhold("mcp.servers.oauth.callback")
         let reached = expectation(description: "the callback was sent")
         host.expect(reached, onNext: "mcp.servers.oauth.callback")
-        host.next("mcp.servers.oauth.poll", .init(result: .object(["status": .string("pending")])))
+        for _ in 0..<3 { host.next("mcp.servers.oauth.poll", .init(result: .object(["status": .string("pending")]))) }
         let run = Task { await flow(http).run(browser([["code": "code-1", "state": "state-1"]])) }
         await fulfillment(of: [reached], timeout: 5)
+        let resent = expectation(description: "the callback was sent again")
+        host.expect(resent, onNext: "mcp.servers.oauth.callback")
+        http.gateway.dropSocket()
+        await fulfillment(of: [resent], timeout: 5)
         host.allow("mcp.servers.oauth.callback")
+        host.next("mcp.servers.oauth.callback", .init(result: .object([
+            "ok": .bool(false), "error_message": .string("OAuth callback already received")
+        ])))
         http.gateway.dropSocket()
 
         let outcome = await run.value
 
         XCTAssertEqual(outcome, .signedIn)
-        XCTAssertEqual(sent("callback").count, 2)
+        XCTAssertEqual(sent("callback").count, 3)
     }
 
     func testAServerWithItsOwnRedirectPortIsAnsweredThere() async throws {
@@ -157,7 +164,9 @@ import XCTest
         listDesignLibrary("failed")
         let model = model()
         await model.appear()
+        host.next("mcp.servers.status", .init(error: 5000))
         await model.signIn(servers(of: model)[0], presenter: browser([["code": "code-1", "state": "state-1"]]))
+        XCTAssertEqual(servers(of: model).map(model.status), [.awaitingReconnect])
 
         host.next("mcp.servers.status", .init(error: 5000))
         await model.appear()
@@ -166,6 +175,25 @@ import XCTest
         listDesignLibrary("connected")
         await model.appear()
         XCTAssertEqual(servers(of: model).map(model.status), [.connected])
+    }
+
+    func testATestStillRunningWhenASignInStartsCannotUndoIt() async {
+        listDesignLibrary("failed")
+        let model = model()
+        await model.load()
+        host.next("mcp.servers.test", .init(result: .object(["ok": .bool(false), "oauth_needed": .bool(true)])))
+        host.withhold("mcp.servers.test")
+        let reached = expectation(description: "the test reached the host")
+        host.expect(reached, onNext: "mcp.servers.test")
+        let test = Task { await model.test(servers(of: model)[0]) }
+        await fulfillment(of: [reached], timeout: 5)
+
+        await model.signIn(servers(of: model)[0], presenter: browser([["code": "code-1", "state": "state-1"]]))
+        host.releaseWithheld("mcp.servers.test")
+        await test.value
+
+        XCTAssertEqual(model.tests, [:])
+        XCTAssertEqual(servers(of: model).map(model.status), [.awaitingReconnect])
     }
 
     func testASavedSignInIsTrustedNoLongerThanTheHostTakesToRetry() {
