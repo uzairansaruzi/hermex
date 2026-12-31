@@ -449,7 +449,7 @@ struct HermesWorkerCheckout: Identifiable, Hashable, Sendable {
                 paths.append(path)
                 workers[id] = []
             }
-            branches[id] = row["branch"].text?.nonEmpty
+            branches[id] = row["branch"].text.flatMap { $0.isEmpty ? nil : $0 }
             let unnamed = row["subagent_id"].text?.nonEmpty.map { _ in String(localized: "Delegated worker") }
             if let worker = row["goal"].text?.nonEmpty ?? unnamed, workers[id]?.contains(worker) != true {
                 workers[id, default: []].append(worker)
