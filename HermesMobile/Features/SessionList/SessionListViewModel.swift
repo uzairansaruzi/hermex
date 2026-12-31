@@ -2585,7 +2585,7 @@ final class SessionListViewModel {
         let waiting = hermesReadsApprovals ? Self.hermesWaitingRuntimes(items, rows: rows) : []
         guard !waiting.isEmpty else { return }
         let listeningSerial = hermesIsListening ? hermesListeningSerial : nil
-        let (pending, unsupported) = await hermesPendingApprovals(waiting, naming: profile, wire: wire)
+        let (pending, unsupported) = await hermesPendingApprovals(waiting, naming: profile, wire: wire, while: current)
         guard current() else { return }
         if unsupported { hermesReadsApprovals = false }
         for (owner, approvals) in pending where hermesAttentionStates[owner] != nil {
@@ -2613,6 +2613,15 @@ final class SessionListViewModel {
         setHermesApprovals(hermesApprovals.filter { owner, approval in
             !profiles.contains(owner.profile) || runtimes[owner] == approval.runtime
         })
+    }
+
+    private func dropOutdatedHermesApproval(of owner: HermesSessionOwner, pending: [BotJSON]?, unsupported: Bool) {
+        if unsupported {
+            hermesReadsApprovals = false
+            setHermesApprovals([:])
+        } else if hermesApprovals[owner]?.preview != pending.flatMap(SessionApprovalPreview.init(pending:)) {
+            setHermesApprovals(hermesApprovals.filter { $0.key != owner })
+        }
     }
 
     private func setHermesApprovals(_ approvals: [HermesSessionOwner: HermesMatchedApproval]) {
@@ -2701,7 +2710,7 @@ final class SessionListViewModel {
     }
 
     private func hermesPendingApprovals(_ waiting: [(owner: HermesSessionOwner, runtime: String)], naming profile: String?,
-                                        wire: any BotTransport) async
+                                        wire: any BotTransport, while current: @MainActor () -> Bool) async
         -> (pending: [HermesSessionOwner: [BotJSON]], unsupported: Bool) {
         await withTaskGroup(of: (owner: HermesSessionOwner, pending: [BotJSON]?, unsupported: Bool).self) { group in
             for (owner, runtime) in waiting {
@@ -2717,6 +2726,7 @@ final class SessionListViewModel {
             var result: (pending: [HermesSessionOwner: [BotJSON]], unsupported: Bool) = ([:], false)
             var failed: Set<HermesSessionOwner> = []
             for await answer in group {
+                if current() { dropOutdatedHermesApproval(of: answer.owner, pending: answer.pending, unsupported: answer.unsupported) }
                 result.unsupported = result.unsupported || answer.unsupported
                 if let pending = answer.pending { result.pending[answer.owner, default: []] += pending }
                 else { failed.insert(answer.owner) }

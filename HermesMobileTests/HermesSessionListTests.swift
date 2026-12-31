@@ -871,24 +871,27 @@ extension SessionListViewModel {
         await waitUntil("the slow check answered") { described() == ["push", "slow"] }
     }
 
-    func testARefusedApprovalLookupInOneProfileEndsEveryDescription() async {
+    func testARefusedApprovalLookupEndsEveryDescriptionWhileOthersArePending() async {
         let wire = HermesSessionListWire()
         wire.speaksCanonicalProtocol = true
-        wire.pages = ["default": [0: page([HermesSessionRow(id: "push")])], "research": [0: page([HermesSessionRow(id: "ask")])]]
-        wire.activeByProfile = ["default": [live("push", "waiting", runtime: "push")]]
-        wire.approvals["push"] = [.object(["request_id": .string("r1"), "description": .string("recursive delete")])]
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "push"), HermesSessionRow(id: "ask")])],
+                      "research": [0: page([HermesSessionRow(id: "clean")])]]
+        wire.activeByProfile = ["default": [live("push", "waiting", runtime: "push")], "research": [live("clean", "waiting", runtime: "clean")]]
+        for key in ["push", "clean"] {
+            wire.approvals[key] = [.object(["request_id": .string(key), "description": .string("recursive delete")])]
+        }
         let list = makeList(wire)
         defer { list.closeHermes() }
         func previews() -> [SessionApprovalPreview] { list.sessions.compactMap(list.approvalPreview) }
         await list.openHermes()
         await list.showAllHermesProfiles()
-        await waitUntil("described") { previews() == [.action(.deleteRecursively)] }
+        await waitUntil("described") { previews() == [.action(.deleteRecursively), .action(.deleteRecursively)] }
 
         wire.holdsApprovals = true
         wire.unsupportedApprovals = ["ask"]
-        wire.activeByProfile["research"] = [live("ask", "waiting", runtime: "ask")]
+        wire.activeByProfile["default"]?.append(live("ask", "waiting", runtime: "ask"))
         wire.emit("sessions.changed")
-        await waitUntil("research refused with the other lookup parked") { previews().isEmpty }
+        await waitUntil("one refused with the others parked") { previews().isEmpty }
         wire.release()
         for _ in 0..<10 { await Task.yield() }
         XCTAssertEqual(previews(), [])
