@@ -15,10 +15,12 @@ struct HermesSessionReference: Hashable {
     private static let bareCharacters = "A-Za-z0-9._:@%+/=-"
     private static let token = try! NSRegularExpression(
         pattern: "(?<![A-Za-z0-9_/=&?%#+@-])(?<!\\]\\()@session:"
-            + "(?:`([^`\\n]+)`|\"([^\"\\n]+)\"|'([^'\\n]+)'|([\(bareCharacters)]*[A-Za-z0-9_%+=-]))"
+            + "(?:`([^`\\n]+)`|\"([^\"\\n]+)\"|'([^'\\n]+)'|([\(bareCharacters)]*[A-Za-z0-9_%+=-])(?![A-Za-z0-9_%+=/-]))"
     )
 
-    private static let markdownLink = try! NSRegularExpression(pattern: "\\[[^\\]\\n]*\\]\\([^)\\n]*\\)")
+    private static let markdownLink = try! NSRegularExpression(
+        pattern: "\\[(?:[^\\[\\]\\n]|\\[[^\\[\\]\\n]*\\])*\\](?:\\([^)\\n]*\\)|\\[[^\\]\\n]*\\])"
+    )
 
     init(profile: String?, key: String) {
         self.profile = profile
@@ -196,6 +198,7 @@ final class HermesSessionReferences {
     @ObservationIgnored private var recents: [HermesSessionRow]?
     @ObservationIgnored private var recentsLoad: Task<[HermesSessionRow]?, Never>?
     @ObservationIgnored private var pending: [String] = []
+    @ObservationIgnored private var unread: Set<String> = []
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var searchGeneration = 0
     @ObservationIgnored private var connectionEpoch: Int?
@@ -232,6 +235,8 @@ final class HermesSessionReferences {
         if let connectionEpoch, connectionEpoch != self.connectionEpoch {
             refreshes = self.connectionEpoch != nil && !resolved.isEmpty
             self.connectionEpoch = connectionEpoch
+            pending += unread.subtracting(pending)
+            unread = []
         }
         for reference in references where (reference.profile ?? profile) == profile {
             guard resolved[reference.key] == nil, !pending.contains(reference.key) else { continue }
@@ -296,9 +301,12 @@ final class HermesSessionReferences {
             learn(card)
             resolved[reference.key] = .card(lineageRoot: card.lineageRoot)
             if let index = recents?.firstIndex(where: { $0.identity == card.lineageRoot }) { recents?[index].title = card.title }
+            found.cards = found.cards.map { $0.lineageRoot == card.lineageRoot ? cards[card.lineageRoot] ?? card : $0 }
+                .map { $0.distinguished(among: cards.values) }
         } else {
             resolved[reference.key] = .unavailable
             recents?.removeAll { $0.id == reference.key || $0.identity == reference.key }
+            found.cards.removeAll { $0.key == reference.key || $0.lineageRoot == reference.key }
         }
         publish()
         return session
@@ -323,6 +331,7 @@ final class HermesSessionReferences {
     private func resolvePending(_ key: String) async {
         _ = try? await lookUp(HermesSessionReference(profile: profile, key: key))
         pending.removeAll { $0 == key }
+        if resolved[key] == nil { unread.insert(key) }
     }
 
     private func resolveKnown() {
@@ -370,12 +379,14 @@ final class HermesSessionReferences {
             $0.row.belongs(to: profile) && !listed.contains($0.row.identity) && card(for: $0.row, matching: query) != nil
         }
         var visible: [HermesSessionRow] = []
-        for match in matches.prefix(Self.matchLimit) {
+        var reads = 0
+        for match in matches where visible.count < Self.matchLimit {
             var row = match.row
             if match.role != nil {
-                guard !Task.isCancelled,
-                      let own = try? await HermesSessionLookup.ownRow(row.id, profile: profile, on: wire),
-                      own.hidden != true else { continue }
+                guard !Task.isCancelled, reads < Self.matchLimit else { continue }
+                reads += 1
+                guard let own = try? await HermesSessionLookup.ownRow(row.id, profile: profile, on: wire),
+                      own.hidden != true, own.archived != true else { continue }
                 row.cwd = own.cwd
             }
             visible.append(row)

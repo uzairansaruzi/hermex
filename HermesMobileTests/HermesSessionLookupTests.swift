@@ -11,10 +11,10 @@ import XCTest
     }
 
     private func row(_ id: String, _ profile: String, title: String? = "Plan", parent: String? = nil,
-                     endReason: String? = nil, hidden: Bool = false, delegatedFrom: String? = nil) -> BotJSON {
+                     endReason: String? = nil, hidden: Bool = false, archived: Bool = false, delegatedFrom: String? = nil) -> BotJSON {
         .object(["id": .string(id), "source": .string("tui"), "title": title.map(BotJSON.string) ?? .null,
                  "parent_session_id": parent.map(BotJSON.string) ?? .null, "end_reason": endReason.map(BotJSON.string) ?? .null,
-                 "hidden": .bool(hidden), "archived": .bool(false), "profile": .string(profile),
+                 "hidden": .bool(hidden), "archived": .bool(archived), "profile": .string(profile),
                  "is_default_profile": .bool(profile == "default"),
                  "model_config": delegatedFrom.map { BotJSON.string(#"{"_delegate_from": "\#($0)"}"#) } ?? .null])
     }
@@ -259,7 +259,7 @@ import XCTest
         XCTAssertEqual(references.catalog.entry(for: reference)?.label, "After")
     }
 
-    func testAListLoadedBeforeARenameNeverBringsTheOldTitleBack() async throws {
+    func testAListLoadedBeforeARenameOrDeletionNeverBringsTheOldSessionBack() async throws {
         let wire = LookupWire()
         wire.recents = [HermesSessionRow(id: "a", title: "Route old")]
         wire.rows = ["research": ["a": row("a", "research", title: "Route new")]]
@@ -269,29 +269,34 @@ import XCTest
 
         _ = try await references.lookUp(reference)
         await references.search("route")
-
         XCTAssertEqual(references.matches(for: "route").map(\.title), ["Route new"])
         XCTAssertEqual(references.catalog.entry(for: reference)?.label, "Route new")
+
+        wire.rows = [:]
+        _ = try await references.lookUp(reference)
+        XCTAssertEqual(references.matches(for: "route"), [], "A shown suggestion goes once its Session is gone")
     }
 
-    func testAMessageHitIsOfferedOnlyOnceItsRowShowsItIsNotHidden() async throws {
+    func testMessageHitsAreConfirmedWithinALimitThatNeverCostsATitleHit() async throws {
         let wire = LookupWire()
         wire.recents = []
-        wire.found = try JSONDecoder().decode(HermesSessionSearch.self, from: Data(#"""
-        {"results": [
-          {"session_id": "secret", "title": "Offline notes", "role": "user", "snippet": "offline", "profile": "research"},
-          {"session_id": "older", "title": "Offline cache", "role": "user", "snippet": "offline", "profile": "research"},
-          {"session_id": "titled", "title": "Going offline", "role": null, "profile": "research"},
-          {"session_id": "body", "title": "Colors", "role": "user", "snippet": "offline", "profile": "research"}
-        ]}
-        """#.utf8)).results
-        wire.rows = ["research": ["secret": row("secret", "research", hidden: true), "older": row("older", "research")]]
+        let hits = ["older", "h1", "h2", "h3", "h4", "late"].map {
+            #"{"session_id": "\#($0)", "title": "Offline \#($0)", "role": "user", "snippet": "offline", "profile": "research"}"#
+        }
+        let body = #"{"session_id": "body", "title": "Colors", "role": "user", "snippet": "offline", "profile": "research"}"#
+        let titled = #"{"session_id": "titled", "title": "Going offline", "role": null, "profile": "research"}"#
+        wire.found = try JSONDecoder().decode(
+            HermesSessionSearch.self, from: Data("{\"results\": [\(([body] + hits + [titled]).joined(separator: ","))]}".utf8)
+        ).results
+        wire.rows = ["research": ["older": row("older", "research"), "late": row("late", "research"),
+                                  "h1": row("h1", "research", hidden: true), "h2": row("h2", "research", hidden: true),
+                                  "h3": row("h3", "research", hidden: true), "h4": row("h4", "research", archived: true)]]
         let references = references(on: wire)
 
         await references.search("off")
 
         XCTAssertEqual(references.matches(for: "off").map(\.key), ["older", "titled"])
-        XCTAssertEqual(wire.reads, ["research/secret", "research/older"])
+        XCTAssertEqual(wire.reads.count, 5)
     }
 
     func testAFailedReadLeavesAReferenceUndecidedAndIsTriedAgain() async {
@@ -304,7 +309,7 @@ import XCTest
         XCTAssertNil(references.catalog.entry(for: reference))
 
         wire.failures = [:]
-        await references.resolve([reference])?.value
+        await references.resolve([], connectionEpoch: 2)?.value
         XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, true)
     }
 

@@ -40,7 +40,7 @@ Lives in: `HermesMobile/Features/Chat/ChatComposerView.swift`
 hits, without leaving hidden Sessions out of them. One recent page of `GET /api/sessions` supplies
 folders and names two Sessions with the same title apart. An older Session whose title matches but
 that arrives as a message hit is read once with `GET /api/sessions/{id}`, at most five per search,
-and offered only if that row isn't hidden. Dropping those hits instead would lose older Sessions
+and offered only if that row is neither hidden nor archived. Dropping those hits instead would lose older Sessions
 whose title word also appears in their messages. Rows that match only in a message are dropped, or
 typing a file name would push Files out of the panel.
 

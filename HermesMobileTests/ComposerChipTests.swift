@@ -74,7 +74,7 @@ final class ComposerChipTokenizerTests: XCTestCase {
         let catalog = ComposerChipCatalog(skills: [], sessions: sessions)
         let text = """
         See (@session:default/abc_1), @session:abc_1. and @session:`default/abc_1`!
-        `@session:default/abc_1` [x](@session:default/abc_1) [@session:abc_1](https://a.example) https://a.example/@session:default/abc_1
+        `@session:default/abc_1` [x](@session:default/abc_1) [@session:abc_1](https://a.example) [see [prior] @session:abc_1](https://a.example) [@session:abc_1][ref] @session:abc_1/ https://a.example/@session:default/abc_1
         ```
         @session:default/abc_1
         ```

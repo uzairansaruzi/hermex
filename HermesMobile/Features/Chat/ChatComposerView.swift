@@ -470,7 +470,7 @@ struct MessageComposerView: View {
 
     private func applySessionCompletion(_ card: HermesSessionCard) {
         guard let trigger = fileTrigger, let sessionReferences,
-              sessionReferences.matches(for: trigger.query).contains(where: { $0.key == card.key }) else { return }
+              let card = sessionReferences.matches(for: trigger.query).first(where: { $0.id == card.id }) else { return }
         let completed = trigger.applying(sessionReferences.reference(to: card).source + " ", to: draftMessage)
         editDraft(completed.draft)
         composerSelection = composerSelection.moved(to: completed.selection)
