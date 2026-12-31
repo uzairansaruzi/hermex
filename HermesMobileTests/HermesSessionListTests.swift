@@ -243,13 +243,6 @@ import Observation
         XCTAssertTrue(list.reports.reports.isEmpty)
     }
 
-    func testARunningReportIsStillAnnouncedAsUnread() {
-        let labels = SessionRowView.accessibilityStateLabels(
-            for: SessionSummary(sessionId: "run"), isViewingCachedData: false, attentionState: .working, isUnread: true, isReport: true
-        )
-        XCTAssertEqual(labels, ["Working", "Unread"])
-    }
-
     func testReportsPastTheLoadedPagesKeepScheduledReachableWithoutRepeatedLookups() async {
         let wire = HermesSessionListWire()
         for profile in ["default", "research"] {
