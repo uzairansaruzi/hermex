@@ -250,13 +250,8 @@ protocol KanbanSocket: BotSocket {
 
 extension NativeBotSocket: KanbanSocket {
     func ping() async throws {
-        let task = task
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                task.sendPing { error in
-                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                }
-            }
+            try await firstPingAnswer(from: task.sendPing)
         } catch {
             if let status = (task.response as? HTTPURLResponse)?.statusCode, let refusal = BotFailure(upgradeStatus: status) {
                 throw refusal

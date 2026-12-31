@@ -34,6 +34,12 @@ Every connect mints a fresh single-use ticket on the Board's `HermesConnection`,
 
 Lives in: `HermesMobile/Networking/Hermes/HermesKanbanClient.swift`
 
+## Count only the first answer to a ping
+
+`URLSessionWebSocketTask.sendPing` can call one ping's handler twice. When a host drops a socket with several pings outstanding, iOS 27.3 sometimes reports `ECONNABORTED` to each of them two times. More than one can be outstanding here, because a frame clears `awaitingPong` before the pong arrives. Resuming a continuation a second time traps, so `NativeBotSocket.ping()` and `NativeRFBSocket.ping()` both go through `firstPingAnswer(from:)`, which hands the continuation to the first answer under a lock and ignores the rest.
+
+Lives in: `HermesMobile/Networking/Hermes/HermesGateway.swift`, `HermesMobile/Networking/Hermes/HermesKanbanClient.swift`, `HermesMobile/Networking/Screen/RFBClient.swift`
+
 ## Offer no subprotocol on the events socket
 
 `HermesREST.kanbanEventsUpgrade` builds the upgrade on the `ws`/`wss` URL matching the address's scheme and offers no subprotocol, because the host accepts without echoing one (#1045). The pass goes in the query instead, a ticket as `?ticket=` or a page token as `?token=`. The host pins the socket to `board` and sends only events after `since`.

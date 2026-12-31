@@ -270,6 +270,20 @@ import XCTest
         }
     }
 
+    func testAPingAnsweredTwiceKeepsTheFirstAnswer() async throws {
+        try await firstPingAnswer { answer in
+            answer(nil)
+            answer(URLError(.networkConnectionLost))
+        }
+        do {
+            try await firstPingAnswer { answer in
+                answer(URLError(.networkConnectionLost))
+                answer(nil)
+            }
+            XCTFail("Expected the dropped socket's error")
+        } catch { XCTAssertEqual((error as? URLError)?.code, .networkConnectionLost) }
+    }
+
     func testAHostSocketRefusesARedirect() async throws {
         let other = try await BotHandshakeListener { _ in "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
         defer { other.cancel() }
