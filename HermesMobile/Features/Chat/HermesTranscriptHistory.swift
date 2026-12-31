@@ -30,6 +30,11 @@ struct HermesTranscriptHistory: Equatable {
         return rows + page.dropFirst()
     }
 
+    func rowsAfterNewest(in page: [BotJSON]) -> [BotJSON]? {
+        guard let newest = rows.last.flatMap(Self.id), let index = page.lastIndex(where: { Self.id($0) == newest }) else { return nil }
+        return Array(page[(index + 1)...])
+    }
+
     mutating func mergeNewest(_ fresh: [BotJSON], reachedStart: Bool) {
         isPartial = !reachedStart && fresh.count < HermesREST.transcriptPageSize
         var seen = Set<Int>()

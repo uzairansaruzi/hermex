@@ -130,7 +130,10 @@ import XCTest
         defer { model.suspendStreamForBackground() }
         XCTAssertEqual(tray.identifiers.count, 2)
 
+        let cleared = expectation(description: "the older result was checked against the newest rows")
+        tray.onRemove = { cleared.fulfill() }
         while await turn.loadOlderHistory() {}
+        await fulfillment(of: [cleared], timeout: 5)
         XCTAssertEqual(tray.identifiers, ["waiting in another process"])
     }
 

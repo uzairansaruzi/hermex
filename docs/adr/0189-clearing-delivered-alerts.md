@@ -16,7 +16,9 @@ The push carries no send time, so the phone compares its own delivery time with 
 
 Attaching isn't reading. A continuous reattach replays only the events of the phone's own gateway and keeps the old rows, so a reply written by another process would be missing from the chat. A reset therefore drops the evidence of the last read, and the chat clears nothing until history is read again, usually when a replayed or live turn finishes. Keeping the old date isn't safe: the clock can go back and forward again while the app is suspended, and rows written meanwhile can reuse a tool call ID. An empty transcript proves nothing either: a missing session also answers with no rows.
 
-The last read may not have reached the result of an old request, so its alert can still be waiting when the user scrolls back. The first older page loaded after a reset therefore reads the newest rows again before it settles anything (`needsReadToSettleAlerts`). That costs one refresh per reconnect, only when the user scrolls back and only for a server with a push pairing. The scan for finished calls also runs only with a pairing.
+The last read may not have reached the result of an old request, so its alert can still be waiting when an older page loads after a reset, usually because the user scrolled back. If that page holds a finished call and the server has a push pairing, the coordinator reads the newest page once more (`settleAlerts(afterPrepending:)`). It keeps the rows after the newest loaded one as evidence only: they can show that an ID was reused, but they aren't displayed, move nothing on screen and mark no reply as read. If that page doesn't contain the newest loaded row, the chat has a gap or was rewound, and nothing clears. The evidence serves later pages until the next reset.
+
+The scan for finished calls runs only with a pairing.
 
 The phone's clock can change while a chat is open. If it goes back, an alert that arrives later can look older than the read. `HistoryReadStart` keeps a monotonic instant beside the date and, for each alert, uses the earlier of the recorded date and the same moment on the current clock.
 

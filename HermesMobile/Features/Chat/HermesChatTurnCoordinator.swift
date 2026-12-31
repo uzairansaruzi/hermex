@@ -192,6 +192,8 @@ struct HermesLostTurn: Equatable {
     private(set) var readMark: PushReadMark?
     @ObservationIgnored private let pushAlerts: DeliveredPushAlerts?
     @ObservationIgnored private var newestReadBeganAt: HistoryReadStart?
+    @ObservationIgnored private var unshownRows: (rows: [BotJSON], beganAt: HistoryReadStart)?
+    @ObservationIgnored private var unshownRowsRead: Task<Void, Never>?
 
     init(engine: HermesConversation, botChatRoot: String? = nil, lineageRoot: String? = nil,
          openedBot: BotProfile? = nil,
@@ -1084,16 +1086,32 @@ struct HermesLostTurn: Equatable {
     }
 
     private func settleAlertsFromHistory() {
-        guard historyFailure == nil, !history.rows.isEmpty, let newestReadBeganAt, let key = engine.storedKey else { return }
+        guard historyFailure == nil, !history.rows.isEmpty, let key = engine.storedKey,
+              let beganAt = newestReadBeganAt ?? unshownRows?.beganAt else { return }
         let profile = engine.target.profile
-        readMark = PushReadMark(server: engine.server, profile: profile, sessionID: key, through: newestReadBeganAt)
+        if newestReadBeganAt != nil {
+            readMark = PushReadMark(server: engine.server, profile: profile, sessionID: key, through: beganAt)
+        }
+        let unshown = newestReadBeganAt == nil ? unshownRows?.rows ?? [] : []
         pushAlerts?.clearRequests(server: engine.server, profile: profile, sessionID: key,
-                                  finished: HermesTranscriptProjection.finishedCallIDs(history.rows),
-                                  by: newestReadBeganAt, stillOpen: Set(requests.open.map(\.method)))
+                                  finished: HermesTranscriptProjection.finishedCallIDs(history.rows + unshown),
+                                  by: beganAt, stillOpen: Set(requests.open.map(\.method)))
     }
 
-    private var needsReadToSettleAlerts: Bool {
-        newestReadBeganAt == nil && pushAlerts?.isPaired(with: engine.server) == true
+    private func settleAlerts(afterPrepending page: [BotJSON]) {
+        settleAlertsFromHistory()
+        guard newestReadBeganAt == nil, unshownRows == nil, unshownRowsRead == nil,
+              pushAlerts?.isPaired(with: engine.server) == true,
+              !HermesTranscriptProjection.finishedCallIDs(page).isEmpty else { return }
+        let attempt = engine.generation, beganAt = HistoryReadStart.now
+        unshownRowsRead = Task { [weak self] in
+            let newest = try? await self?.page(at: 0, attempt: attempt)
+            guard let self, !Task.isCancelled, attempt == self.engine.generation else { return }
+            self.unshownRowsRead = nil
+            guard let newest, let unshown = self.history.rowsAfterNewest(in: newest) else { return }
+            self.unshownRows = (unshown, beganAt)
+            self.settleAlertsFromHistory()
+        }
     }
 
     private func ensureTurn() {
@@ -1703,7 +1721,7 @@ struct HermesLostTurn: Equatable {
         guard history.hasOlder, engine.connectionState == .connected else { return false }
         let attempt = engine.generation, turns = turnsStarted
         do {
-            if historyRead.turns != turns || !isIdle || history.needsRecount || needsReadToSettleAlerts {
+            if historyRead.turns != turns || !isIdle || history.needsRecount {
                 let beganAt = HistoryReadStart.now
                 let fresh = try await newestRows(attempt: attempt)
                 if turns == turnsStarted, isIdle {
@@ -1730,7 +1748,7 @@ struct HermesLostTurn: Equatable {
                 if turnToolIDs.count != previous { syncBotWorkSummary() }
             }
             delegate?.hermesPrependHistory(historyTranscript())
-            settleAlertsFromHistory()
+            settleAlerts(afterPrepending: page)
             return added
         } catch {
             if attempt == engine.generation, !Task.isCancelled {
@@ -2045,6 +2063,9 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
     func conversationDidReset() {
         readMark = nil
         newestReadBeganAt = nil
+        unshownRows = nil
+        unshownRowsRead?.cancel()
+        unshownRowsRead = nil
         resetAttachmentTransfer()
         endCompaction()
         delegate?.hermesFinishSpeech()
