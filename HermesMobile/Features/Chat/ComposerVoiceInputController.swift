@@ -29,8 +29,12 @@ struct ComposerVoiceRecording {
 
 struct ComposerFailedTake {
     let recording: ComposerVoiceRecording
-    var reason: String?
+    let reason: String
     var isRetrying = false
+}
+
+private enum ComposerTakeRetry {
+    case unavailable, onDeviceOnly, available
 }
 
 @MainActor
@@ -243,12 +247,13 @@ final class ComposerVoiceInputController {
         draftState: @escaping () -> ComposerVoiceDraftState,
         updateDraft: @escaping (ComposerVoiceDraftUpdate) -> Void
     ) {
-        guard state == .idle, transcriptionTask == nil, let recording = failedTake?.recording else { return }
+        guard state == .idle, transcriptionTask == nil, var take = failedTake else { return }
         dismissError()
         self.draftState = draftState
         self.updateDraft = updateDraft
-        failedTake = ComposerFailedTake(recording: recording, isRetrying: true)
-        beginTranscription(of: recording)
+        take.isRetrying = true
+        failedTake = take
+        beginTranscription(of: take.recording)
     }
 
     func discardFailedTake() {
@@ -572,7 +577,7 @@ final class ComposerVoiceInputController {
             if let retiredConnection {
                 await fallbackFromServerFailure(
                     of: recording, transcriptionID: transcriptionID,
-                    message: retiredConnection.localizedDescription, canRetry: false
+                    message: retiredConnection.localizedDescription, retry: .unavailable
                 )
                 return
             }
@@ -592,7 +597,7 @@ final class ComposerVoiceInputController {
         }
 
         let failure: String
-        var canRetry = true
+        var retry = ComposerTakeRetry.available
         do {
             guard let audioData = try Self.loadServerRecordingForUpload(
                 fileSize: fileSize,
@@ -609,15 +614,19 @@ final class ComposerVoiceInputController {
                 return
             }
             failure = response.error ?? String(localized: "Transcription returned no text.")
-            canRetry = response.error != nil
+            if response.error == nil { retry = .unavailable }
         } catch {
             await waitUntilResumed()
             guard isActiveTranscription(transcriptionID) else { return }
             failure = error.localizedDescription
-            if case BotFailure.stale = error { canRetry = false }
+            switch error {
+            case BotFailure.stale: retry = .unavailable
+            case CocoaError.fileReadTooLarge: retry = .onDeviceOnly
+            default: break
+            }
         }
         await fallbackFromServerFailure(
-            of: recording, transcriptionID: transcriptionID, message: failure, canRetry: canRetry
+            of: recording, transcriptionID: transcriptionID, message: failure, retry: retry
         )
     }
 
@@ -625,7 +634,7 @@ final class ComposerVoiceInputController {
         of recording: ComposerVoiceRecording,
         transcriptionID: UUID,
         message: String,
-        canRetry: Bool
+        retry: ComposerTakeRetry
     ) async {
         guard ComposerSTTProviderPolicy.fallbackProvider(
             after: .server,
@@ -635,7 +644,7 @@ final class ComposerVoiceInputController {
         ) == .onDevice,
               let speechRecognizer = onDeviceSpeechRecognizerForRecording()
         else {
-            failTranscription(of: recording, message: message, retryReason: canRetry ? message : nil)
+            failTranscription(of: recording, message: message, retryReason: retry == .available ? message : nil)
             return
         }
 
@@ -645,7 +654,7 @@ final class ComposerVoiceInputController {
             failTranscription(
                 of: recording, message: Self.speechAuthorizationMessage(for: speechStatus),
                 denied: speechStatus == .denied ? .speechRecognition : nil,
-                retryReason: canRetry ? message : nil
+                retryReason: retry == .available ? message : nil
             )
             return
         }
@@ -665,7 +674,7 @@ final class ComposerVoiceInputController {
             guard isActiveTranscription(transcriptionID) else { return }
             fallbackFailure = error.localizedDescription
         }
-        failTranscription(of: recording, message: fallbackFailure, retryReason: canRetry ? message : nil)
+        failTranscription(of: recording, message: fallbackFailure, retryReason: retry == .unavailable ? nil : message)
     }
 
     private func failTranscription(

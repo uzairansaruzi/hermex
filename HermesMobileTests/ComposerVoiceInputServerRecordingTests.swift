@@ -304,9 +304,27 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
             await fulfillment(of: [host.returned], timeout: 2)
             await Task.yield()
             XCTAssertEqual(controller.failedTake?.isRetrying, exit.keepsTake ? false : nil)
+            XCTAssertEqual(controller.failedTake?.reason, exit.keepsTake ? "Offline" : nil)
             XCTAssertEqual(FileManager.default.fileExists(atPath: recorder.url.path), exit.keepsTake)
             controller.leaveComposer()
         }
+    }
+
+    func testATakeTooLargeForItsOnlyProviderOffersNoRetry() async throws {
+        let recorder = DictationTestRecorder()
+        let controller = makeController(recorder)
+        controller.transcribe = { _, _ in
+            XCTFail("An oversized take must not upload")
+            return TranscribeResponse(ok: true, transcript: "", error: nil)
+        }
+        await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
+        let file = try FileHandle(forWritingTo: recorder.url)
+        try file.truncate(atOffset: UInt64(ComposerVoiceInputController.maximumServerRecordingUploadBytes) + 1)
+        try file.close()
+        await finishRecording(controller)
+        XCTAssertNil(controller.failedTake)
+        XCTAssertNotNil(controller.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
     func testOnlyACaptureThatStartsReplacesTheFailedTake() async {

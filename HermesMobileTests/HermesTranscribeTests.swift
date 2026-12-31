@@ -83,11 +83,10 @@ import XCTest
         }
     }
 
-    func testAKeptRecordingNeverUploadsAfterItsSignInIsRemoved() async throws {
+    func testARecordingNeverUploadsAfterItsSignInIsRemoved() async throws {
         let (transcribe, connections) = transcriber { request in
-            request.url?.path == "/api/audio/transcribe" ? .json(500, .object(["detail": .string("boom")])) : nil
+            request.url?.path == "/api/audio/transcribe" ? .json(200, .object(["ok": .bool(true)])) : nil
         }
-        _ = try await transcribe(Data("clip".utf8), "dictation.m4a")
         connections.retire(server: server)
 
         do {
@@ -96,7 +95,7 @@ import XCTest
         } catch {
             XCTAssertEqual(error as? BotFailure, .stale)
         }
-        XCTAssertEqual(HermesHostFixture.count("/api/audio/transcribe"), 1)
+        XCTAssertEqual(HermesHostFixture.count("/api/audio/transcribe"), 0)
     }
 
     func testLiveDictationStreamsToTheChatsProfileWithoutReadingVoiceConfig() async throws {

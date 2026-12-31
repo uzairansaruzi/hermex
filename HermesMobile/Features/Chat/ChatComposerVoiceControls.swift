@@ -103,38 +103,21 @@ struct ComposerFailedTakeStrip: View {
     let onRetry: () -> Void
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 4))
         VStack(spacing: 6) {
             Divider()
-            layout {
-                status
-                HStack(spacing: 2) {
-                    Button(action: onDiscard) {
-                        Text("Discard")
-                            .foregroundStyle(.appSecondary)
-                            .padding(.horizontal, 8)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    if !take.isRetrying {
-                        Button(action: onRetry) {
-                            Text("Retry")
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.appPrimary)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 34)
-                                .background(Color(.appFillTertiary), in: Capsule())
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .disabled(!canRetry)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    status
+                    HStack(spacing: 2) { actions }.fixedSize()
                 }
-                .font(AppFont.subheadline())
-                .buttonStyle(.plain)
-                .fixedSize()
+                VStack(alignment: .trailing, spacing: 4) {
+                    status
+                    HStack(spacing: 2) { actions }.fixedSize()
+                }
+                VStack(alignment: .trailing, spacing: 4) {
+                    status
+                    actions
+                }
             }
         }
         .padding(.leading, 16)
@@ -142,22 +125,52 @@ struct ComposerFailedTakeStrip: View {
         .padding(.bottom, 6)
     }
 
+    @ViewBuilder private var actions: some View {
+        Button(action: onDiscard) {
+            Text("Discard")
+                .font(AppFont.subheadline())
+                .foregroundStyle(.appSecondary)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        if !take.isRetrying {
+            Button(action: onRetry) {
+                Text("Retry")
+                    .font(AppFont.subheadline(weight: .semibold))
+                    .foregroundStyle(.appPrimary)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 34)
+                    .background(Color(.appFillTertiary), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canRetry)
+        }
+    }
+
     private var status: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(AppFont.subheadline())
                 .foregroundStyle(.appPrimary)
-            Text(verbatim: [AudioDurationFormatter.string(from: duration), take.reason]
-                .compactMap { $0 }.joined(separator: " · "))
+            Text(verbatim: detail(length: AudioDurationFormatter.string(from: duration), separator: " · "))
                 .font(AppFont.footnote().monospacedDigit())
                 .foregroundStyle(.appSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(Text(verbatim: [spokenDescription, take.reason].compactMap { $0 }.joined(separator: ". ")))
+        .accessibilityValue(Text(verbatim: detail(length: spokenLength, separator: ". ")))
+    }
+
+    private func detail(length: String, separator: String) -> String {
+        take.isRetrying ? length : length + separator + take.reason
     }
 
     private var title: LocalizedStringKey {
@@ -166,7 +179,7 @@ struct ComposerFailedTakeStrip: View {
 
     private var duration: TimeInterval { take.recording.duration }
 
-    private var spokenDescription: String {
+    private var spokenLength: String {
         let length = Duration.seconds(duration.rounded(.down))
             .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
         return String(localized: "Saved voice recording, \(length), not transcribed")

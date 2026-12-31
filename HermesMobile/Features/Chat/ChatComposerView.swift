@@ -319,7 +319,7 @@ struct MessageComposerView: View {
     var canShowStartMark = false
     var uploadsAttachmentsOnSend = false
     var onCancelAttachmentUpload: (() -> Void)?
-    var hermesTranscriber: ComposerTranscriber?
+    var hermesTranscriber: (@MainActor () -> ComposerTranscriber)?
     var hermesLiveTranscriber: ComposerLiveTranscriber?
     var editorPosition: Binding<ComposerEditorPosition?>?
 
@@ -766,6 +766,9 @@ struct MessageComposerView: View {
                 to: position?.selection ?? NSRange(location: (draftMessage as NSString).length, length: 0)
             )
         }
+        .onChange(of: selectedProfileName) { previous, _ in
+            if hermesTranscriber == nil, previous != nil { voiceInput.discardFailedTake() }
+        }
         .onChange(of: isDictating) { _, isDictating in
             if !isDictating { restoreFocusAfterDictation() }
         }
@@ -1142,7 +1145,7 @@ struct MessageComposerView: View {
                 } else if let take = voiceInput.failedTake {
                     ComposerFailedTakeStrip(
                         take: take,
-                        canRetry: !isReadOnly && !isSending,
+                        canRetry: !isReadOnly && !isSending && !isUpdatingConfiguration,
                         onDiscard: voiceInput.discardFailedTake,
                         onRetry: { voiceInput.retryFailedTake(draftState: voiceDraftState, updateDraft: updateVoiceDraft) }
                     )
@@ -1685,7 +1688,10 @@ struct MessageComposerView: View {
         } else if isUploadingAttachment {
             return (String(localized: "Uploading attachment..."), false, nil, nil, onCancelAttachmentUpload, nil, nil)
         } else if let steerFailure {
-            return (steerFailure.message, true, steerFailure.onRetry, nil, nil, nil, nil)
+            return (steerFailure.message, true, {
+                voiceInput.prepareToSubmitDraft()
+                steerFailure.onRetry()
+            }, nil, nil, nil, nil)
         } else if let errorMessage {
             return (errorMessage, true, nil, errorFixPrompt, nil, nil, onDismissError)
         } else if let configurationErrorMessage {
@@ -1916,7 +1922,7 @@ struct MessageComposerView: View {
         guard !voiceNoteRecorder.isRecording, !voiceNoteRecorder.isRequestingPermission else { return }
         voiceNoteRecorder.dismissError()
         if !voiceInput.isListening { ChatAudioPlaybackCenter.shared.active?.interruptPlayback() }
-        voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
+        voiceInput.transcribe = hermesTranscriber?() ?? apiClient?.dictationTranscriber
         voiceInput.transcribeLive = hermesLiveTranscriber
         voiceInput.providerPreference = sttProviderPreference
         restoresFocusAfterDictation = isFocused

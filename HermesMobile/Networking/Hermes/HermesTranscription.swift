@@ -6,11 +6,8 @@ enum HermesTranscription {
     @MainActor static func transcriber(for chat: HermesSessionChat,
                                        connections: HermesConnections? = nil) -> ComposerTranscriber {
         let (saved, server, profile) = (chat.connection, chat.server, chat.target.profile)
-        let connections = connections ?? .shared
-        var opened: HermesConnection?
+        let http = (connections ?? .shared).connection(for: saved, server: server)
         return { audio, _ in
-            let http = opened ?? connections.connection(for: saved, server: server)
-            opened = http
             guard !http.isRetired else { throw BotFailure.stale }
             let address = http.connection.address
             let upload = try await Self.request(audio, profile: profile, base: address)

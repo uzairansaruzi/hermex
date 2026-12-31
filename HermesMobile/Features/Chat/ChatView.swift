@@ -345,7 +345,7 @@ struct ChatView: View {
     let isCronRun: Bool
     let onReplaceHermesSession: ((HermesSessionChat) -> Void)?
     private let waitingShortcut: WaitingShortcutText?
-    private let hermesTranscriber: ComposerTranscriber?
+    private let hermesTranscriber: (@MainActor () -> ComposerTranscriber)?
     private let hermesLiveTranscriber: ComposerLiveTranscriber?
     private let hermesSessionChatID: String?
     let onOpenHermesSessions: ((HermesSessionListEntry) -> Void)?
@@ -500,7 +500,7 @@ struct ChatView: View {
         hermesPreview = preview.isEmpty ? nil : preview
         isCronRun = hermesSession?.isCronRun == true
         self.onReplaceHermesSession = onReplaceHermesSession
-        hermesTranscriber = hermesSession.map { HermesTranscription.transcriber(for: $0) }
+        hermesTranscriber = hermesSession.map { chat in { HermesTranscription.transcriber(for: chat) } }
         hermesLiveTranscriber = hermesSession.map { HermesTranscription.liveTranscriber(for: $0) }
         self.onOpenHermesSessions = onOpenHermesSessions
         self.waitingShortcut = waitingShortcut
