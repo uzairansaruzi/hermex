@@ -109,11 +109,10 @@ import XCTest
         XCTAssertLessThan(through.date, try XCTUnwrap(arrivedWhileLoading))
 
         model.suspendStreamForBackground()
-        XCTAssertNil(turn.readMark)
         await model.reconnectStreamIfNeeded()
         defer { model.suspendStreamForBackground() }
         XCTAssertEqual(turn.engine.connectionState, .connected)
-        XCTAssertEqual(turn.readMark?.through, through, "a replay can't show what another process wrote")
+        XCTAssertNil(turn.readMark, "a replay can't show what another process wrote")
     }
 
     func testAChatWhoseHistoryFailedOrIsGoneIsNotRead() async {

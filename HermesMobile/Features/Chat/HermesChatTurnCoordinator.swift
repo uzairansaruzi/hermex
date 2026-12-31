@@ -2040,6 +2040,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
 
     func conversationDidReset() {
         readMark = nil
+        newestReadBeganAt = nil
         resetAttachmentTransfer()
         endCompaction()
         delegate?.hermesFinishSpeech()

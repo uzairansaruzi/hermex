@@ -14,11 +14,11 @@ Lives in: `HermesMobile/Push/DeliveredPushAlerts.swift`
 
 The push carries no send time, so the phone compares its own delivery time with the moment its newest successful transcript read began (`newestReadBeganAt`). A reply alert delivered before then is about a turn the host had already saved, so the loaded chat includes it. One delivered later may not be, and stays. Using the end of the read instead would clear a reply that arrived during it.
 
-Attaching isn't reading. A continuous reattach replays only the events of the phone's own gateway and keeps the old rows, so a reply written by another process would be missing from the chat. The mark then keeps its old date until history is read again, usually when a replayed or live turn finishes. An empty transcript proves nothing either: a missing session also answers with no rows.
+Attaching isn't reading. A continuous reattach replays only the events of the phone's own gateway and keeps the old rows, so a reply written by another process would be missing from the chat. A reset therefore drops the evidence of the last read, and the chat clears nothing until history is read again, usually when a replayed or live turn finishes. Keeping the old date would gain nothing, because that read already cleared every alert it could. An empty transcript proves nothing either: a missing session also answers with no rows.
 
-The mark can outlive a change to the phone's clock. If the clock goes back, an alert that arrives later can look older than the read. `HistoryReadStart` keeps a monotonic instant beside the date and, for each alert, uses the earlier of the recorded date and the same moment on the current clock.
+The phone's clock can change while a chat is open. If it goes back, an alert that arrives later can look older than the read. `HistoryReadStart` keeps a monotonic instant beside the date and, for each alert, uses the earlier of the recorded date and the same moment on the current clock.
 
-`HermesChatTurnCoordinator.readMark` is dropped on leaving. `PushPresenceModifier` acts on it only while the chat is visible, the scene active and the app unlocked. Only `reply` alerts count as read. A `turn_error` stays.
+`HermesChatTurnCoordinator.readMark` is dropped with it. `PushPresenceModifier` acts on it only while the chat is visible, the scene active and the app unlocked. Only `reply` alerts count as read. A `turn_error` stays.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Push/PushNotificationRouter.swift`
 
