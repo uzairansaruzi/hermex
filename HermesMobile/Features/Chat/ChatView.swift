@@ -625,7 +625,7 @@ struct ChatView: View {
             sessionReferences: viewModel.sessionReferences,
             onOpenSessionReference: openSessionReference,
             offersGitReferences: viewModel.offersGitReferences,
-            checkGitReferences: isHermesSession ? { await viewModel.checkGitReferences() } : nil,
+            checkGitReferences: viewModel.canCheckGitReferences ? { await viewModel.checkGitReferences() } : nil,
             filePathSearch: viewModel.filePathSearch,
             uploadAttachmentErrorMessage: viewModel.uploadAttachmentErrorMessage,
             steerFailure: viewModel.steerFailureMessage.map { message in

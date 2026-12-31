@@ -4846,6 +4846,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private(set) var offersGitReferences = false
+    var canCheckGitReferences: Bool { hermesTurn?.engine.connectionState == .connected }
 
     func checkGitReferences() async {
         guard let hermesTurn else { return }

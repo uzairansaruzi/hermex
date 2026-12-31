@@ -8,7 +8,7 @@ Hermes expands `@diff` and `@staged` when the turn starts, in the session's own 
 
 `complete.path` with a bare `@` lists both tokens for any local folder, repository or not. It proves that the attached runtime expands them and that its folder is on the host: the shared gateway answers nothing for SSH. `/api/fs/git-root`, asked with the session's folder and Profile, proves the repository. `offersGitReferences` needs both answers, and drops them if the folder or runtime changed meanwhile. The chat's Git controls can't stand in for this, because the shared gateway usually omits `terminal_backend` and they require `local`. Neither request reads a diff or the status.
 
-`ChatViewModel.checkGitReferences` asks once each time the `@` panel opens, not per keystroke. The bare `@` can't share the panel's file request, because the host answers it with tokens and Profiles only. The last answer stays on screen during a new check, and a folder move clears it. Turning off Git Actions in Settings hides the rows and skips the check.
+`ChatViewModel.checkGitReferences` asks once each time the `@` panel opens, not per keystroke, and again if the chat reconnects while the panel is open. The bare `@` can't share the panel's file request, because the host answers it with tokens and Profiles only. The last answer stays on screen during a new check, and a folder move clears it. Turning off Git Actions in Settings hides the rows and skips the check.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Networking/Hermes/HermesGitClient.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 

@@ -1308,6 +1308,14 @@ import SwiftUI
         HermesHostFixture.script { root = .string("/work") }
         await chat.model.checkGitReferences()
         XCTAssertTrue(chat.model.offersGitReferences)
+
+        chat.turn.engine.disconnect(BotFailure.transport)
+        XCTAssertFalse(chat.model.canCheckGitReferences)
+        await chat.model.reconnectStreamIfNeeded()
+        await waitUntil("reattached") { chat.model.canCheckGitReferences }
+        await chat.model.checkGitReferences()
+        XCTAssertTrue(chat.model.offersGitReferences)
+
         chat.host.next("complete.path", .init(result: completions(["@diff": "git diff", "@staged": "staged diff"]), before: [
             event(3, "session.info", ["cwd": .string("/elsewhere")])
         ]))
