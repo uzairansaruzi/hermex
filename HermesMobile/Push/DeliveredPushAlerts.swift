@@ -8,9 +8,9 @@ struct HistoryReadStart: Equatable {
 
     static var now: Self { Self(date: Date(), instant: .now) }
 
-    var clockWentBackSince: Bool {
+    func isAfter(_ delivery: Date) -> Bool {
         let elapsed = (ContinuousClock.now - instant) / .seconds(1)
-        return Date().timeIntervalSince(date) < elapsed - 1
+        return delivery < min(date, Date().addingTimeInterval(-elapsed))
     }
 }
 
@@ -29,8 +29,8 @@ struct DeliveredPushAlert {
 
 struct PushAlertMatch {
     enum Evidence {
-        case repliesRead(through: Date)
-        case callsFinished(Set<String>, by: Date, stillOpen: Set<String>)
+        case repliesRead(through: HistoryReadStart)
+        case callsFinished(Set<String>, by: HistoryReadStart, stillOpen: Set<String>)
     }
 
     static let requestKinds: Set<String> = ["approval", "clarify"]
@@ -52,9 +52,9 @@ struct PushAlertMatch {
     private func isSettled(_ alert: DeliveredPushAlert, kind: String) -> Bool {
         switch evidence {
         case .repliesRead(let through):
-            return kind == "reply" && alert.deliveredAt < through
+            return kind == "reply" && through.isAfter(alert.deliveredAt)
         case .callsFinished(let calls, let finishedBy, let stillOpen):
-            guard Self.requestKinds.contains(kind), !stillOpen.contains(kind), alert.deliveredAt < finishedBy,
+            guard Self.requestKinds.contains(kind), !stillOpen.contains(kind), finishedBy.isAfter(alert.deliveredAt),
                   let eventID = alert.userInfo["event_id"] as? String else { return false }
             return calls.contains { eventID == keys.eventID(kind: kind, sessionID: sessionID, reference: $0) }
         }
@@ -99,19 +99,17 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
     }
 
     func clearReplies(_ mark: PushReadMark) {
-        clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID, .repliesRead(through: mark.through.date), since: mark.through)
+        clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID, .repliesRead(through: mark.through))
     }
 
     func clearRequests(server: URL, profile: String, sessionID: String, finished calls: Set<String>, by read: HistoryReadStart,
                        stillOpen: Set<String>) {
         guard !calls.isEmpty, !PushAlertMatch.requestKinds.isSubset(of: stillOpen) else { return }
-        clear(server: server, profile: profile, sessionID: sessionID, .callsFinished(calls, by: read.date, stillOpen: stillOpen),
-              since: read)
+        clear(server: server, profile: profile, sessionID: sessionID, .callsFinished(calls, by: read, stillOpen: stillOpen))
     }
 
-    private func clear(server: URL, profile: String, sessionID: String, _ evidence: PushAlertMatch.Evidence,
-                       since read: HistoryReadStart) {
-        guard !read.clockWentBackSince, let pairing = pairing(server) else { return }
+    private func clear(server: URL, profile: String, sessionID: String, _ evidence: PushAlertMatch.Evidence) {
+        guard let pairing = pairing(server) else { return }
         let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
         let match = PushAlertMatch(keys: keys, profile: profile, sessionID: sessionID, evidence: evidence)
         store.removeDelivered(where: match.covers)

@@ -41,8 +41,8 @@ import XCTest
         XCTAssertEqual(tray.identifiers, before.filter { $0 != "read" })
     }
 
-    func testAReadFromBeforeTheClockWentBackClearsNothing() throws {
-        tray.alerts = [try alert("arrived after the clock went back", at: Date())]
+    func testAnAlertThatArrivesAfterTheClockWentBackStays() throws {
+        tray.alerts = [try alert("arrived after the clock went back", at: Date(timeIntervalSinceNow: 1))]
         let beforeTheChange = HistoryReadStart(date: Date(timeIntervalSinceNow: 600), instant: .now)
         alerts().clearReplies(PushReadMark(server: server, profile: "default", sessionID: "tip", through: beforeTheChange))
         XCTAssertEqual(tray.identifiers, ["arrived after the clock went back"])

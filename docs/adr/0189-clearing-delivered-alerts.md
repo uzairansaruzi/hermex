@@ -16,7 +16,7 @@ The push carries no send time, so the phone compares its own delivery time with 
 
 Attaching isn't reading. A continuous reattach replays only the events of the phone's own gateway and keeps the old rows, so a reply written by another process would be missing from the chat. The mark then keeps its old date until history is read again, usually when a replayed or live turn finishes. An empty transcript proves nothing either: a missing session also answers with no rows.
 
-The mark can outlive a change to the phone's clock. If the clock goes back, an alert that arrives later can look older than the read. `HistoryReadStart` keeps a monotonic instant beside the date, and a read from before such a change clears nothing until history is read again.
+The mark can outlive a change to the phone's clock. If the clock goes back, an alert that arrives later can look older than the read. `HistoryReadStart` keeps a monotonic instant beside the date and, for each alert, uses the earlier of the recorded date and the same moment on the current clock.
 
 `HermesChatTurnCoordinator.readMark` is dropped on leaving. `PushPresenceModifier` acts on it only while the chat is visible, the scene active and the app unlocked. Only `reply` alerts count as read. A `turn_error` stays.
 
