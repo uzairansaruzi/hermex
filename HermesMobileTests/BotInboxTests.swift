@@ -1063,6 +1063,11 @@ import SwiftUI
 
         wire.sessionKeys = [:]
         await settle(inbox) { $0.liveStatuses == ["a": .waiting, "b": .waiting] }
+
+        wire.roster.append(row("new"))
+        wire.sessionKeys = ["new": ["a-tip"]]
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.liveStatuses == ["b": .waiting] }
     }
 
     func testAGatewaysWaitingBotIsTheProfileThatOwnsTheChat() async throws {

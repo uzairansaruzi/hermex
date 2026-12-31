@@ -703,6 +703,7 @@ import UIKit
             guard hasUnprovenWaits else { return }
             await runtimeOwners.prove(items, owners: BotLiveStatus.ownersByKey(in: profiles), among: profiles.map(\.id), on: client)
             guard current() else { return }
+            runtimeOwners.forgetOutdated(listing: items, among: profiles.map(\.id))
             showProvenStatuses(items)
         } catch {
             guard current() else { return }

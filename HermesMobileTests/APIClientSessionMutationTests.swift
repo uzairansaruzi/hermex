@@ -219,6 +219,7 @@ final class APIClientSessionMutationTests: APIClientTestCase {
             case "/api/sessions/gone": return .json(404, .object(["detail": .string("Session not found")]))
             case "/api/sessions/unused":
                 return .json(503, .object(["detail": .string("Session store is not initialized. Start this profile's gateway to initialize it.")]))
+            case "/api/sessions/unrouted": return .json(404, .object(["detail": .string("No such API endpoint: /api/sessions/unrouted")]))
             case "/api/sessions/corrupt": return .json(503, .object(["detail": .string("Session store is corrupt")]))
             default: return nil
             }
@@ -232,11 +233,13 @@ final class APIClientSessionMutationTests: APIClientTestCase {
         XCTAssertEqual(read, row)
         XCTAssertNil(gone)
         XCTAssertNil(unused, "a Profile never used has no sessions")
-        do {
-            _ = try await client.sessionRow(key: "corrupt", profile: "research")
-            XCTFail("The host couldn't say")
-        } catch {
-            XCTAssertEqual(error as? BotFailure, .rejected(503))
+        for (key, status) in [("corrupt", 503), ("unrouted", 404)] {
+            do {
+                _ = try await client.sessionRow(key: key, profile: "research")
+                XCTFail("The host couldn't say")
+            } catch {
+                XCTAssertEqual(error as? BotFailure, .rejected(status))
+            }
         }
     }
 

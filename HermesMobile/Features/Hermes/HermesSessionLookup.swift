@@ -81,7 +81,7 @@ enum HermesSessionLinkOutcome: Equatable {
         return row.isRoomSession ? .room : .found(row.summary(in: hit.profile))
     }
 
-    fileprivate static func exactRow(_ key: String, profile: String, on wire: any BotTransport) async throws -> BotJSON? {
+    private static func exactRow(_ key: String, profile: String, on wire: any BotTransport) async throws -> BotJSON? {
         guard let row = try await wire.sessionRow(key: key, profile: profile), row["id"].text == key else { return nil }
         return row
     }
@@ -149,7 +149,10 @@ enum HermesSessionLinkOutcome: Equatable {
         let waits = items.compactMap { Self.wait($0, owners: owners) }
         for (owner, waits) in Dictionary(grouping: waits, by: \.owner) {
             let runtimes = waits.compactMap(\.runtime).filter { profilesByRuntime[$0] != owner.profile }
-            guard !runtimes.isEmpty, await Self.isOnly(owner, among: profiles, on: wire), !Task.isCancelled else { continue }
+            guard !runtimes.isEmpty else { continue }
+            let isOnly = await Self.isOnly(owner, among: profiles, on: wire)
+            guard !Task.isCancelled else { return }
+            guard isOnly else { continue }
             for runtime in runtimes { profilesByRuntime[runtime] = owner.profile }
         }
     }
@@ -164,8 +167,7 @@ enum HermesSessionLinkOutcome: Equatable {
         await withTaskGroup(of: Bool.self) { group in
             for profile in Set(profiles) where profile != owner.profile {
                 group.addTask { @MainActor in
-                    do { return try await HermesSessionLookup.exactRow(owner.key, profile: profile, on: wire) == nil }
-                    catch { return false }
+                    do { return try await isAbsent(owner.key, from: profile, on: wire) } catch { return false }
                 }
             }
             for await isAbsent in group where !isAbsent {
@@ -174,5 +176,11 @@ enum HermesSessionLinkOutcome: Equatable {
             }
             return true
         }
+    }
+
+    private static func isAbsent(_ key: String, from profile: String, on wire: any BotTransport) async throws -> Bool {
+        guard let row = try await wire.sessionRow(key: key, profile: profile) else { return true }
+        guard let id = row["id"].text, row["profile"].text == profile else { return false }
+        return id != key && id.hasPrefix(key)
     }
 }

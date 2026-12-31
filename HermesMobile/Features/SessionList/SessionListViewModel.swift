@@ -2509,10 +2509,11 @@ final class SessionListViewModel {
             hermesHasUnprovenWaits = runtimes.hasUnproven(items, owners: owners)
             if hermesHasUnprovenWaits {
                 setHermesStates(hermesStates(runtimes.hidingUnproven(items, owners: owners), rows: owners), of: profiles)
-                let names = await hermesProfileNames(wire)
+                let names = hermesProfiles.isEmpty ? await readHermesProfiles(wire) : hermesProfiles
                 guard current() else { return }
-                if let names { await runtimes.prove(items, owners: owners, among: names, on: wire) }
+                if let names, !names.isEmpty { await runtimes.prove(items, owners: owners, among: names, on: wire) }
                 guard current() else { return }
+                runtimes.forgetOutdated(listing: items, among: hermesProfiles)
                 owners = hermesOwnersByKey(answering: nil)
                 hermesHasUnprovenWaits = runtimes.hasUnproven(items, owners: owners)
             }
@@ -2551,16 +2552,6 @@ final class SessionListViewModel {
             states[owner] = .approval
         }
         return states
-    }
-
-    private func hermesProfileNames(_ wire: any BotTransport) async -> [String]? {
-        guard hermesProfiles.isEmpty else { return hermesProfiles }
-        do {
-            let names = try await wire.call(.profilesList(includeSessions: false))["profiles"].list?.compactMap { $0["name"].text?.nonEmpty }
-            return names?.isEmpty == false ? names : nil
-        } catch {
-            return error as? BotFailure == .rejected(-32601) ? [] : nil
-        }
     }
 
     private func hermesOwnersByKey(answering profile: String?) -> [String: HermesSessionOwner] {

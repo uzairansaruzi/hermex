@@ -700,9 +700,7 @@ extension SessionListViewModel {
         let list = makeList(wire)
 
         await list.openHermes()
-        await waitUntil("states read") { !list.states().isEmpty }
-
-        XCTAssertEqual(list.states(), ["a": .working, "b": .input])
+        await waitUntil("states read") { list.states() == ["a": .working, "b": .input] }
     }
 
     func testWaitingRowsTellApprovalFromInput() async {
@@ -715,8 +713,7 @@ extension SessionListViewModel {
         defer { list.closeHermes() }
 
         await list.openHermes()
-        await waitUntil("states read") { !list.states().isEmpty }
-        XCTAssertEqual(list.states(), ["approve": .input, "ask": .input, "work": .working])
+        await waitUntil("states read") { list.states() == ["approve": .input, "ask": .input, "work": .working] }
 
         wire.holdsApprovals = false
         wire.release()
@@ -854,6 +851,10 @@ extension SessionListViewModel {
 
         wire.pages["research"] = [0: page([])]
         await waitUntil("the twin deleted") { list.states() == ["twin": .input, "ask": .input] }
+
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting", runtime: "runtime-research"), live("ask", "waiting")]
+        await waitUntil("the twin's own run waits") { list.states() == ["ask": .input] }
     }
 
     func testAWaitWhoseOwnerCouldNotBeCheckedShowsOnceTheCheckSucceeds() async {
@@ -868,8 +869,17 @@ extension SessionListViewModel {
         await waitUntil("the failed check repeated") { wire.rowReads.count > 1 }
         XCTAssertEqual(list.states(), [:])
 
-        wire.failingRows = []
-        await waitUntil("the owner proved") { list.states() == ["ask": .input] }
+        for unusable: [String: BotJSON] in [["profile": .string("research")],
+                                            ["id": .string("ask-2"), "profile": .string("default")]] {
+            wire.rowReplies["research"] = .object(unusable)
+            wire.failingRows = []
+            let reads = wire.rowReads.count
+            await waitUntil("the unusable reply repeated") { wire.rowReads.count > reads + 1 }
+            XCTAssertEqual(list.states(), [:])
+        }
+
+        wire.rowReplies["research"] = .object(["id": .string("ask-2"), "profile": .string("research")])
+        await waitUntil("the host matched only a longer id") { list.states() == ["ask": .input] }
     }
 
     func testTheArchivedRowCountsTheListedProfile() async {
@@ -1148,7 +1158,7 @@ extension SessionListViewModel {
         let list = makeList(wire)
         defer { list.closeHermes() }
         await list.openHermes()
-        await waitUntil("states read") { !list.states().isEmpty }
+        await waitUntil("states read") { list.states()["waiting"] == .input }
         func ids(_ rows: [SessionSummary]) -> [String] { rows.compactMap(\.sessionId) }
 
         let groups = list.scheduledSessionGroups(searchText: "", selectedProjectID: nil)
@@ -2080,6 +2090,7 @@ extension SessionListViewModel {
     var activeByProfile: [String: [BotJSON]] = [:]
     var failingActive: Set<String> = []
     var failingRows: Set<String> = []
+    var rowReplies: [String: BotJSON] = [:]
     private(set) var rowReads: [HermesSessionOwner] = []
     var archivedTotals: [String: Int] = [:]
     var approvals: [String: [BotJSON]] = [:]
@@ -2157,6 +2168,7 @@ extension SessionListViewModel {
     override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         rowReads.append(HermesSessionOwner(profile: profile, key: key))
         if failingRows.contains(profile) { throw BotFailure.rejected(500) }
+        if let reply = rowReplies[profile] { return reply }
         let isStored = pages[profile]?.values.contains { $0.rows.contains { $0.id == key } } == true
         return isStored ? .object(["id": .string(key), "profile": .string(profile)]) : nil
     }
