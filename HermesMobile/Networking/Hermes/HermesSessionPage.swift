@@ -352,6 +352,10 @@ struct HermesProfilePages: Equatable {
         }
     }
 
+    var fetchedOwners: [HermesSessionOwner] {
+        pages.flatMap { profile, held in held.rows.map { HermesSessionOwner(profile: profile, key: $0.id) } }
+    }
+
     func profile(holding id: String) -> String? {
         pages.first { $0.value.row(id) != nil }?.key
     }

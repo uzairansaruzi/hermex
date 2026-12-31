@@ -32,7 +32,7 @@ Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
 On a gateway socket (`speaksCanonicalProtocol`) `session.active_list` and `approval.pending` answer only for the Profile they name, or the gateway's own when they name none, so a chat waiting in another Profile looked idle and its approval lookup was refused with 4001 `not_found` (#2143, checked on a two-Profile 1.0.0 host). `SessionListViewModel` and `BotInbox` therefore ask once per Profile with a loaded row or a Bot Chat, on the shared socket, and look an approval up under the Profile whose list named it. `default` names the default Profile. A Profile that isn't served answers 4001; its rows keep their last known states, marked stale, and the others are unaffected.
 
-A dashboard with in-process sessions ignores `profile` and lists every Profile's runtimes, and nothing in an item says whose it is. Asking it per Profile would credit each reply to the wrong rows, so it still gets one read without a Profile, and a stored id that two loaded Profiles share marks neither row.
+A dashboard with in-process sessions ignores `profile` and lists every Profile's runtimes, and nothing in an item says whose it is. Asking it per Profile would credit each reply to the wrong rows, so it still gets one read without a Profile, and a stored id that two Profiles share marks neither row, even while paging still holds one of them back. A twin the app never fetched can't be told apart.
 
 States are kept by Profile and stored id together, because stored ids can repeat across Profiles. The list's rows are told apart the same way (`SessionSummary.rowIdentity`). A kept state is dropped before each read once its row is gone or its id turned ambiguous, so a failed read can't hold it.
 

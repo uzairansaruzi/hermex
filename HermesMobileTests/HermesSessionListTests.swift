@@ -739,7 +739,7 @@ extension SessionListViewModel {
         wire.speaksCanonicalProtocol = true
         wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
                       "research": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]]
-        wire.activeByProfile = ["default": [live("twin", "idle", runtime: "twin")],
+        wire.activeByProfile = ["default": [],
                                 "research": [live("twin", "waiting", runtime: "twin"), live("ask", "waiting", runtime: "ask")]]
         wire.approvals["twin"] = [.object(["request_id": .string("r1")])]
         let list = makeList(wire)
@@ -815,6 +815,20 @@ extension SessionListViewModel {
         await waitUntil("states read again") { list.hermesStaleProfiles.isEmpty }
         XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
         XCTAssertEqual(wire.requested.filter { $0.method == "session.active_list" }.compactMap(\.profile), [])
+    }
+
+    func testAHostListingEveryProfileMarksNoRowWhoseTwinWaitsPastThePage() async {
+        let wire = HermesSessionListWire()
+        wire.pages = ["default": [0: page(rows(0..<100))], "research": [0: page([HermesSessionRow(id: "s1", lastActive: 1)])]]
+        wire.active = [live("s1", "waiting"), live("s2", "waiting")]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("states read") { !list.hermesAttentionStates.isEmpty }
+        XCTAssertFalse(list.sessions.contains { $0.profile == "research" })
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "default", key: "s2"): .input])
     }
 
     func testTheArchivedRowCountsTheListedProfile() async {

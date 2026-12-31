@@ -2475,7 +2475,7 @@ final class SessionListViewModel {
         func current() -> Bool { !Task.isCancelled && hermesWire === wire && serial == hermesStatusSerial }
         let owners = Set(sessions.compactMap(hermesOwner))
         let profiles = Set(owners.map(\.profile))
-        keepHermesStates(of: wire.speaksCanonicalProtocol ? owners : Set(hermesUnambiguousOwners(in: profiles).values))
+        keepHermesStates(of: wire.speaksCanonicalProtocol ? owners : Set(hermesOwnersByKey(answering: nil).values))
         if wire.speaksCanonicalProtocol {
             await withTaskGroup(of: Void.self) { group in
                 for profile in profiles {
@@ -2498,7 +2498,7 @@ final class SessionListViewModel {
             let reply = try await wire.call(.sessionActiveList(profile: profile))
             guard current() else { return }
             let items = reply["sessions"].list ?? []
-            let rows = hermesUnambiguousOwners(in: profiles)
+            let rows = hermesOwnersByKey(answering: profile)
             var states = Dictionary(uniqueKeysWithValues: SessionRowAttentionState.hermesStates(items).compactMap { key, state in
                 rows[key].map { ($0, state) }
             })
@@ -2522,9 +2522,13 @@ final class SessionListViewModel {
         }
     }
 
-    private func hermesUnambiguousOwners(in profiles: Set<String>) -> [String: HermesSessionOwner] {
-        let owners = Set(sessions.compactMap(hermesOwner).filter { profiles.contains($0.profile) })
-        return Dictionary(grouping: owners, by: \.key).compactMapValues { $0.count == 1 ? $0.first : nil }
+    private func hermesOwnersByKey(answering profile: String?) -> [String: HermesSessionOwner] {
+        let listed = Set(sessions.compactMap(hermesOwner))
+        if let profile { return Dictionary(uniqueKeysWithValues: listed.filter { $0.profile == profile }.map { ($0.key, $0) }) }
+        let known = listed.union(hermesPages.fetchedOwners).union(hermesScheduledPages.fetchedOwners)
+        return Dictionary(grouping: known, by: \.key).compactMapValues { owners in
+            owners.count == 1 ? owners.first.flatMap { listed.contains($0) ? $0 : nil } : nil
+        }
     }
 
     private func startHermesRosterRead(_ wire: any BotTransport, after delay: Duration? = nil) {
