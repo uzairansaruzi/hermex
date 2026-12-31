@@ -82,10 +82,9 @@ struct ApprovalReview: Equatable {
 extension ApprovalReview.FileChange {
     init?(hostDiff json: BotJSON) {
         guard let path = json["path"].text?.nonEmpty, let diff = json["diff"].text, diff.nonEmpty != nil else { return nil }
-        let wrappedHeaders = diff.matches(of: /(?m)^ \*\*\*\s*(?:Update|Add|Delete|Move)\s+File:/).count
-        let isWrappedPatch = diff.prefixMatch(of: /@@[^\n]*\n \*\*\*\s*(?:Update|Add|Delete|Move)\s+File:/) != nil
-        self.init(paths: isWrappedPatch && wrappedHeaders > 1 ? path.components(separatedBy: ", ") : [path],
-                  content: .patch(diff, isPartial: json["partial"].flag != false, isNumbered: !isWrappedPatch))
+        let patchedFiles = diff.matches(of: /(?m)^ \*\*\*\s*(?:Update|Add|Delete|Move)\s+File:/).count
+        self.init(paths: patchedFiles > 1 ? path.components(separatedBy: ", ") : [path],
+                  content: .patch(diff, isPartial: json["partial"].flag != false, isNumbered: patchedFiles == 0))
     }
 
     init?(proposal json: BotJSON) {

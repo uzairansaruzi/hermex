@@ -506,10 +506,10 @@ extension BotPendingRequestParsingTests {
     func testAHostWrappedPatchNamesEveryFileAndInventsNoLineNumbers() throws {
         let review = try XCTUnwrap(review(["file_diff": .object([
             "path": .string("/w/AGENTS.md, /w/SOUL.md"), "partial": .bool(false),
-            "diff": .string("@@ -1,5 +1,5 @@\n *** Update File: AGENTS.md\n-old\n+new\n *** Update File: SOUL.md\n+more")
+            "diff": .string("@@ -1,6 +1,6 @@\n \n *** Update File: AGENTS.md\n-old\n+new\n *** Update File: SOUL.md\n+more")
         ])]))
         XCTAssertEqual(review.change?.paths, ["/w/AGENTS.md", "/w/SOUL.md"])
-        XCTAssertEqual(diff(review), ["  *** Update File: AGENTS.md", "- old", "+ new", "  *** Update File: SOUL.md", "+ more"])
+        XCTAssertEqual(diff(review), ["  ", "  *** Update File: AGENTS.md", "- old", "+ new", "  *** Update File: SOUL.md", "+ more"])
     }
 
     func testAnEditorProposalNumbersLinesOnlyWhenItHoldsTheWholeFile() throws {
