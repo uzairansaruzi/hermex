@@ -82,7 +82,8 @@ enum HermesSessionLinkOutcome: Equatable {
     }
 
     private static func exactRow(_ key: String, profile: String, on wire: any BotTransport) async throws -> BotJSON? {
-        guard let row = try await wire.sessionRow(key: key, profile: profile), row["id"].text == key else { return nil }
+        guard let row = try await wire.sessionRow(key: key, profile: profile), row["id"].text == key,
+              row["profile"].text?.nonEmpty.map({ $0 == profile }) ?? true else { return nil }
         return row
     }
 

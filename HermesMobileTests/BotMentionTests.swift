@@ -75,6 +75,12 @@ final class BotMentionTests: XCTestCase {
         XCTAssertTrue(mentions.resolve("me@docs.io").isEmpty)
     }
 
+    func testASessionReferenceNeverNamesABotCalledSession() {
+        let mentions = BotMentions(roster: [bot("session")], excluding: "dev")
+        XCTAssertTrue(mentions.annotation(for: "see @session:work/abc and @session:`work/a b`").isEmpty)
+        XCTAssertEqual(mentions.resolve("@session: read @session:work/abc").map(\.id), ["session"])
+    }
+
     func testExactAnnotationBytesAndMentionOrder() {
         let mentions = BotMentions(roster: [bot("research", title: "Research Buddy"), bot("default")], excluding: "dev")
         let suffix = ". If they want one of these agents contacted, compose your own message and send it with your message_agent tool (agents on other connected machines are reachable too — the Desktop relays it); never forward the user’s text verbatim. If this session has no message_agent tool, agent messaging is unavailable here — say so.]"

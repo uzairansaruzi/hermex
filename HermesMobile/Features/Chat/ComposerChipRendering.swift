@@ -9,9 +9,9 @@ final class ComposerChipAttachment: NSTextAttachment {
     init(token: ComposerChipToken, image: UIImage, baselineOffset: CGFloat) {
         self.token = token
         super.init(data: nil, ofType: nil)
-        image.accessibilityLabel = token.label
+        image.accessibilityLabel = token.spokenLabel
         self.image = image
-        accessibilityLabel = token.label
+        accessibilityLabel = token.spokenLabel
         bounds = CGRect(origin: CGPoint(x: 0, y: baselineOffset), size: image.size)
     }
 
@@ -97,7 +97,8 @@ struct ComposerChipMetrics: Equatable {
         traits: UITraitCollection,
         isRightToLeft: Bool,
         maximumWidth: CGFloat? = nil,
-        usesAccentIcon: Bool = false
+        usesAccentIcon: Bool = false,
+        isDimmed: Bool = false
     ) -> UIImage {
         let values: [NSObject] = [
             label as NSString,
@@ -111,7 +112,8 @@ struct ComposerChipMetrics: Equatable {
             NSNumber(value: Double(traits.displayScale)),
             (isRightToLeft ? "rtl" : "ltr") as NSString,
             (maximumWidth.map(String.init(describing:)) ?? "unbounded") as NSString,
-            (usesAccentIcon ? "accent" : "secondary") as NSString
+            (usesAccentIcon ? "accent" : "secondary") as NSString,
+            (isDimmed ? "dimmed" : "full") as NSString
         ]
         let key = CacheKey(values)
 
@@ -126,7 +128,8 @@ struct ComposerChipMetrics: Equatable {
             traits: traits,
             isRightToLeft: isRightToLeft,
             maximumWidth: maximumWidth,
-            usesAccentIcon: usesAccentIcon
+            usesAccentIcon: usesAccentIcon,
+            isDimmed: isDimmed
         )
         cache.setObject(image, forKey: key)
         return image
@@ -168,12 +171,13 @@ struct ComposerChipMetrics: Equatable {
         traits: UITraitCollection,
         isRightToLeft: Bool,
         maximumWidth: CGFloat?,
-        usesAccentIcon: Bool
+        usesAccentIcon: Bool,
+        isDimmed: Bool
     ) -> UIImage {
         let accent = UIColor.appAccent.resolvedColor(with: traits)
         let background = usesAccentIcon ? accent.withAlphaComponent(0.12) : UIColor.appFillSecondary.resolvedColor(with: traits)
         let border = usesAccentIcon ? accent.withAlphaComponent(0.30) : UIColor.appSeparator.resolvedColor(with: traits)
-        let textColor = UIColor.appText.resolvedColor(with: traits)
+        let textColor = (isDimmed ? UIColor.appTextSecondary : .appText).resolvedColor(with: traits)
 
         let icon = iconImage(
             iconStyle,
@@ -274,7 +278,14 @@ struct ComposerFileAttribute: TextAttribute {
     let path: String
 }
 
+struct ComposerSessionAttribute: TextAttribute {
+    let reference: HermesSessionReference
+}
+
 enum ComposerChipTextLine {
+    private static let maximumInlineWidth: CGFloat = 220
+    private static let maximumSessionInlineWidth: CGFloat = 250
+
     static func validTokens(_ tokens: [ComposerChipToken], in text: String) -> [ComposerChipToken] {
         let string = text as NSString
         guard tokens.allSatisfy({
@@ -304,7 +315,10 @@ enum ComposerChipTextLine {
             }
 
             var label: Text
-            if style.metrics.inlineWidth(of: token.label) > 220 {
+            let isSession = if case .session = token.kind { true } else { false }
+            let maximumWidth = isSession ? maximumSessionInlineWidth : maximumInlineWidth
+            let isWide = style.metrics.inlineWidth(of: token.label) > maximumWidth
+            if isWide, !isSession {
                 label = Text(verbatim: token.source).fontWeight(.medium)
             } else {
                 let chip = ComposerChipRenderer.image(
@@ -312,12 +326,17 @@ enum ComposerChipTextLine {
                     icon: token.icon,
                     metrics: style.metrics,
                     traits: style.traits,
-                    isRightToLeft: style.isRightToLeft
+                    isRightToLeft: style.isRightToLeft,
+                    maximumWidth: isWide ? maximumWidth : nil,
+                    isDimmed: token.isUnavailable
                 )
                 label = Text(Image(uiImage: chip)).baselineOffset(style.metrics.baselineOffset)
             }
             if marksFiles, let path = token.filePath {
                 label = label.customAttribute(ComposerFileAttribute(path: path))
+            }
+            if let reference = token.sessionReference {
+                label = label.customAttribute(ComposerSessionAttribute(reference: reference))
             }
             line = line + label
             cursor = token.range.upperBound

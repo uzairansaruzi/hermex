@@ -5,6 +5,7 @@ enum ComposerChipKind: Equatable {
     case skill
     case file
     case bot(ComposerBotReference)
+    case session(HermesSessionReference, HermesSessionReferenceCatalog.Entry)
 }
 
 enum ComposerChipIcon: Equatable {
@@ -49,6 +50,8 @@ struct ComposerChipToken: Equatable {
             return .asset(FileIcon.resolve(label).assetName)
         case let .bot(reference):
             return .bot(reference)
+        case .session:
+            return .symbol("text.bubble")
         }
     }
 
@@ -56,19 +59,41 @@ struct ComposerChipToken: Equatable {
         guard kind == .file else { return nil }
         return String(source.dropFirst())
     }
+
+    var sessionReference: HermesSessionReference? {
+        guard case .session(let reference, let entry) = kind, entry.isAvailable else { return nil }
+        return reference
+    }
+
+    var openLabel: String? {
+        sessionReference == nil ? filePath : spokenLabel
+    }
+
+    var spokenLabel: String {
+        guard case .session(_, let entry) = kind else { return label }
+        return entry.spokenLabel
+    }
+
+    var isUnavailable: Bool {
+        guard case .session(_, let entry) = kind else { return false }
+        return !entry.isAvailable
+    }
 }
 
 struct ComposerChipCatalog: Equatable {
     private let labelsBySlug: [String: String]
     private let filePaths: Set<String>
     let bots: [String: ComposerBotReference]
+    var sessions: HermesSessionReferenceCatalog?
 
     static let empty = ComposerChipCatalog(labelsBySlug: [:], filePaths: [], bots: [:])
 }
 
 extension ComposerChipCatalog {
-    init(skills: [SkillSlashSuggestion], filePaths: Set<String> = [], bots: [String: ComposerBotReference] = [:]) {
+    init(skills: [SkillSlashSuggestion], filePaths: Set<String> = [], bots: [String: ComposerBotReference] = [:],
+         sessions: HermesSessionReferenceCatalog? = nil) {
         self.bots = bots
+        self.sessions = sessions
         var labels: [String: String] = [:]
         for skill in skills {
             let slug = skill.slashName.lowercased()
@@ -79,7 +104,7 @@ extension ComposerChipCatalog {
         self.filePaths = filePaths
     }
 
-    var isEmpty: Bool { labelsBySlug.isEmpty && filePaths.isEmpty && bots.isEmpty }
+    var isEmpty: Bool { labelsBySlug.isEmpty && filePaths.isEmpty && bots.isEmpty && sessions == nil }
 
     func label(forSlug slug: String) -> String? {
         labelsBySlug[slug.lowercased()]
@@ -90,7 +115,11 @@ extension ComposerChipCatalog {
     }
 
     func withFilePaths(_ paths: Set<String>) -> ComposerChipCatalog {
-        ComposerChipCatalog(labelsBySlug: labelsBySlug, filePaths: paths, bots: bots)
+        ComposerChipCatalog(labelsBySlug: labelsBySlug, filePaths: paths, bots: bots, sessions: sessions)
+    }
+
+    func withSessions(_ sessions: HermesSessionReferenceCatalog?) -> ComposerChipCatalog {
+        ComposerChipCatalog(labelsBySlug: labelsBySlug, filePaths: filePaths, bots: bots, sessions: sessions)
     }
 }
 
@@ -140,6 +169,18 @@ enum ComposerChipTokenizer {
             tokens.append(ComposerChipToken(range: range, source: source, label: label, kind: kind))
         }
 
+        if let sessions = catalog.sessions {
+            for match in HermesSessionReference.proseMatches(in: draft) {
+                guard let entry = sessions.entry(for: match.reference) else { continue }
+                let source = text.substring(with: match.range)
+                guard match.range.upperBound < text.length || isComplete
+                        || previous.contains(where: { $0.range == match.range && $0.source == source }) else { continue }
+                tokens.append(ComposerChipToken(range: match.range, source: source, label: entry.label,
+                                                kind: .session(match.reference, entry)))
+            }
+            tokens.sort { $0.range.location < $1.range.location }
+        }
+
         if catalog.bots.values.contains(where: { !$0.showsRoomHandle }) {
             for mention in BotMentions.proseMentions(in: draft) {
                 guard let bot = catalog.bots[mention.form], !bot.showsRoomHandle else { continue }
@@ -171,7 +212,7 @@ enum ComposerChipTokenizer {
                     text.substring(with: NSRange(location: cursor, length: token.range.location - cursor))
                 )
             }
-            spoken.append(token.label)
+            spoken.append(token.spokenLabel)
             cursor = token.range.upperBound
         }
 
@@ -192,10 +233,15 @@ enum ComposerChipTokenizer {
             index = range.upperBound
             guard text.character(at: range.location) == at, index < text.length || isComplete else { continue }
             let path = text.substring(with: NSRange(location: range.location + 1, length: range.length - 1))
+            guard !isHostReference(path) else { continue }
             if seen.insert(path).inserted { candidates.append(path) }
         }
 
         return candidates
+    }
+
+    private static func isHostReference(_ body: String) -> Bool {
+        body.hasPrefix("session:") || ["diff", "staged"].contains(body.trimmingCharacters(in: .punctuationCharacters))
     }
 
     static func mayContainReference(_ draft: String) -> Bool {

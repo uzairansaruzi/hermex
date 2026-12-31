@@ -648,6 +648,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private let turn: any ChatTurnCoordinating
     private let hermesTurn: HermesChatTurnCoordinator?
     @ObservationIgnored private(set) lazy var promptJump = hermesTurn.map { HermesPromptJump(engine: $0.engine, chat: self) }
+    @ObservationIgnored private(set) lazy var sessionReferences = hermesTurn.map { turn in
+        HermesSessionReferences(
+            server: turn.engine.server, profile: turn.settings.profile, wire: turn.engine.wire,
+            currentKeys: { [weak self] in Set([turn.engine.storedKey, self?.hermesLineageRoot].compactMap { $0 }) },
+            didChange: { [weak self] in self?.transcriptRelayoutScrollToken += 1 }
+        )
+    }
     private let drafts: ChatDraftStore
     let pendingActionCoordinator: ChatPendingActionCoordinator
     private let attachmentCoordinator: ChatAttachmentCoordinator
@@ -3043,6 +3050,39 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return .openedHermesSession(HermesSessionChat(server: engine.server, connection: engine.connection,
                                                       target: .session(profile: match.profile ?? profile, key: match.id),
                                                       parentKey: match.parentSessionID, lineageRoot: match.lineageRootID))
+    }
+
+    enum SessionReferenceDestination {
+        case session(HermesSessionChat)
+        case bot(BotDestination)
+        case failed(String)
+    }
+
+    func loadSessionReferences() {
+        guard let sessionReferences else { return }
+        let settled = activeStreamID == nil ? messages[...] : messages[..<(messages.lastIndex { $0.role == "user" }.map { $0 + 1 } ?? 0)]
+        let shown = settled + (promptJump?.page?.messages ?? [])
+        var seen = Set<HermesSessionReference>()
+        let references = shown.filter { $0.role == "user" || $0.role == "assistant" }
+            .flatMap { HermesSessionReference.proseMatches(in: $0.content ?? "").map(\.reference) }
+            .filter { seen.insert($0).inserted }
+        sessionReferences.resolve(references, connectionEpoch: attachmentLoadKey)
+    }
+
+    func destination(of reference: HermesSessionReference) async -> SessionReferenceDestination? {
+        guard let hermesTurn, let sessionReferences else { return nil }
+        let engine = hermesTurn.engine
+        do {
+            guard let session = try await sessionReferences.lookUp(reference) else {
+                return .failed(String(localized: "That chat is no longer on \(engine.connection.name)."))
+            }
+            if let bot = session.hermesBot(on: engine.server, connectionID: engine.connection.id) { return .bot(bot) }
+            guard session.sessionId != engine.storedKey else { return nil }
+            return session.hermesChat(on: engine.server, connection: engine.connection, listedIn: hermesTurn.settings.profile)
+                .map(SessionReferenceDestination.session)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
     }
 
     func handOffHermesDraft(to chat: HermesSessionChat) async {
