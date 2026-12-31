@@ -527,7 +527,8 @@ import Observation
         isSuspending = true
         open = []; answeringRequestID = nil; isChangingApprovalBypass = false
         isSuspending = false
-        errorMessage = nil; withdrawal = nil
+        errorMessage = nil
+        if withdrawal?.allowsAskingAgain != true { withdrawal = nil }
         connection = nil; hasUnreadableConnection = false
     }
 

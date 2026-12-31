@@ -672,6 +672,24 @@ import UIKit
         }
     }
 
+    func testAskAgainIsStillOfferedAfterBackgroundingUnlessANewerApprovalWasMissed() async throws {
+        let newer = event(2, "request.cancel", ["id": .string("srq-a2"), "method": .string("approval"), "reason": .string("resolved")])
+        for missed in [[], [newer]] {
+            let chat = await openChat(history: [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")])
+            chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+                "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+            ])]))
+            chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+            chat.host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 1 + missed.count, events: missed)))
+            chat.model.suspendStreamForBackground()
+            await chat.model.reconnectStreamIfNeeded()
+            XCTAssertEqual(chat.turn.engine.connectionState, .connected)
+            XCTAssertEqual(chat.model.requestWithdrawal?.allowsAskingAgain, missed.isEmpty ? true : nil)
+            chat.model.askForNewApproval()
+            XCTAssertEqual(chat.model.followUp != nil, missed.isEmpty)
+        }
+    }
+
     func testAskingAgainClosesWhenANewerApprovalWasSettledUnseen() async throws {
         let chat = await openChat(history: [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")])
         chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([

@@ -3444,6 +3444,11 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return promptsAfterExpiredApproval + queuedPromptTexts == mark.laterPrompts
     }
 
+    var requestWithdrawal: BotRequestWithdrawal? {
+        guard let withdrawal = hermesRequests?.withdrawal else { return nil }
+        return withdrawal.allowsAskingAgain && !offersNewApproval ? nil : withdrawal
+    }
+
     private var queuedPromptTexts: [String] { hermesTurn?.queuedPrompts.map { ChatMessage.sentPromptText(in: $0.text) } ?? [] }
 
     var openMissedQuestions: [MissedQuestions.Question] {
