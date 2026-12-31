@@ -123,47 +123,42 @@ enum HermesSessionLinkOutcome: Equatable {
 }
 
 @MainActor final class HermesRuntimeOwners {
-    private var profilesByRuntime: [String: String] = [:]
-    private var searchedProfiles: Set<String> = []
-    private static let concurrentProofs = 4
+    private var ruledOutProfiles: [String: Set<String>] = [:]
+    private var profiles: Set<String> = []
+    private static let concurrentLookups = 4
 
     private enum ProofStep { case checked(HermesSessionOwner?), followedUp }
 
-    func forgetOutdated(listing items: [BotJSON], among profiles: [String]) {
-        if !searchedProfiles.isSuperset(of: profiles) { profilesByRuntime = [:] }
+    func update(listing items: [BotJSON], among profiles: [String]) {
+        self.profiles = Set(profiles)
         let live = Set(items.compactMap { $0["id"].text })
-        profilesByRuntime = profilesByRuntime.filter { live.contains($0.key) }
+        ruledOutProfiles = ruledOutProfiles.filter { live.contains($0.key) }
     }
 
     func hidingUnproven(_ items: [BotJSON], owners: [String: HermesSessionOwner]) -> [BotJSON] {
         items.filter { item in
             guard let wait = Self.wait(item, owners: owners) else { return true }
-            return wait.runtime.flatMap { profilesByRuntime[$0] } == wait.owner.profile
+            return isProved(wait.runtime, of: wait.owner)
         }
     }
 
     func unproven(_ items: [BotJSON], owners: [String: HermesSessionOwner]) -> [HermesSessionOwner: [String]] {
-        let waits = items.compactMap { Self.wait($0, owners: owners) }
-        return Dictionary(grouping: waits, by: \.owner).compactMapValues { waits in
-            let unproven = waits.filter { $0.runtime.flatMap { profilesByRuntime[$0] } != $0.owner.profile }
-            return unproven.isEmpty ? nil : unproven.compactMap(\.runtime)
-        }
+        let waits = items.compactMap { Self.wait($0, owners: owners) }.filter { !isProved($0.runtime, of: $0.owner) }
+        return Dictionary(grouping: waits, by: \.owner).mapValues { $0.compactMap(\.runtime) }
     }
 
-    func prove(_ waits: [HermesSessionOwner: [String]], among profiles: [String], on wire: any BotTransport,
+    func prove(_ waits: [HermesSessionOwner: [String]], on wire: any BotTransport,
                whenProved: @escaping @MainActor (HermesSessionOwner) async -> Void) async {
-        searchedProfiles = Set(profiles)
+        guard !profiles.isEmpty else { return }
         var rest = waits.filter { !$0.value.isEmpty }.makeIterator()
         await withTaskGroup(of: ProofStep.self) { group in
             func proveNext() {
                 guard !Task.isCancelled, let (owner, runtimes) = rest.next() else { return }
                 group.addTask { @MainActor in
-                    guard await Self.isOnly(owner, among: profiles, on: wire), !Task.isCancelled else { return .checked(nil) }
-                    for runtime in runtimes { self.profilesByRuntime[runtime] = owner.profile }
-                    return .checked(owner)
+                    .checked(await self.ruleOutOthers(than: owner, for: runtimes, on: wire) ? owner : nil)
                 }
             }
-            for _ in 0..<Self.concurrentProofs { proveNext() }
+            for _ in 0..<Self.concurrentLookups { proveNext() }
             while let step = await group.next() {
                 guard case .checked(let proved) = step else { continue }
                 if let proved { group.addTask { await whenProved(proved); return .followedUp } }
@@ -172,17 +167,27 @@ enum HermesSessionLinkOutcome: Equatable {
         }
     }
 
+    private func isProved(_ runtime: String?, of owner: HermesSessionOwner) -> Bool {
+        guard let runtime, !profiles.isEmpty else { return false }
+        return unchecked(runtime, of: owner).isEmpty
+    }
+
+    private func unchecked(_ runtime: String, of owner: HermesSessionOwner) -> Set<String> {
+        profiles.subtracting([owner.profile]).subtracting(ruledOutProfiles[runtime] ?? [])
+    }
+
+    private func ruleOutOthers(than owner: HermesSessionOwner, for runtimes: [String], on wire: any BotTransport) async -> Bool {
+        for profile in Set(runtimes.flatMap { unchecked($0, of: owner) }).sorted() {
+            guard let isAbsent = try? await Self.isAbsent(owner.key, from: profile, on: wire), isAbsent else { return false }
+            for runtime in runtimes { ruledOutProfiles[runtime, default: []].insert(profile) }
+        }
+        return true
+    }
+
     private static func wait(_ item: BotJSON, owners: [String: HermesSessionOwner]) -> (owner: HermesSessionOwner, runtime: String?)? {
         guard BotLiveStatus(wire: item["status"].text) == .waiting,
               let owner = item["session_key"].text.flatMap({ owners[$0] }) else { return nil }
         return (owner, item["id"].text?.nonEmpty)
-    }
-
-    private static func isOnly(_ owner: HermesSessionOwner, among profiles: [String], on wire: any BotTransport) async -> Bool {
-        for profile in Set(profiles) where profile != owner.profile {
-            guard let isAbsent = try? await isAbsent(owner.key, from: profile, on: wire), isAbsent else { return false }
-        }
-        return true
     }
 
     private static func isAbsent(_ key: String, from profile: String, on wire: any BotTransport) async throws -> Bool {

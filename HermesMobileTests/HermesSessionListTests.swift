@@ -944,12 +944,31 @@ extension SessionListViewModel {
         await waitUntil("every wait shown") { list.states().count == keys.count }
     }
 
+    func testARestartedOwnerCheckGoesOnWhereItStopped() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default", "ops", "research"]
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "ask")])]
+        wire.active = [live("ask", "waiting")]
+        wire.heldRows = owned("ask", by: "research")
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func reads(_ profile: String) -> Int { wire.rowReads.count { $0.profile == profile } }
+
+        await list.openHermes()
+        await waitUntil("the last Profile parked") { reads("research") == 1 }
+        await list.openHermes()
+        await waitUntil("restarted") { reads("research") == 2 }
+        XCTAssertEqual(reads("ops"), 1)
+        wire.release()
+        await waitUntil("proved") { list.states() == ["ask": .input] }
+    }
+
     func testASlowOwnerCheckHoldsBackNoOtherWait() async {
         let wire = HermesSessionListWire()
         wire.pages["default"] = [0: page([HermesSessionRow(id: "slow"), HermesSessionRow(id: "ask")])]
         wire.active = [live("slow", "waiting"), live("ask", "waiting")]
         wire.approvals["runtime-ask"] = [.object(["request_id": .string("r1")])]
-        wire.heldRowKeys = ["slow"]
+        wire.heldRows = owned("slow", by: "research")
         let list = makeList(wire)
         defer { list.closeHermes() }
 
@@ -2168,7 +2187,7 @@ extension SessionListViewModel {
     var failingActive: Set<String> = []
     var failingRows: Set<String> = []
     var rowReplies: [String: BotJSON] = [:]
-    var heldRowKeys: Set<String> = []
+    var heldRows: Set<HermesSessionOwner> = []
     var holdsProfiles = false
     private(set) var rowReads: [HermesSessionOwner] = []
     var archivedTotals: [String: Int] = [:]
@@ -2246,7 +2265,7 @@ extension SessionListViewModel {
 
     override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         rowReads.append(HermesSessionOwner(profile: profile, key: key))
-        if heldRowKeys.contains(key) { await withCheckedContinuation { held.append($0) } }
+        if heldRows.contains(.init(profile: profile, key: key)) { await withCheckedContinuation { held.append($0) } }
         if failingRows.contains(profile) { throw BotFailure.rejected(500) }
         if let reply = rowReplies[profile] { return reply }
         let isStored = pages[profile]?.values.contains { $0.rows.contains { $0.id == key } } == true

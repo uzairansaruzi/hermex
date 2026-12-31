@@ -2525,7 +2525,7 @@ final class SessionListViewModel {
                 return await readHermesApprovals(items, rows: rows, naming: profile, on: wire, while: current)
             }
             let runtimes = hermesRuntimeOwners
-            runtimes.forgetOutdated(listing: items, among: hermesProfiles)
+            runtimes.update(listing: items, among: hermesProfiles)
             func showProven() {
                 let owners = hermesOwnersByKey(answering: nil)
                 hermesUnprovenWaits = Set(runtimes.unproven(items, owners: owners).keys)
@@ -2536,9 +2536,11 @@ final class SessionListViewModel {
             let unproven = runtimes.unproven(items, owners: owners)
             async let settled: Void = readHermesApprovals(items, rows: owners.filter { unproven[$0.value] == nil }, naming: nil,
                                                           on: wire, while: current)
-            if !unproven.isEmpty, let names = hermesProfiles.isEmpty ? await readHermesProfiles(wire) : hermesProfiles,
-               !names.isEmpty, current() {
-                await runtimes.prove(unproven, among: names, on: wire) { owner in
+            if !unproven.isEmpty, hermesProfiles.isEmpty, await readHermesProfiles(wire) != nil, current() {
+                runtimes.update(listing: items, among: hermesProfiles)
+            }
+            if current() {
+                await runtimes.prove(unproven, on: wire) { owner in
                     guard current() else { return }
                     showProven()
                     await self.readHermesApprovals(items, rows: [owner.key: owner], naming: nil, on: wire, while: current)

@@ -703,10 +703,10 @@ import UIKit
             if let profile {
                 return setLiveStatuses(BotLiveStatus.statuses(items, profiles: profiles.filter { $0.id == profile }), of: [profile])
             }
-            runtimeOwners.forgetOutdated(listing: items, among: profiles.map(\.id))
+            runtimeOwners.update(listing: items, among: profiles.map(\.id))
             showProvenStatuses(items)
             let unproven = runtimeOwners.unproven(items, owners: BotLiveStatus.ownersByKey(in: profiles))
-            await runtimeOwners.prove(unproven, among: profiles.map(\.id), on: client) { _ in
+            await runtimeOwners.prove(unproven, on: client) { _ in
                 if current() { self.showProvenStatuses(items) }
             }
         } catch {
