@@ -468,15 +468,18 @@ import UIKit
         XCTAssertEqual(chat.model.followUp?.text, followUp.text)
     }
 
-    func testAnAnswerThatArrivesWhileSendingIsNotRepeated() async throws {
-        for path in ["/api/sessions/tip/messages", "/api/git/review/rev-parse"] {
+    func testATurnThatRunsWhileSendingRefusesThatTap() async throws {
+        let messages = "/api/sessions/tip/messages", git = "/api/git/review/rev-parse"
+        let sameAnswer = "For “Which region for @ diff?”, use Frankfurt.", otherAnswer = "For “Which color?”, use blue."
+        for (path, answer, staysOpen) in [(messages, sameAnswer, false), (git, sameAnswer, false), (git, otherAnswer, true)] {
             let chat = await openChat(history: missedQuestions)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
             chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
-            let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
-            let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+            let followUp = ChatFollowUp(answering: try XCTUnwrap(chat.model.openMissedQuestions.first), choice: "Frankfurt")
             chat.model.beginFollowUp(followUp)
 
-            let before = missedQuestions, after = missedQuestions + [historyRow(5, "user", followUp.text), historyRow(6, "assistant", "Done.")]
+            let edited = "\(followUp.text) And"
+            let before = missedQuestions, after = missedQuestions + [historyRow(5, "user", answer), historyRow(6, "assistant", "Done.")]
             let turn = [event(2, "message.start"), event(3, "message.complete", ["status": .string("complete")]),
                         event(4, "session.info", ["running": .bool(false)])]
             let isAnswered = OSAllocatedUnfairLock(initialState: false)
@@ -486,9 +489,14 @@ import UIKit
                     return answered
                 }
                 if request.url?.path == path, !wasAnswered {
-                    DispatchQueue.main.sync { MainActor.assumeIsolated { turn.forEach { chat.receive($0) } } }
+                    DispatchQueue.main.sync {
+                        MainActor.assumeIsolated {
+                            chat.model.editFollowUp(followUp.id, text: edited)
+                            turn.forEach { chat.receive($0) }
+                        }
+                    }
                 }
-                return request.url?.path == "/api/sessions/tip/messages"
+                return request.url?.path == messages
                     ? .json(200, .object(["messages": .array(wasAnswered ? after : before)]))
                     : HermesGitHost.repositoryReply(request, root: "/work/app")
             }
@@ -496,39 +504,12 @@ import UIKit
             XCTAssertFalse(accepted, path)
             XCTAssertTrue(isAnswered.withLock { $0 }, path)
             XCTAssertEqual(chat.writes("prompt.submit"), [], path)
-            XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"], path)
-        }
-    }
+            XCTAssertEqual(chat.model.followUp?.text, edited, path)
 
-    func testStartingOverSendsTheTextThatWasSentNotLaterEdits() async throws {
-        let chat = await openChat(history: missedQuestions)
-        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
-        chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
-        let followUp = ChatFollowUp(answering: try XCTUnwrap(chat.model.openMissedQuestions.first), choice: "Frankfurt")
-        chat.model.beginFollowUp(followUp)
-        let edited = "\(followUp.text) And"
-        let turn = [event(2, "message.start"), event(3, "message.complete", ["status": .string("complete")]),
-                    event(4, "session.info", ["running": .bool(false)])]
-        let history = missedQuestions, answered = history + [historyRow(5, "user", "For “Which color?”, use blue."), historyRow(6, "assistant", "Done.")]
-        let isAnswered = OSAllocatedUnfairLock(initialState: false)
-        _ = HermesHostFixture.configuration { request in
-            if request.url?.path == "/api/git/review/rev-parse", !isAnswered.withLock({ $0 }) {
-                isAnswered.withLock { $0 = true }
-                DispatchQueue.main.sync {
-                    MainActor.assumeIsolated {
-                        chat.model.editFollowUp(followUp.id, text: edited)
-                        turn.forEach { chat.receive($0) }
-                    }
-                }
-            }
-            return request.url?.path == "/api/sessions/tip/messages"
-                ? .json(200, .object(["messages": .array(isAnswered.withLock { $0 } ? answered : history)]))
-                : HermesGitHost.repositoryReply(request, root: "/work/app")
+            let again = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertEqual(again, staysOpen, path)
+            XCTAssertEqual(chat.writes("prompt.submit").map { $0["text"]?.text }, staysOpen ? [edited] : [], path)
         }
-        let accepted = await chat.model.sendFollowUp(followUp.id)
-        XCTAssertTrue(accepted)
-        XCTAssertEqual(chat.writes("prompt.submit").map { $0["text"]?.text }, [followUp.text])
-        XCTAssertEqual(chat.model.followUp?.text, edited)
     }
 
     func testAnotherFileIsNotProofOfDelivery() async throws {

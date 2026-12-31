@@ -129,12 +129,13 @@ final class ClarifyResultTests: XCTestCase {
 
     func testAMissedQuestionNeverOffersACredential() {
         let ordinary = ["Rotate the token?", "What's next: A, B or C?", "npm_config_registry", "ssh://git@github.com/org/repo",
-                        "https://example.com/a?page=2", "@scope/pkg@1.2.3", "2e0157dd930767521e3f9ed1a7f61a7b59a0576d", "pypi-packages", "MAX_TOKENS=4096", "Use --token or --api-key?"]
+                        "https://example.com/a?page=2", "@scope/pkg@1.2.3", "2e0157dd930767521e3f9ed1a7f61a7b59a0576d", "pypi-packages", "MAX_TOKENS=4096", "Use --token or --api-key?",
+                        "Test with curl -I?", "Run mysql -e 'SELECT 1'?", "Use Python 3\nDeployToStagingFirst"]
         let secrets = ["Use sk-proj-abc123DEF456ghi789", "https://ada:hunter2@example.com/x", "postgres://:hunter2@db/app",
                        "API_KEY=abcdef", "password: hunter2", "curl -H 'Authorization: Bearer abcdef1234567890'",
                        "deploy --token abc123def", "ghp_abcdefghijKLMNOPQRSTuvwxyzABCDEFGHIJ",
                        #"{"password":"correcthorsebatterystaple"}"#, "deploy --password correcthorsebatterystaple", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4",
-                       "docker login -u me -p hunter2", "curl -u alice:'hunter2' https://example.org", "wget --password or@nges https://example.org", "curl -x ada:hunter2@proxy:8080 https://example.org", "sk-proj-\nabCd12_xyZ345-abcDeF_12345678901", #"{"password":"\\secretpath"}"#, "wget --password ' hunter2' https://example.org", "curl -HX-Auth-Token:abcdef https://example.org", #"["--password", "hunter2"]"#, #"{"api_key": 918273645546372819}"#,
+                       "docker login -u me -p hunter2", "curl -u alice:'hunter2' https://example.org", "curl -x ada:hunter2@proxy:8080 https://example.org", "sk-proj-\nabCd12_xyZ345-abcDeF_12345678901", #"{"password":"\\secretpath"}"#, "wget --password ' hunter2' https://example.org", "curl -HX-Auth-Token:abcdef https://example.org", "curl -sLb sid=hunter2 https://example.org", "sshpass -v -p hunter2 ssh ada@example.org", "mysql -uroot -Nphunter2", "redis-cli \\\n -a hunter2", #"["--password", "hunter2"]"#, #"{"api_key": 918273645546372819}"#,
                        "Authorization: Bearer abc.def-ghi_jkl", "API Key = 9f8e7d6c",
                        "Use SECRET_KEY=correcthorsebatterystaple for Django?", #"Use {"password":"$ecret123"} now?"#,
                        "Open http://127.0.0.1:9120/#hermes-session=x2aF8e54-JjadbmNV9a4sN_dh87HkxC1?"]

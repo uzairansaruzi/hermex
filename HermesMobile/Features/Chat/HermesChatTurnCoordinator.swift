@@ -1744,19 +1744,15 @@ struct HermesLostTurn: Equatable {
     func refreshSettledHistory() async throws -> TurnMark {
         await activate()
         guard engine.connectionState == .connected, isIdle else { throw BotFailure.transport }
-        let attempt = engine.generation
-        var turns: Int
-        repeat {
-            turns = turnsStarted
-            await readNewestRows(attempt: attempt)
-            try engine.check(attempt)
-            if let historyFailure { throw historyFailure }
-            guard isIdle else { throw BotFailure.stale }
-        } while turns != turnsStarted
+        let read = turnMark
+        await readNewestRows(attempt: read.connection)
+        try engine.check(read.connection)
+        if let historyFailure { throw historyFailure }
+        guard isIdle, turnMark == read else { throw HermesSessionFenceRefusal.changed }
         let transcript = historyTranscript()
         guard !transcript.messages.isEmpty else { throw BotFailure.stale }
         delegate?.hermesReplaceTranscript(transcript)
-        return TurnMark(connection: attempt, turns: turns)
+        return read
     }
 
     private func reportHistoryFailure(_ error: Error) {

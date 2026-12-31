@@ -3481,13 +3481,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     func sendFollowUp(_ id: UUID) async -> Bool {
-        guard let followUp, followUp.id == id else { return false }
-        return await sendFollowUp(followUp)
-    }
-
-    private func sendFollowUp(_ sent: ChatFollowUp) async -> Bool {
-        let id = sent.id
-        guard let hermesTurn, let followUp, followUp.id == id, !followUp.isSending, sent.text.nonEmpty != nil else { return false }
+        guard let hermesTurn, let sent = followUp, sent.id == id, !sent.isSending, sent.text.nonEmpty != nil else { return false }
         guard !isViewingCachedData, !isHermesReconnecting else {
             sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
             return false
@@ -3496,7 +3490,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             sendErrorMessage = String(localized: "Wait for the conversation to finish clearing.")
             return false
         }
-        guard !followUp.isFromReplacedChat else {
+        guard !sent.isFromReplacedChat else {
             sendErrorMessage = Self.notSentToReplacedChat
             return false
         }
@@ -3504,17 +3498,21 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             sendErrorMessage = String(localized: "Hermes is working")
             return false
         }
-        self.followUp?.isSending = true
-        guard let read = await readCurrentHistory(for: sent, on: hermesTurn) else {
-            guard self.followUp?.id == id else { return false }
-            self.followUp?.isSending = false
-            sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
+        followUp?.isSending = true
+        let read: HermesChatTurnCoordinator.TurnMark
+        do {
+            read = try await readCurrentHistory(for: sent, on: hermesTurn)
+        } catch {
+            guard followUp?.id == id else { return false }
+            followUp?.isSending = false
+            sendErrorMessage = (error as? HermesSessionFenceRefusal)?.localizedDescription
+                ?? String(localized: "Reconnect to the server to send a message.")
             return false
         }
         let expired = String(localized: "This request was already answered or has expired.")
-        guard self.followUp?.id == id else { return false }
+        guard followUp?.id == id else { return false }
         guard mayStillSend(id, excluding: nil) else {
-            self.followUp?.isSending = false
+            followUp?.isSending = false
             sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
             return false
         }
@@ -3529,11 +3527,12 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             }
         ) == .started
         if !accepted, isHermesSubmissionUncertain { lostFollowUpSend = attempt }
-        guard self.followUp?.id == id else { return accepted }
-        self.followUp?.isSending = false
-        guard readIsCurrent else { return await sendFollowUp(sent) }
+        guard followUp?.id == id else { return accepted }
+        followUp?.isSending = false
         if accepted {
-            if self.followUp?.text == sent.text { self.followUp = nil }
+            if followUp?.text == sent.text { followUp = nil }
+        } else if !readIsCurrent {
+            sendErrorMessage = HermesSessionFenceRefusal.changed.localizedDescription
         } else if !wasStillOpen {
             sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
         }
@@ -3542,8 +3541,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     private func readCurrentHistory(
         for sent: ChatFollowUp, on hermesTurn: HermesChatTurnCoordinator
-    ) async -> HermesChatTurnCoordinator.TurnMark? {
-        guard let read = try? await hermesTurn.refreshSettledHistory() else { return nil }
+    ) async throws -> HermesChatTurnCoordinator.TurnMark {
+        let read = try await hermesTurn.refreshSettledHistory()
         guard let lost = lostFollowUpSend else { return read }
         let isDelivered = wasDelivered(lost)
         lostFollowUpSend = nil
