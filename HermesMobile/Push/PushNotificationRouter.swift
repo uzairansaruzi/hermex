@@ -187,21 +187,26 @@ struct WebuiPushDestination: Hashable {
 }
 
 extension View {
-    func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?) -> some View {
-        modifier(PushPresenceModifier(viewer: viewer, read: read))
+    func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?, isConnected: Bool,
+                      readLateReply: @escaping () async -> PushReadMark?) -> some View {
+        modifier(PushPresenceModifier(viewer: viewer, read: read, isConnected: isConnected, readLateReply: readLateReply))
     }
 }
 
 private struct PushPresenceModifier: ViewModifier {
     let viewer: PushPresence.Viewer?
     let read: PushReadMark?
+    let isConnected: Bool
+    let readLateReply: () async -> PushReadMark?
     @Environment(\.scenePhase) private var scenePhase
     @State private var owner = UUID()
     @State private var isVisible = false
+    @State private var backgroundings = 0
+    @State private var checkedBackgroundings = 0
 
-    private var seen: PushReadMark? {
-        isVisible && scenePhase == .active && !AppLock.shared.isLocked ? read : nil
-    }
+    private var isSeen: Bool { isVisible && scenePhase == .active && !AppLock.shared.isLocked }
+    private var seen: PushReadMark? { isSeen ? read : nil }
+    private var returnToCheck: Int? { isSeen && isConnected ? backgroundings : nil }
 
     func body(content: Content) -> some View {
         content
@@ -218,6 +223,15 @@ private struct PushPresenceModifier: ViewModifier {
             }
             .onChange(of: seen) {
                 if let seen { DeliveredPushAlerts.shared.clearReplies(seen) }
+            }
+            .onChange(of: scenePhase) {
+                if scenePhase == .background { backgroundings += 1 }
+            }
+            .task(id: returnToCheck) {
+                guard let returnToCheck, returnToCheck != checkedBackgroundings else { return }
+                checkedBackgroundings = returnToCheck
+                guard let mark = await readLateReply(), !Task.isCancelled, !AppLock.shared.isLocked else { return }
+                DeliveredPushAlerts.shared.clearReplies(mark)
             }
     }
 

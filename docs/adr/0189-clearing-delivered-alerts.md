@@ -20,6 +20,8 @@ The last read may not have reached the result of an old request, so its alert ca
 
 The scan for finished calls runs only with a pairing.
 
+A reply can be read just before the app goes to the background, and its alert can arrive just after. The return is a continuous reattach, so nothing would read history again and the alert would stay. `PushPresenceModifier` therefore asks for one check per return from the background, once the chat is visible, unlocked and connected. `readMarkForLateReplyAlert` first waits for a history read already under way. It then reads the newest 20 rows only if a matching `reply` alert that no read covers is still delivered, so a return without one costs no request. The alert clears only if those rows equal the end of the loaded history, which proves the chat already shows everything the host had saved. A new or unsaved row, a rewind, a new turn, a reconnect, a failed read, or leaving the chat keeps the alert until history is next read. The check changes no rows and doesn't set `readMark`, so it can't trigger itself.
+
 The phone's clock can change while a chat is open. If it goes back, an alert that arrives later can look older than the read. `HistoryReadStart` keeps a monotonic instant beside the date and, for each alert, uses the earlier of the recorded date and the same moment on the current clock.
 
 `HermesChatTurnCoordinator.readMark` is dropped with it. `PushPresenceModifier` acts on it only while the chat is visible, the scene active and the app unlocked. Only `reply` alerts count as read. A `turn_error` stays.

@@ -115,6 +115,44 @@ import XCTest
         XCTAssertNil(turn.readMark, "a replay can't show what another process wrote")
     }
 
+    func testAReplyAlertThatLandedAfterItsReplyWasReadClearsOnReturnAndANewerOneStays() async throws {
+        let wire = AlertChatWire()
+        wire.rows = [row(1, "user", ["content": .string("Go")]), row(2, "assistant", ["content": .string("Done")])]
+        let (_, model) = await open(wire)
+        model.suspendStreamForBackground()
+        tray.alerts = [try alert("late", at: Date())]
+        await model.reconnectStreamIfNeeded()
+        defer { model.suspendStreamForBackground() }
+        XCTAssertEqual(tray.identifiers, ["late"])
+
+        let newer = try alert("arrived during the check", at: Date(timeIntervalSinceNow: 60))
+        wire.beforeMessages = { [tray] in tray.alerts.append(newer) }
+        let mark = await model.readMarkForLateReplyAlert()
+        alerts().clearReplies(try XCTUnwrap(mark))
+        XCTAssertEqual(tray.identifiers, ["arrived during the check"])
+    }
+
+    func testReturningReadsHistoryOnlyForAMatchingReplyAlertAndTrustsOnlyWhatTheChatShows() async throws {
+        let wire = AlertChatWire()
+        wire.rows = [row(1, "user", ["content": .string("Go")]), row(2, "assistant", ["content": .string("Done")])]
+        let (_, model) = await open(wire)
+        model.suspendStreamForBackground()
+        await model.reconnectStreamIfNeeded()
+        defer { model.suspendStreamForBackground() }
+        var reads = 0
+        wire.beforeMessages = { reads += 1 }
+        tray.alerts = [try alert("other Profile", profile: "work", at: Date()), try alert("previews off", sealed: false, at: Date())]
+        let withoutAMatch = await model.readMarkForLateReplyAlert()
+        XCTAssertNil(withoutAMatch)
+        XCTAssertEqual(reads, 0)
+
+        tray.alerts.append(try alert("written on Desktop", at: Date()))
+        wire.rows.append(row(3, "assistant", ["content": .string("Not shown here")]))
+        let withAnUnshownRow = await model.readMarkForLateReplyAlert()
+        XCTAssertNil(withAnUnshownRow)
+        XCTAssertEqual(reads, 1)
+    }
+
     func testAfterAReconnectAnOlderResultClearsItsAlertUnlessTheNewestHistoryReusedItsID() async throws {
         let wire = AlertChatWire()
         let filler = (5..<(5 + 2 * HermesREST.transcriptPageSize)).map { row($0, "user", ["content": .string("Later")]) }
@@ -204,6 +242,8 @@ private final class AlertTray: DeliveredPushAlertStore {
     var identifiers: [String] { alerts.map(\.identifier) }
 
     var onRemove: (() -> Void)?
+
+    func holdsDelivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> Bool { alerts.contains(where: matches) }
 
     func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool) {
         let before = alerts.count

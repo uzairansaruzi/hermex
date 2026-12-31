@@ -644,6 +644,12 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         (hermesSessionLink?.key ?? sessionID).map { PushPresence.Viewer(server: server, sessionID: $0) }
     }
     var pushReadMark: PushReadMark? { isViewingCachedData ? nil : hermesTurn?.readMark }
+    var showsConnectedHermesChat: Bool { !isViewingCachedData && hermesTurn?.engine.connectionState == .connected }
+
+    func readMarkForLateReplyAlert() async -> PushReadMark? {
+        let mark = await hermesTurn?.readMarkForLateReplyAlert()
+        return isViewingCachedData ? nil : mark
+    }
     let client: APIClient
     private let streamCoordinator: ChatStreamCoordinator
     private let turn: any ChatTurnCoordinating

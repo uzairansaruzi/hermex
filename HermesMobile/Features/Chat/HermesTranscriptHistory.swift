@@ -30,6 +30,10 @@ struct HermesTranscriptHistory: Equatable {
         return rows + page.dropFirst()
     }
 
+    func ends(with page: [BotJSON]) -> Bool {
+        !page.isEmpty && !rows.isEmpty && page.suffix(rows.count).elementsEqual(rows.suffix(page.count))
+    }
+
     func rowsAfterNewest(in page: [BotJSON]) -> [BotJSON]? {
         guard let newest = rows.last.flatMap(Self.id), let index = page.lastIndex(where: { Self.id($0) == newest }) else { return nil }
         return Array(page[(index + 1)...])

@@ -70,15 +70,29 @@ extension PushPreviewKeys {
 }
 
 protocol DeliveredPushAlertStore {
+    func holdsDelivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> Bool
     func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool)
 }
 
+private extension DeliveredPushAlert {
+    init(_ notification: UNNotification) {
+        self.init(identifier: notification.request.identifier, deliveredAt: notification.date,
+                  userInfo: notification.request.content.userInfo)
+    }
+}
+
 extension UNUserNotificationCenter: DeliveredPushAlertStore {
+    func holdsDelivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            getDeliveredNotifications { notifications in
+                continuation.resume(returning: notifications.contains { matches(DeliveredPushAlert($0)) })
+            }
+        }
+    }
+
     func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool) {
         getDeliveredNotifications { [weak self] notifications in
-            for notification in notifications {
-                let alert = DeliveredPushAlert(identifier: notification.request.identifier, deliveredAt: notification.date,
-                                               userInfo: notification.request.content.userInfo)
+            for alert in notifications.map(DeliveredPushAlert.init) {
                 if isCovered(alert) { self?.removeDeliveredNotifications(withIdentifiers: [alert.identifier]) }
             }
         }
@@ -100,6 +114,12 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
 
     func isPaired(with server: URL) -> Bool { pairing(server) != nil }
 
+    func holdsReply(server: URL, profile: String, sessionID: String, unreadSince read: HistoryReadStart?) async -> Bool {
+        guard let match = match(server: server, profile: profile, sessionID: sessionID, evidence: { .repliesRead(through: .now) })
+        else { return false }
+        return await store.holdsDelivered { match.covers($0) && read?.isAfter($0.deliveredAt) != true }
+    }
+
     func clearReplies(_ mark: PushReadMark) {
         clear(server: mark.server, profile: mark.profile, sessionID: mark.sessionID) { .repliesRead(through: mark.through) }
     }
@@ -113,9 +133,13 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
     }
 
     private func clear(server: URL, profile: String, sessionID: String, evidence: () -> PushAlertMatch.Evidence) {
-        guard let pairing = pairing(server) else { return }
-        let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
-        let match = PushAlertMatch(keys: keys, profile: profile, sessionID: sessionID, evidence: evidence())
+        guard let match = match(server: server, profile: profile, sessionID: sessionID, evidence: evidence) else { return }
         store.removeDelivered(where: match.covers)
+    }
+
+    private func match(server: URL, profile: String, sessionID: String, evidence: () -> PushAlertMatch.Evidence) -> PushAlertMatch? {
+        guard let pairing = pairing(server) else { return nil }
+        let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
+        return PushAlertMatch(keys: keys, profile: profile, sessionID: sessionID, evidence: evidence())
     }
 }

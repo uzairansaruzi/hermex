@@ -1113,6 +1113,23 @@ struct HermesLostTurn: Equatable {
         }
     }
 
+    func readMarkForLateReplyAlert() async -> PushReadMark? {
+        let attempt = engine.generation, turns = turnsStarted
+        await historyRefresh?.value
+        guard let pushAlerts, let key = engine.storedKey else { return nil }
+        let server = engine.server, profile = engine.target.profile
+        func isUnchanged() -> Bool {
+            !Task.isCancelled && attempt == engine.generation && engine.connectionState == .connected && key == engine.storedKey
+                && turns == turnsStarted && isIdle && historyFailure == nil && !needsRebuild && !compactionPending
+        }
+        guard isUnchanged(), await pushAlerts.holdsReply(server: server, profile: profile, sessionID: key, unreadSince: newestReadBeganAt),
+              isUnchanged() else { return nil }
+        let beganAt = HistoryReadStart.now
+        guard let newest = try? await page(at: 0, limit: HermesREST.firstTranscriptLimit, attempt: attempt),
+              isUnchanged(), history.ends(with: newest) else { return nil }
+        return PushReadMark(server: server, profile: profile, sessionID: key, through: beganAt)
+    }
+
     private func ensureTurn() {
         if activeStreamID == nil { beginTurn(startedAt: hostTurnStartedAt, prompt: nil) }
     }
