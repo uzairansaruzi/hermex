@@ -9,6 +9,7 @@ struct HermesHome {
     let avatar: SessionsHeader.Avatar
     let tab: Binding<HermesHomeTab>
     var isSidebar = false
+    var isCovered = false
 }
 
 struct HermesHomeSearch {
@@ -19,6 +20,7 @@ struct HermesHomeSearch {
 
 struct HermesHomeChrome<Filter: View, NewChat: View>: ViewModifier {
     let home: HermesHome
+    let isListCovered: Bool
     let search: HermesHomeSearch
     @ViewBuilder let filter: Filter
     @ViewBuilder let newChat: NewChat
@@ -38,7 +40,7 @@ struct HermesHomeChrome<Filter: View, NewChat: View>: ViewModifier {
                 .toolbar(removing: ownsRail ? .title : nil)
                 .toolbar {
                     if #available(iOS 27.1, *), ownsRail {
-                        HermesHomeRailItems(home: home, search: search, filter: filter, newChat: newChat)
+                        HermesHomeRailItems(home: home, isCovered: isCovered, search: search, filter: filter, newChat: newChat)
                     } else if !detailOwnsRail {
                         bottomBarItems
                     }
@@ -47,15 +49,17 @@ struct HermesHomeChrome<Filter: View, NewChat: View>: ViewModifier {
         }
     }
 
+    private var isCovered: Bool { home.isCovered || isListCovered }
+
     @ToolbarContentBuilder private var bottomBarItems: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) { filter }
         if #available(iOS 26, *) {
             ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab) }
+            ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab).allowsHitTesting(!isCovered) }
                 .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.flexible, placement: .bottomBar)
         } else {
-            ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab) }
+            ToolbarItem(placement: .bottomBar) { HermesHomeSwitch(tab: home.tab).allowsHitTesting(!isCovered) }
         }
         ToolbarItem(placement: .bottomBar) { newChat }
     }
@@ -79,6 +83,7 @@ struct HermesHomeDetailBar<Filter: View, NewChat: View>: ViewModifier {
 @available(iOS 27.1, *)
 private struct HermesHomeRailItems<Filter: View, NewChat: View>: ToolbarContent {
     let home: HermesHome
+    var isCovered = false
     let search: HermesHomeSearch
     let filter: Filter
     let newChat: NewChat
@@ -90,8 +95,8 @@ private struct HermesHomeRailItems<Filter: View, NewChat: View>: ToolbarContent 
                 .disabled(search.isDisabled)
         }
         ToolbarItem(placement: .topBarTrailing) { filter }
-        ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .bots, tab: home.tab) }
-        ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .sessions, tab: home.tab) }
+        ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .bots, tab: home.tab).allowsHitTesting(!isCovered) }
+        ToolbarItem(placement: .bottomBar) { HermesHomeSideButton(side: .sessions, tab: home.tab).allowsHitTesting(!isCovered) }
         ToolbarItem(placement: .bottomBar) { HermesHomeAvatarMenu(avatar: home.avatar) }
             .axisBehavior(.verticalPreferred)
     }

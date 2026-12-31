@@ -690,7 +690,8 @@ struct HermesSessionListView: View {
     }
 
     private var chrome: some ViewModifier {
-        HermesSessionListChrome(home: home, searchText: $navigation.searchText, isSearchPresented: $navigation.isSearchExpanded,
+        HermesSessionListChrome(home: home, isCovered: !usesSplit && (covers.chat != nil || covers.isCoveredByScreen),
+                                searchText: $navigation.searchText, isSearchPresented: $navigation.isSearchExpanded,
                                 connection: viewModel.hermesConnection, reconnectNow: viewModel.reconnectNow,
                                 openSearch: openSearch, profileMenu: { profileMenu }, filter: { profileFilter }, newSession: { newSessionButton })
     }
@@ -1409,6 +1410,7 @@ private struct HomeHeaderScroll: ViewModifier {
 
 private struct HermesSessionListChrome<ProfileMenu: View, Filter: View, NewSession: View>: ViewModifier {
     let home: HermesHome?
+    let isCovered: Bool
     @Binding var searchText: String
     @Binding var isSearchPresented: Bool
     let connection: HomeConnectionStatus.Facts
@@ -1418,18 +1420,19 @@ private struct HermesSessionListChrome<ProfileMenu: View, Filter: View, NewSessi
     let filter: Filter
     let newSession: NewSession
 
-    init(home: HermesHome?, searchText: Binding<String>, isSearchPresented: Binding<Bool>,
+    init(home: HermesHome?, isCovered: Bool, searchText: Binding<String>, isSearchPresented: Binding<Bool>,
          connection: HomeConnectionStatus.Facts, reconnectNow: @escaping () -> Void,
          openSearch: @escaping () -> Void, @ViewBuilder profileMenu: () -> ProfileMenu, @ViewBuilder filter: () -> Filter,
          @ViewBuilder newSession: () -> NewSession) {
-        self.home = home; _searchText = searchText; _isSearchPresented = isSearchPresented
+        self.home = home; self.isCovered = isCovered; _searchText = searchText; _isSearchPresented = isSearchPresented
         self.connection = connection; self.reconnectNow = reconnectNow; self.openSearch = openSearch
         self.profileMenu = profileMenu(); self.filter = filter(); self.newSession = newSession()
     }
 
     func body(content: Content) -> some View {
         if let home {
-            content.modifier(HermesHomeChrome(home: home, search: HermesHomeSearch(label: "Search sessions", open: openSearch),
+            content.modifier(HermesHomeChrome(home: home, isListCovered: isCovered,
+                                               search: HermesHomeSearch(label: "Search sessions", open: openSearch),
                                                filter: { filter }, newChat: { newSession }))
         } else {
             content

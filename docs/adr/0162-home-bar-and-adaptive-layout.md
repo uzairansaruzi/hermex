@@ -32,6 +32,14 @@ Lives in: `HermesMobile/Features/Hermes/HermesHome.swift`
 
 Lives in: `HermesMobile/Features/Hermes/HermesHome.swift`
 
+## Ignore the home switch while a screen covers the list
+
+UIKit keeps the outgoing home bar interactive for most of a push, about 0.9 s after opening a chat, and the chat's message box appears where the switch was. A quick tap for the message box changed tabs and closed the chat (#2020). So the switch stops taking touches as soon as a pushed screen is open in state, and takes them again when that state clears, which happens before the list is back.
+
+Only the switch is blocked, not `HermesHome.tab`: a bot chat sets the tab to return to session search. In a split the switch stays beside the open chat, so it is never blocked there.
+
+Lives in: `HermesMobile/Features/Hermes/HermesHome.swift`
+
 ## Give the vertical toolbar bar one item per chat action
 
 Where the system draws a vertical bar (iPhone Duo, iOS 27.1+), `ChatView.chatActionRailItems` emits each trailing action as its own toolbar item, since the bar can't hold the trailing cluster's custom view. Custom labels must prefer the vertical bar explicitly, or they fall back to a horizontal one.
