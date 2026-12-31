@@ -889,7 +889,7 @@ extension SessionListViewModel {
         wire.active = [live("twin", "waiting")]
         wire.approvals["runtime-twin"] = [.object(["request_id": .string("r1")])]
         wire.holdsApprovals = true
-        let list = makeList(wire)
+        let list = makeList(wire, statusPollInterval: .milliseconds(1))
         defer { list.closeHermes() }
         await list.openHermes()
         await waitUntil("marked with its approval read parked") {
@@ -898,11 +898,50 @@ extension SessionListViewModel {
 
         wire.profiles = ["default", "research"]
         wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.failingActive = ["default"]
         await list.openHermes()
+        await waitUntil("unmarked") { list.states() == [:] }
+        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
+        let failed = activeReads()
+        await waitUntil("still read past failures") { activeReads() > failed + 1 }
+        wire.failingActive = []
         await waitUntil("the new Profile checked") { wire.rowReads.contains(.init(profile: "research", key: "twin")) }
         wire.release()
         for _ in 0..<5 { await Task.yield() }
         XCTAssertEqual(list.states(), [:])
+    }
+
+    func testAnOlderProfileListCannotReplaceANewerOne() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default"]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        func reads() -> Int { wire.requested.filter { $0.method == "profiles.list" }.count }
+        let before = reads()
+
+        wire.holdsProfiles = true
+        async let older = list.readHostProfiles()
+        await waitUntil("the older read parked") { reads() == before + 1 }
+        wire.holdsProfiles = false
+        wire.profiles = ["default", "research"]
+        _ = await list.readHostProfiles()
+        wire.release()
+        _ = await older
+        XCTAssertEqual(list.hermesProfiles, ["default", "research"])
+    }
+
+    func testParkedApprovalChecksHoldBackNoWait() async {
+        let wire = HermesSessionListWire()
+        let keys = (0..<6).map { "s\($0)" }
+        wire.pages["default"] = [0: page(rows(0..<6))]
+        wire.active = keys.map { live($0, "waiting") }
+        wire.holdsApprovals = true
+        let list = makeList(wire)
+        defer { list.closeHermes(); wire.release() }
+
+        await list.openHermes()
+        await waitUntil("every wait shown") { list.states().count == keys.count }
     }
 
     func testASlowOwnerCheckHoldsBackNoOtherWait() async {
@@ -2130,6 +2169,7 @@ extension SessionListViewModel {
     var failingRows: Set<String> = []
     var rowReplies: [String: BotJSON] = [:]
     var heldRowKeys: Set<String> = []
+    var holdsProfiles = false
     private(set) var rowReads: [HermesSessionOwner] = []
     var archivedTotals: [String: Int] = [:]
     var approvals: [String: [BotJSON]] = [:]
@@ -2261,7 +2301,10 @@ extension SessionListViewModel {
             if refusesReportWrites { throw BotFailure.rejected(500) }
             if let index = inbox[profile]?.firstIndex(where: { $0.key == key }) { inbox[profile]?[index].unread = unread }
             return .object(["session_id": .string(key), "unread": .bool(unread)])
-        case "profiles.list": return .object(["profiles": .array(profiles.map { .object(["name": .string($0)]) })])
+        case "profiles.list":
+            let names = profiles
+            if holdsProfiles { await withCheckedContinuation { held.append($0) } }
+            return .object(["profiles": .array(names.map { .object(["name": .string($0)]) })])
         case "session.delete": return .object([:])
         case "projects.tree":
             if holdsProjects.contains(params["profile"]?.text ?? "") {

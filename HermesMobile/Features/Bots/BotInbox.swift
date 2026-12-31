@@ -652,7 +652,9 @@ import UIKit
             let shared = BotLiveStatus.botsSharingAChat(in: Array(previous.values))
             for (key, bots) in BotLiveStatus.botsSharingAChat(in: profiles) where shared[key] == nil { outdated.formUnion(bots) }
             if !roots.keys.allSatisfy({ previous[$0] != nil }) {
-                outdated.formUnion(liveStatuses.keys.filter { liveStatuses[$0] == .waiting })
+                let waiting = liveStatuses.keys.filter { liveStatuses[$0] == .waiting }
+                outdated.formUnion(waiting)
+                hasUnprovenWaits = hasUnprovenWaits || !waiting.isEmpty
             }
         }
         clearLiveStatuses(of: outdated)

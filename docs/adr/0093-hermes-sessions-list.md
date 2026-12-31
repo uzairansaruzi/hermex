@@ -46,7 +46,7 @@ On a dashboard with in-process sessions, `HermesRuntimeOwners` marks a waiting r
 
 The proof is kept by the runtime's own `id`, not the chat's: a runtime never changes Profile, so it holds until that runtime ends or a Profile the lookups didn't cover appears, which also drops the waiting marks until they are proved again. An id found in two Profiles is never remembered. Remembering shared ids was tried and dropped: it helped only after both Profiles had been opened, and kept hiding a waiting chat once its twin was deleted.
 
-Only waiting rows are looked up, a few at once, and each shows as soon as its own lookups finish. A gateway, or a host with one Profile, needs no lookup. `session.status` does name the owner's home folder, but only inside text written for people.
+Only waiting rows are looked up, four requests at once at most, and each shows as soon as its own lookups finish. A gateway, or a host with one Profile, needs no lookup. `session.status` does name the owner's home folder, but only inside text written for people.
 
 Lives in: `HermesMobile/Features/Hermes/HermesSessionLookup.swift`, `HermesMobile/Networking/Bots/BotClient.swift`
 

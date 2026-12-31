@@ -214,6 +214,8 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesReadsStatus = true
     @ObservationIgnored private var hermesReadsApprovals = true
     @ObservationIgnored private let hermesRuntimeOwners = HermesRuntimeOwners()
+    @ObservationIgnored private var hermesProfilesSerial = 0
+    @ObservationIgnored private var hermesAppliedProfilesSerial = 0
     @ObservationIgnored private var hermesUnprovenWaits: Set<HermesSessionOwner> = []
     @ObservationIgnored private var hermesReadsRoster = true
     @ObservationIgnored private var hermesReadsSetup = true
@@ -2340,8 +2342,12 @@ final class SessionListViewModel {
 
     @discardableResult
     private func readHermesProfiles(_ wire: any BotTransport) async -> [String]? {
+        hermesProfilesSerial += 1
+        let serial = hermesProfilesSerial
         guard let reply = try? await wire.call(.profilesList(includeSessions: false)), hermesWire === wire,
               let rows = reply["profiles"].list else { return nil }
+        guard serial > hermesAppliedProfilesSerial else { return hermesProfiles }
+        hermesAppliedProfilesSerial = serial
         let names = rows.compactMap { $0["name"].text }.filter { !$0.isEmpty }
         let known = hermesProfiles
         if names != known { hermesProfiles = names }
@@ -2463,7 +2469,9 @@ final class SessionListViewModel {
     }
 
     private func restartHermesOwnerProof(_ wire: any BotTransport) {
-        keepHermesStates(of: Set(hermesAttentionStates.filter { $0.value == .working }.keys))
+        let working = Set(hermesAttentionStates.filter { $0.value == .working }.keys)
+        hermesUnprovenWaits.formUnion(Set(hermesAttentionStates.keys).subtracting(working))
+        keepHermesStates(of: working)
         startHermesStatusRead(wire)
     }
 

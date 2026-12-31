@@ -127,6 +127,8 @@ enum HermesSessionLinkOutcome: Equatable {
     private var searchedProfiles: Set<String> = []
     private static let concurrentProofs = 4
 
+    private enum ProofStep { case checked(HermesSessionOwner?), followedUp }
+
     func forgetOutdated(listing items: [BotJSON], among profiles: [String]) {
         if !searchedProfiles.isSuperset(of: profiles) { profilesByRuntime = [:] }
         let live = Set(items.compactMap { $0["id"].text })
@@ -152,17 +154,21 @@ enum HermesSessionLinkOutcome: Equatable {
                whenProved: @escaping @MainActor (HermesSessionOwner) async -> Void) async {
         searchedProfiles = Set(profiles)
         var rest = waits.filter { !$0.value.isEmpty }.makeIterator()
-        await withTaskGroup(of: Void.self) { group in
+        await withTaskGroup(of: ProofStep.self) { group in
             func proveNext() {
                 guard !Task.isCancelled, let (owner, runtimes) = rest.next() else { return }
                 group.addTask { @MainActor in
-                    guard await Self.isOnly(owner, among: profiles, on: wire), !Task.isCancelled else { return }
+                    guard await Self.isOnly(owner, among: profiles, on: wire), !Task.isCancelled else { return .checked(nil) }
                     for runtime in runtimes { self.profilesByRuntime[runtime] = owner.profile }
-                    await whenProved(owner)
+                    return .checked(owner)
                 }
             }
             for _ in 0..<Self.concurrentProofs { proveNext() }
-            while await group.next() != nil { proveNext() }
+            while let step = await group.next() {
+                guard case .checked(let proved) = step else { continue }
+                if let proved { group.addTask { await whenProved(proved); return .followedUp } }
+                proveNext()
+            }
         }
     }
 
@@ -173,18 +179,10 @@ enum HermesSessionLinkOutcome: Equatable {
     }
 
     private static func isOnly(_ owner: HermesSessionOwner, among profiles: [String], on wire: any BotTransport) async -> Bool {
-        await withTaskGroup(of: Bool.self) { group in
-            for profile in Set(profiles) where profile != owner.profile {
-                group.addTask { @MainActor in
-                    do { return try await isAbsent(owner.key, from: profile, on: wire) } catch { return false }
-                }
-            }
-            for await isAbsent in group where !isAbsent {
-                group.cancelAll()
-                return false
-            }
-            return true
+        for profile in Set(profiles) where profile != owner.profile {
+            guard let isAbsent = try? await isAbsent(owner.key, from: profile, on: wire), isAbsent else { return false }
         }
+        return true
     }
 
     private static func isAbsent(_ key: String, from profile: String, on wire: any BotTransport) async throws -> Bool {
