@@ -67,6 +67,34 @@ struct ComposerVoiceStatusView: View {
     }
 }
 
+struct ComposerDictationPreview: View {
+    let voiceInput: ComposerVoiceInputController
+
+    var body: some View {
+        if let preview = voiceInput.dictationPreview {
+            VStack(spacing: 9) {
+                Divider()
+                Text(preview)
+                    .lineLimit(2)
+                    .hidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .bottomLeading) {
+                        Text(preview)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .clipped()
+            }
+            .font(AppFont.callout())
+            .foregroundStyle(.appSecondary)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Dictation preview"))
+            .accessibilityValue(Text(verbatim: preview))
+        }
+    }
+}
+
 struct ComposerDictationRow: View {
     let voiceInput: ComposerVoiceInputController
     let circleSize: CGFloat

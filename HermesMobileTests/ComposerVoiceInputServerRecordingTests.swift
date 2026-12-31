@@ -292,6 +292,68 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         }
     }
 
+    func testPreviewFollowsTheHostsRevisionsAndOnlyTheFinalTextReachesTheDraft() async {
+        let socket = DictationTestSocket()
+        socket.onSend = { [weak socket] message in
+            if case .string(let text) = message, text.contains("eos") {
+                socket?.enqueue(#"{"type":"final","transcript":"Meet at five."}"#)
+            }
+        }
+        let controller = makeController(DictationTestRecorder(), capture: DictationTestCapture())
+        controller.transcribe = { _, _ in
+            XCTFail("A streamed transcript needs no upload")
+            return TranscribeResponse(ok: true, transcript: "uploaded", error: nil)
+        }
+        controller.transcribeLive = { HermesDictationStream(sampleRate: $0) { _ in socket } }
+        var drafts: [String] = []
+        await controller.toggle(draft: DictationTestDraft("Please") { drafts.append($0) })
+        socket.enqueue(#"{"type":"partial","text":"meet at four"}"#)
+        await waitUntil("First words") { controller.dictationPreview == "meet at four" }
+        socket.enqueue(#"{"type":"partial","text":"meet at five"}"#)
+        await waitUntil("Revised words") { controller.dictationPreview == "meet at five" }
+        XCTAssertEqual(drafts, [])
+        await finishRecording(controller)
+        XCTAssertNil(controller.dictationPreview)
+        XCTAssertEqual(drafts, ["Please Meet at five."])
+    }
+
+    func testADroppedStreamClearsThePreviewAndStillUploads() async {
+        let socket = DictationTestSocket()
+        let controller = makeController(DictationTestRecorder(), capture: DictationTestCapture())
+        controller.transcribe = { _, _ in TranscribeResponse(ok: true, transcript: "uploaded words", error: nil) }
+        controller.transcribeLive = { HermesDictationStream(sampleRate: $0) { _ in socket } }
+        var drafts: [String] = []
+        await controller.toggle(draft: DictationTestDraft("") { drafts.append($0) })
+        socket.enqueue(#"{"type":"partial","text":"half a thought"}"#)
+        await waitUntil("Preview shows") { controller.dictationPreview != nil }
+        socket.drop()
+        await waitUntil("Preview clears") { controller.dictationPreview == nil }
+        XCTAssertEqual(controller.state, .serverListening)
+        await finishRecording(controller)
+        XCTAssertEqual(drafts, ["uploaded words"])
+    }
+
+    func testACancelledRecordingsLateWordsStayOutOfTheNextPreview() async {
+        let controller = makeController(DictationTestRecorder(), capture: DictationTestCapture())
+        controller.transcribe = { _, _ in TranscribeResponse(ok: true, transcript: "", error: nil) }
+        let first = DictationTestLive(nil)
+        let second = DictationTestLive(nil)
+        var streams = [first, second]
+        controller.transcribeLive = { _ in streams.removeFirst() }
+        let draft = DictationTestDraft("Original") { _ in XCTFail("A preview must not touch the draft") }
+        await controller.toggle(draft: draft)
+        first.onPartial?("old words")
+        XCTAssertEqual(controller.dictationPreview, "old words")
+        controller.cancel()
+        XCTAssertNil(controller.dictationPreview)
+        await controller.toggle(draft: draft)
+        first.onPartial?("late words")
+        XCTAssertNil(controller.dictationPreview)
+        second.onPartial?("new words")
+        XCTAssertEqual(controller.dictationPreview, "new words")
+        controller.cancel()
+    }
+
     func testARetiredConnectionsStreamDoesNotUploadThroughAFreshOne() async {
         let recorder = DictationTestRecorder()
         let controller = makeController(recorder, capture: DictationTestCapture())
@@ -459,6 +521,7 @@ private final class DictationTestCapture: ComposerLiveAudioCapturing {
 
 @MainActor
 private final class DictationTestLive: ComposerLiveTranscribing {
+    var onPartial: ((String) -> Void)?
     var onFailure: (() -> Void)?
     var onFinish: (() -> Void)?
     private(set) var isCancelled = false

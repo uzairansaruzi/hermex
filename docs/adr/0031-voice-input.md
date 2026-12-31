@@ -22,6 +22,14 @@ Hermes Desktop recognizes dictation while the user talks over `WS /api/audio/tra
 
 Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`, `HermesMobile/Networking/Hermes/HermesTranscription.swift`, `HermesMobileTests/ComposerVoiceInputServerRecordingTests.swift`, `HermesMobileTests/HermesTranscribeTests.swift`
 
+## Preview the live stream's latest text without writing it
+
+The host's `{"type": "partial", "text": ...}` frames carry the whole take so far, and a later frame can revise earlier words (`speech/transcription/streaming.py` at the `2e0157dd` pin), so each frame replaces `dictationPreview` instead of appending to it (#2150). The preview never goes through `ComposerVoiceDraftUpdateSession`: it lives in memory while the microphone records, and only the final text or a fallback writes the draft. Leaving `.serverListening` or losing the stream clears it, and a frame counts only while its own stream is the current one, so a late frame cannot fill another recording's preview.
+
+`ComposerDictationPreview` sizes itself with a hidden two-line copy and pins the full text to the bottom, because `.truncationMode(.head)` keeps the first line and shortens only the last. VoiceOver gets the full text as a value, with no announcement and no `.updatesFrequently`, so revisions don't interrupt dictation.
+
+Lives in: `HermesMobile/Features/Chat/ComposerVoiceInputController.swift`, `HermesMobile/Features/Chat/ChatComposerVoiceControls.swift`, `HermesMobile/Networking/Hermes/HermesTranscription.swift`, `HermesMobileTests/ComposerVoiceInputServerRecordingTests.swift`
+
 ## Schedule the voice note ticker in .common run loop mode
 
 `ComposerVoiceNoteRecorder` schedules its ticker timer in the `.common` run loop mode so it keeps firing while the transcript scrolls. In the default mode the timer pauses during scroll tracking.

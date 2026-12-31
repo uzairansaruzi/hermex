@@ -11,6 +11,7 @@ typealias ComposerLiveTranscriber = @MainActor (_ sampleRate: Int) -> any Compos
 
 @MainActor
 protocol ComposerLiveTranscribing: AnyObject, Sendable {
+    var onPartial: ((String) -> Void)? { get set }
     var onFailure: (() -> Void)? { get set }
     nonisolated func push(_ pcm: Data)
     nonisolated func abandon()
@@ -37,9 +38,11 @@ final class ComposerVoiceInputController {
             } else {
                 recordingLease.release()
                 stopMetering()
+                dictationPreview = nil
             }
         }
     }
+    private(set) var dictationPreview: String?
     private(set) var errorMessage: String?
     private(set) var deniedPermission: ComposerVoicePermission?
     private(set) var captureStartedAt: Date?
@@ -421,8 +424,14 @@ final class ComposerVoiceInputController {
     private func startLiveTranscription() {
         guard providerPreference == .serverFirst, let transcribeLive else { return }
         let live = transcribeLive(Self.liveTranscriptionSampleRate)
+        live.onPartial = { [weak self, weak live] text in
+            guard let self, let live, self.liveTranscription === live, self.state == .serverListening else { return }
+            let preview = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !preview.isEmpty { self.dictationPreview = preview }
+        }
         live.onFailure = { [weak self, weak live] in
             guard let self, let live, self.liveTranscription === live else { return }
+            self.dictationPreview = nil
             self.liveAudioCapture.stop()
         }
         do {

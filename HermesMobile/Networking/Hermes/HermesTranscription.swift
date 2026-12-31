@@ -77,6 +77,7 @@ enum HermesTranscription {
     private var deadline: Task<Void, Never>?
     private var outcome: Result<String, Error>?
     private var waiter: CheckedContinuation<String, Error>?
+    var onPartial: ((String) -> Void)?
     var onFailure: (() -> Void)?
 
     init(sampleRate: Int, resultDeadline: Duration = HermesDictationStream.resultDeadline,
@@ -166,6 +167,9 @@ enum HermesTranscription {
         guard case .string(let text) = message,
               let frame = try? JSONDecoder().decode(BotJSON.self, from: Data(text.utf8)) else { return false }
         switch frame["type"].text {
+        case "partial":
+            if let text = frame["text"].text { onPartial?(text) }
+            return false
         case "final":
             settle(.success(frame["transcript"].text ?? ""))
         case "error":
@@ -185,6 +189,7 @@ enum HermesTranscription {
         deadline?.cancel()
         socket?.cancel()
         socket = nil
+        onPartial = nil
         let onFailure = self.onFailure
         self.onFailure = nil
         if case .failure = result { onFailure?() }
