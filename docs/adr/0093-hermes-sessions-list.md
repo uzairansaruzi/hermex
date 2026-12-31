@@ -28,6 +28,16 @@ Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
+## Name the Profile when reading live states from a gateway
+
+On a gateway socket (`speaksCanonicalProtocol`) `session.active_list` and `approval.pending` answer only for the Profile they name, or the gateway's own when they name none, so a chat waiting in another Profile looked idle and its approval lookup was refused with 4001 `not_found` (#2143, checked on a two-Profile 1.0.0 host). `SessionListViewModel` and `BotInbox` therefore ask once per Profile with a loaded row or a Bot Chat, on the shared socket, and look an approval up under the Profile whose list named it. `default` names the default Profile. A Profile that isn't served answers 4001; its rows keep their last known states, marked stale, and the others are unaffected.
+
+A dashboard with in-process sessions ignores `profile` and lists every Profile's runtimes, and nothing in an item says whose it is. Asking it per Profile would credit each reply to the wrong rows, so it still gets one read without a Profile, and a stored id that two loaded Profiles share marks neither row.
+
+States are kept by Profile and stored id together, because stored ids can repeat across Profiles.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/Bots/BotInbox.swift`
+
 ## Show the newest sessions before the rest of the first page
 
 The list used to wait for 100 sessions and 100 scheduled ones, though the home opens on about a screenful and five scheduled rows. The first read asks for 30 (`HermesREST.firstSessionLimit`) and 5 (`ScheduledSessionGroups.previewLimit`) and shows them, then the rest of each hundred loads, so the same rows end up listed and saved offline. A reload reads the same windows again, so a host that sends an `ETag` can answer each unchanged one with a 304.

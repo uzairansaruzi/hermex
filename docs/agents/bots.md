@@ -1166,7 +1166,8 @@ the list moves to the server's pick or the dashboard's `current`.
 while changes keep coming (until then a change reads only the live states), one read
 in flight and at most one more queued, and only the newest read applies; one whose `profiles`
 (1.0.0) names only known Profiles the list isn't showing is skipped. Each read is followed by
-`session.active_list`, mapped onto listed rows by `session_key`: `waiting` shows Input (an
+`session.active_list` (one per listed Profile with rows on a gateway, ADR 0093), mapped onto
+that Profile's rows by `session_key`: `waiting` shows Input (an
 approval or a question, which the item can't tell apart), `starting`, `working` and
 `streaming` show Working, and the rest nothing; while a row is busy it re-reads every 5 s, as
 the inbox does. The socket listens while the list is on screen, rests while a chat covers it
@@ -1869,17 +1870,18 @@ returning marks the next roster read seen once so activity that was on screen
 during the visit does not come back as unread. Removing the connection deletes
 its marks with its drafts.
 
-Live status comes from `session.active_list` with `{}` params (verified at the
+Live status comes from `session.active_list`, on a gateway once per bot with its Profile
+named and otherwise once with `{}` params (ADR 0093; the latter verified at the
 `d337b736` pin: handler `tui_gateway/methods_session.py`, item `server.py`
 `_session_live_item`, enum `contracts/sessions.py` `LiveSessionStatus`). The
 roster row carries no turn state for the canonical chat, and its
 `worker_session` heartbeats describe kanban and tool workers rather than the
-conversation. `session.active_list` lists every non-finalized runtime in the
+conversation. Without a gateway, `session.active_list` lists every non-finalized runtime in the
 host process, across Profiles, as `{id, session_key, status, ...}`, and is
 read-only. The inbox reads it after every `profiles.list` and matches an item to
 a bot when its `session_key` equals the canonical chat's root
 (`canonical_session.id`) or the tip the roster read (`resolved_id`). A key two
-bots share marks neither, since stored ids can repeat across Profiles; several
+bots share there marks neither, since stored ids can repeat across Profiles; several
 items on one bot keep the most urgent. `waiting` (an open approval, question, or
 other server request) shows "Waiting for you"; `working`, `starting` and
 `streaming` show "Working"; idle, `resuming` (deferred hydration, not a turn), a
@@ -1888,7 +1890,7 @@ and sits under a pinned tile's name, tinted like the Sessions list's attention
 states, and never animates. Inside every group (each tile group and each
 section) chats sort waiting, then working, then unread, then newest (in Activity;
 Manual keeps the user's order); rooms rank with idle bots. `-32601` hides statuses until the next socket; any other failed
-read shows none rather than old ones, and never drops the socket (the read is
+read keeps that bot's last known status, marked stale, and never drops the socket (the read is
 cancellation-safe and a stall fails only it). The read runs beside the room
 read: the inbox goes live without waiting for it. A dropped socket, a changed
 connection, or a failed connection read clears them; leaving the screen keeps

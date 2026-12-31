@@ -2,6 +2,12 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
+extension SessionListViewModel {
+    func states(in profile: String = "default") -> [String: SessionRowAttentionState] {
+        Dictionary(uniqueKeysWithValues: hermesAttentionStates.filter { $0.key.profile == profile }.map { ($0.key.key, $0.value) })
+    }
+}
+
 @MainActor class HermesSessionListTestCase: XCTestCase {
     let server = URL(string: "https://hermes.example")!
     let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
@@ -30,6 +36,8 @@ import Observation
             reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
         ))
     }
+
+    func owned(_ key: String, by profile: String = "default") -> Set<HermesSessionOwner> { [.init(profile: profile, key: key)] }
 }
 
 @MainActor final class HermesSessionListTests: HermesSessionListTestCase {
@@ -506,7 +514,7 @@ import Observation
         wire.release()
         await open.value
 
-        await waitUntil("the new row's state was read") { list.attentionStatesBySessionID["s35"] == .input }
+        await waitUntil("the new row's state was read") { list.states()["s35"] == .input }
     }
 
     func testPinnedBackFillShowsOnceAndArchivedPinnedRowsNever() async {
@@ -692,9 +700,9 @@ import Observation
         let list = makeList(wire)
 
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
 
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working, "b": .input])
+        XCTAssertEqual(list.states(), ["a": .working, "b": .input])
     }
 
     func testWaitingRowsTellApprovalFromInput() async {
@@ -707,13 +715,13 @@ import Observation
         defer { list.closeHermes() }
 
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
-        XCTAssertEqual(list.attentionStatesBySessionID, ["approve": .input, "ask": .input, "work": .working])
+        await waitUntil("states read") { !list.states().isEmpty }
+        XCTAssertEqual(list.states(), ["approve": .input, "ask": .input, "work": .working])
 
         wire.holdsApprovals = false
         wire.release()
-        await waitUntil("approvals read") { list.attentionStatesBySessionID["approve"] == .approval }
-        XCTAssertEqual(list.attentionStatesBySessionID, ["approve": .approval, "ask": .input, "work": .working])
+        await waitUntil("approvals read") { list.states()["approve"] == .approval }
+        XCTAssertEqual(list.states(), ["approve": .approval, "ask": .input, "work": .working])
         XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).needsYou.compactMap(\.sessionId),
                        ["approve", "ask"])
 
@@ -722,8 +730,81 @@ import Observation
         wire.approvals = ["runtime-ask": [.object(["request_id": .string("r2")])]]
         wire.failingApprovals = ["runtime-approve-2"]
         wire.emit("sessions.changed")
-        await waitUntil("approvals read again") { list.attentionStatesBySessionID["ask"] == .approval }
-        XCTAssertEqual(list.attentionStatesBySessionID["approve"], .approval)
+        await waitUntil("approvals read again") { list.states()["ask"] == .approval }
+        XCTAssertEqual(list.states()["approve"], .approval)
+    }
+
+    func testAGatewaysWaitingRowsBelongToTheProfileThatOwnsThem() async throws {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]]
+        wire.activeByProfile = ["default": [live("twin", "idle", runtime: "twin")],
+                                "research": [live("twin", "waiting", runtime: "twin"), live("ask", "waiting", runtime: "ask")]]
+        wire.approvals["twin"] = [.object(["request_id": .string("r1")])]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func needsYou() -> [HermesSessionOwner] {
+            list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).needsYou
+                .map { HermesSessionOwner(profile: $0.profile ?? "", key: $0.sessionId ?? "") }
+        }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("research's approval read") { list.states(in: "research") == ["twin": .approval, "ask": .input] }
+        XCTAssertEqual(list.states(), [:])
+        XCTAssertEqual(Set(needsYou()), owned("twin", by: "research").union(owned("ask", by: "research")))
+        XCTAssertEqual(list.sessionNeedingYou(excluding: owned("twin"))?.profile, "research")
+        XCTAssertEqual(list.sessionNeedingYou(excluding: owned("twin", by: "research"))?.sessionId, "ask")
+
+        wire.failingActive = ["research"]
+        wire.activeByProfile["default"] = [live("twin", "working", runtime: "twin")]
+        wire.emit("sessions.changed")
+        await waitUntil("default read past research's failure") { list.states() == ["twin": .working] && !list.hermesStaleProfiles.isEmpty }
+        XCTAssertEqual(list.hermesStaleProfiles, ["research"])
+        XCTAssertEqual(list.states(in: "research"), ["twin": .approval, "ask": .input], "the last known states stay")
+
+        wire.failingActive = []
+        wire.activeByProfile["research"] = []
+        wire.emit("sessions.changed")
+        await waitUntil("answered on another client") { needsYou().isEmpty }
+        XCTAssertEqual(list.hermesStaleProfiles, [])
+        XCTAssertEqual(list.states(), ["twin": .working])
+    }
+
+    func testAnApprovalReplyForTheProfileTheListLeftIsDropped() async {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "research": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.activeByProfile = ["default": [live("twin", "waiting", runtime: "twin")]]
+        wire.approvals["twin"] = [.object(["request_id": .string("r1")])]
+        wire.holdsApprovals = true
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("approval read parked") { wire.requested.contains { $0.method == "approval.pending" } }
+
+        await list.selectHermesProfile("research")
+        await waitUntil("research read") { wire.requested.contains { $0.method == "session.active_list" && $0.profile == "research" } }
+        wire.release()
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(list.hermesAttentionStates, [:])
+        XCTAssertNil(list.sessions.first.flatMap(list.attentionState))
+    }
+
+    func testAHostListingEveryProfileMarksNoRowOfAnIDTwoProfilesShare() async {
+        let wire = HermesSessionListWire()
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]]
+        wire.active = [live("twin", "waiting"), live("ask", "waiting")]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("states read") { !list.hermesAttentionStates.isEmpty }
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
+        XCTAssertEqual(wire.requested.filter { $0.method == "session.active_list" }.compactMap(\.profile), [])
     }
 
     func testTheArchivedRowCountsTheListedProfile() async {
@@ -835,7 +916,7 @@ import Observation
 
         await list.openHermes()
         await waitUntil("first status read") { reads() == 1 }
-        list.coverHermes(byChat: ["open"])
+        list.coverHermes(byChat: owned("open"))
         wire.release()
         await waitUntil("still reading while another chat works") { reads() == 2 }
         XCTAssertNil(list.sessionNeedingYou)
@@ -866,8 +947,8 @@ import Observation
         await waitUntil("first status read") { activeReads() == 1 }
         let initialListReads = listReads()
         wire.release()
-        await waitUntil("working states loaded") { list.attentionStatesBySessionID["other"] == .working }
-        list.coverHermes(byChat: ["open"])
+        await waitUntil("working states loaded") { list.states()["other"] == .working }
+        list.coverHermes(byChat: owned("open"))
 
         wire.active = [live("open", "working"), live("other", "waiting")]
         wire.holdsActive = false
@@ -878,21 +959,21 @@ import Observation
         list.closeHermes()
         XCTAssertNil(list.sessionNeedingYou)
         wire.active = [live("open", "working"), live("other", "waiting")]
-        await list.resumeCoveredHermes(byChat: ["open"])
+        await list.resumeCoveredHermes(byChat: owned("open"))
         await waitUntil("foreground return restores covered banner") { list.sessionNeedingYou?.sessionId == "other" }
         XCTAssertEqual(listReads(), initialListReads)
 
         wire.onDisconnect?(BotFailure.transport)
         list.closeHermes()
-        XCTAssertTrue(list.attentionStatesBySessionID.isEmpty)
+        XCTAssertTrue(list.states().isEmpty)
         wire.active = [live("open", "working"), live("other", "waiting")]
-        await list.resumeCoveredHermes(byChat: ["open"])
+        await list.resumeCoveredHermes(byChat: owned("open"))
         await waitUntil("foreground return after stale disconnect restores covered banner") {
             list.sessionNeedingYou?.sessionId == "other"
         }
         XCTAssertEqual(listReads(), initialListReads)
-        XCTAssertEqual(list.sessionNeedingYou(excluding: ["open"])?.sessionId, "other")
-        XCTAssertNil(list.sessionNeedingYou(excluding: ["other"]))
+        XCTAssertEqual(list.sessionNeedingYou(excluding: owned("open"))?.sessionId, "other")
+        XCTAssertNil(list.sessionNeedingYou(excluding: owned("other")))
     }
 
     func testAHostWithoutTheRosterShowsOnlyTheActiveListStates() async {
@@ -1002,7 +1083,7 @@ import Observation
         let list = makeList(wire)
         defer { list.closeHermes() }
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
         func ids(_ rows: [SessionSummary]) -> [String] { rows.compactMap(\.sessionId) }
 
         let groups = list.scheduledSessionGroups(searchText: "", selectedProjectID: nil)
@@ -1013,7 +1094,7 @@ import Observation
 
         wire.active = [live("working", "working")]
         wire.emit("sessions.changed")
-        await waitUntil("answered") { list.attentionStatesBySessionID["waiting"] == nil }
+        await waitUntil("answered") { list.states()["waiting"] == nil }
         XCTAssertEqual(ids(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).ordinary),
                        ["pinned-waiting", "pinned-idle", "working", "waiting", "idle"])
     }
@@ -1029,7 +1110,7 @@ import Observation
         let list = makeList(wire)
         defer { list.closeHermes() }
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
         var hidden = AutomatedSessionVisibility.showAll
         hidden.showsCli = false
 
@@ -1098,25 +1179,25 @@ import Observation
         wire.active = [live("a", "working")]
         let list = makeList(wire)
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
 
         wire.onDisconnect?(BotFailure.transport)
         XCTAssertTrue(list.isHermesReconnecting)
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working], "the last known states stay")
-        XCTAssertTrue(list.attentionStatesAreStale)
+        XCTAssertEqual(list.states(), ["a": .working], "the last known states stay")
+        XCTAssertFalse(list.hermesStaleProfiles.isEmpty)
 
         wire.holdsActive = true
         wire.active = [live("a", "waiting")]
         list.reconnectNow()
         await waitUntil("rows read") { wire.connects == 2 && !list.isHermesReconnecting }
-        XCTAssertTrue(list.attentionStatesAreStale, "rows vouch for no run")
+        XCTAssertFalse(list.hermesStaleProfiles.isEmpty, "rows vouch for no run")
         wire.holdsActive = false
         wire.release()
-        await waitUntil("states read") { !list.attentionStatesAreStale }
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .input])
+        await waitUntil("states read") { list.hermesStaleProfiles.isEmpty }
+        XCTAssertEqual(list.states(), ["a": .input])
 
         wire.onDisconnect?(BotFailure.outdated("0.20.0"))
-        XCTAssertEqual(list.attentionStatesBySessionID, [:], "a refusal leaves nothing to reconnect to")
+        XCTAssertEqual(list.states(), [:], "a refusal leaves nothing to reconnect to")
     }
 
     func testAFailedReadAfterAReconnectRecoversAsALostSocket() async {
@@ -1125,7 +1206,7 @@ import Observation
         wire.active = [live("a", "working")]
         let list = makeList(wire)
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
 
         wire.onDisconnect?(BotFailure.transport)
         wire.pageFailure = .rejected(503)
@@ -1136,7 +1217,7 @@ import Observation
         wire.pageFailure = .rejected(403)
         list.reconnectNow()
         await waitUntil("reconnected and refused") { wire.connects == 3 && !list.isHermesReconnecting }
-        XCTAssertEqual(list.attentionStatesBySessionID, [:])
+        XCTAssertEqual(list.states(), [:])
         XCTAssertNotNil(list.hermesRefusalOverRows, "the refusal shows over the rows")
     }
 
@@ -1147,12 +1228,12 @@ import Observation
         var online = true
         let list = makeList(wire, isNetworkAvailable: { online })
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
 
         online = false
         list.networkPathDidChange()
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working])
-        XCTAssertTrue(list.attentionStatesAreStale)
+        XCTAssertEqual(list.states(), ["a": .working])
+        XCTAssertFalse(list.hermesStaleProfiles.isEmpty)
         XCTAssertEqual(HomeConnectionStatus(list.hermesConnection, isOnline: false), .offline)
     }
 
@@ -1328,7 +1409,7 @@ import Observation
         await waitUntil("its approval is being checked") { wire.requested.contains { $0.method == "approval.pending" } }
         wire.emit("sessions.changed")
         wire.release()
-        await waitUntil("the next change left that check alone") { list.attentionStatesBySessionID["turn"] == .approval }
+        await waitUntil("the next change left that check alone") { list.states()["turn"] == .approval }
         XCTAssertEqual(wire.pageReads.count, 2)
 
         list.noteHermesReturn(from: "turn")
@@ -1553,7 +1634,7 @@ import Observation
         wire.active = [live("b", "streaming"), live("c", "streaming")]
         let list = makeList(wire)
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
         func ids(_ filter: HermesSessionStatusFilter, drafts: Set<ChatDraftStore.DraftRow> = []) -> [String] {
             list.visibleSessions(searchText: "", selectedProjectID: "p_1", statusFilter: filter, draftRows: drafts)
                 .compactMap(\.sessionId)
@@ -1931,6 +2012,8 @@ import Observation
 
     var pages: [String: [Int: HermesSessionPage]] = [:]
     var active: [BotJSON] = []
+    var activeByProfile: [String: [BotJSON]] = [:]
+    var failingActive: Set<String> = []
     var archivedTotals: [String: Int] = [:]
     var approvals: [String: [BotJSON]] = [:]
     var roster: [String: [BotJSON]] = [:]
@@ -2013,10 +2096,15 @@ import Observation
             return .object(["session_id": .null])
         case "session.active_list":
             if holdsActive { await withCheckedContinuation { held.append($0) } }
-            return .object(["sessions": .array(active)])
+            guard speaksCanonicalProtocol else { return .object(["sessions": .array(active)]) }
+            let profile = params["profile"]?.text ?? current
+            if failingActive.contains(profile) { throw BotFailure.rejected(4001) }
+            return .object(["sessions": .array(activeByProfile[profile] ?? [])])
         case "approval.pending":
-            if holdsApprovals { await withCheckedContinuation { held.append($0) } }
             let runtime = params["session_id"]?.text ?? ""
+            let isServed = activeByProfile[params["profile"]?.text ?? current]?.contains { $0["id"].text == runtime } == true
+            if holdsApprovals { await withCheckedContinuation { held.append($0) } }
+            if speaksCanonicalProtocol, !isServed { throw BotFailure.rejected(4001) }
             if failingApprovals.contains(runtime) { throw BotFailure.rejected(500) }
             return .object(["approvals": .array(approvals[runtime] ?? [])])
         case "subagent.roster":

@@ -1402,7 +1402,7 @@ struct SessionInteractiveRow: View {
                 isUnread: viewModel.isUnread(session),
                 hasDraft: !isSelected && actions.hasDraft(session),
                 attentionState: viewModel.attentionState(for: session),
-                isAttentionStale: viewModel.attentionStatesAreStale,
+                isAttentionStale: viewModel.isAttentionStale(for: session),
                 searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?
                     .preview(hidingAttachmentPaths: hidesAttachmentPaths),
                 labelsArchived: true,

@@ -1046,6 +1046,25 @@ import SwiftUI
         XCTAssertEqual(inbox.link, .live)
     }
 
+    func testAGatewaysWaitingBotIsTheProfileThatOwnsTheChat() async throws {
+        let wire = BotInboxFixtureWire(roster: [
+            row("default", root: "shared-root", tip: "shared-tip"), row("twin", root: "shared-root", tip: "shared-tip"), row("ops")
+        ])
+        wire.speaksCanonicalProtocol = true
+        wire.activeByProfile = ["default": [live("shared-root", "idle")], "twin": [live("shared-root", "waiting")],
+                                "ops": [live("ops-tip", "waiting")]]
+        let inbox = try makeInbox(wires: [wire])
+        await inbox.open()
+        defer { inbox.close() }
+        XCTAssertEqual(inbox.liveStatuses, ["twin": .waiting, "ops": .waiting])
+
+        wire.activeByProfile["ops"] = nil
+        wire.activeByProfile["twin"] = []
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.liveStatuses == ["ops": .waiting] && !$0.staleStatusBots.isEmpty }
+        XCTAssertEqual(inbox.staleStatusBots, ["ops"], "answered on another client, past the other Profile's failure")
+    }
+
     func testATipRotatedAfterTheRosterReadMatchesNoBotUntilTheNextReload() async throws {
         let wire = BotInboxFixtureWire(roster: [row("triage", tip: "tip-1")])
         wire.active = [live("tip-1", "working")]
@@ -1131,14 +1150,14 @@ import SwiftUI
         first.onDisconnect?(BotFailure.transport)
         XCTAssertTrue(inbox.isReconnecting)
         XCTAssertEqual(inbox.liveStatuses, ["triage": .waiting], "the last known statuses stay")
-        XCTAssertTrue(inbox.liveStatusesAreStale)
+        XCTAssertFalse(inbox.staleStatusBots.isEmpty)
 
         inbox.reconnectNow()
         await settle(inbox) { $0.link == .live }
         XCTAssertFalse(inbox.isReconnecting, "the roster settles the reconnect")
-        XCTAssertTrue(inbox.liveStatusesAreStale, "a roster vouches for no turn")
+        XCTAssertFalse(inbox.staleStatusBots.isEmpty, "a roster vouches for no turn")
         second.release()
-        await settle(inbox) { !$0.liveStatusesAreStale }
+        await settle(inbox) { $0.staleStatusBots.isEmpty }
         XCTAssertEqual(inbox.liveStatuses, ["triage": .working])
 
         try store.save(BotConnection(id: UUID(), name: "Other", address: URL(string: "https://other.example")!,
@@ -1166,7 +1185,7 @@ import SwiftUI
         online = false
         inbox.networkPathDidChange()
         XCTAssertEqual(inbox.liveStatuses, ["triage": .working])
-        XCTAssertTrue(inbox.liveStatusesAreStale)
+        XCTAssertFalse(inbox.staleStatusBots.isEmpty)
         XCTAssertEqual(HomeConnectionStatus(inbox.homeConnection, isOnline: false), .offline)
     }
 
@@ -1242,14 +1261,14 @@ import SwiftUI
         wire.onCall = { method in
             guard method == "session.active_list" else { return }
             XCTAssertEqual(inbox.liveStatuses, ["triage": .working], "a failed read keeps the last known statuses")
-            staleAtRead.append(inbox.liveStatusesAreStale)
+            staleAtRead.append(!inbox.staleStatusBots.isEmpty)
             if staleAtRead.count == 3 { retried.fulfill() }
         }
         wire.failsActive = 2
         await fulfillment(of: [retried], timeout: 5)
         wire.onCall = nil
         XCTAssertEqual(Array(staleAtRead.prefix(3)), [false, true, true], "marked stale, and read again")
-        await settle(inbox) { !$0.liveStatusesAreStale }
+        await settle(inbox) { $0.staleStatusBots.isEmpty }
         XCTAssertEqual(inbox.link, .live, "a failed status read never drops the socket")
         XCTAssertEqual(wire.listCalls, 1, "the retry is a status read, not a roster read")
 
@@ -1514,6 +1533,7 @@ import SwiftUI
     var deleted: [String] = []
     var holdsList = false
     var active: [BotJSON]?
+    var activeByProfile: [String: [BotJSON]] = [:]
     var holdsActive = false
     var failsActive = 0
     var holdsConnect = false
@@ -1568,6 +1588,10 @@ import SwiftUI
         case "session.active_list":
             if holdsActive { await hold() }
             if failsActive > 0 { failsActive -= 1; throw BotFailure.transport }
+            if speaksCanonicalProtocol {
+                guard let active = activeByProfile[params["profile"]?.text ?? "default"] else { throw BotFailure.rejected(4001) }
+                return .object(["sessions": .array(active)])
+            }
             guard let active else { throw BotFailure.rejected(-32601) }
             return .object(["sessions": .array(active)])
         default:

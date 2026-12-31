@@ -986,7 +986,8 @@ struct BotInboxChatLabel: View {
     }
 
     private var status: BotLiveStatus? { profile.flatMap { inbox.liveStatuses[$0.id] } }
-    private var waiting: Bool { status == .waiting && !inbox.liveStatusesAreStale }
+    private var isStatusStale: Bool { profile.map { inbox.staleStatusBots.contains($0.id) } == true }
+    private var waiting: Bool { status == .waiting && !isStatusStale }
     private var unread: Bool { profile.map { inbox.isUnread($0) } ?? false }
     private var accessibility: Bool { dynamicTypeSize.isAccessibilitySize }
     private var draftStatus: String? {
@@ -1076,7 +1077,7 @@ struct BotInboxChatLabel: View {
 
     private var pinnedIndicator: (color: Color, label: String)? {
         if let status {
-            let stale = inbox.liveStatusesAreStale
+            let stale = isStatusStale
             let (color, word) = switch status {
             case .waiting: (Color("AttentionApproval"), String(localized: "Waiting for you"))
             case .working: (Color("AttentionWorking"), String(localized: "Working"))
@@ -1146,7 +1147,7 @@ struct BotInboxChatLabel: View {
 
     private func statusLabel(_ status: BotLiveStatus) -> some View {
         let font = pinned && !accessibility ? AppFont.caption(weight: .semibold) : AppFont.footnote(weight: .semibold)
-        return BotLiveStatusLabel(status: status, font: font, isStale: inbox.liveStatusesAreStale)
+        return BotLiveStatusLabel(status: status, font: font, isStale: isStatusStale)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

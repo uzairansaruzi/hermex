@@ -638,7 +638,7 @@ struct HermesSessionListView: View {
             ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
         } else {
             let groups = scheduledSessionGroups
-            let needsYou = viewModel.attentionStatesAreStale ? nil : groups.needsYou.first
+            let needsYou = groups.needsYou.first { !viewModel.isAttentionStale(for: $0) }
             SessionStartView(
                 suggestion: needsYou ?? groups.ordinary.first { $0.archived != true },
                 needsAttention: needsYou != nil,
@@ -1725,10 +1725,10 @@ private struct SessionNeedsYouBanner: View {
 }
 
 private extension HermesSessionChat {
-    var listedKeys: Set<String> {
-        var keys = Set([lineageRoot, linkedRoot, botChatRoot].compactMap { $0 })
-        if case .session(_, let key) = target { keys.insert(key) }
-        return keys
+    var listedKeys: Set<HermesSessionOwner> {
+        var keys = [lineageRoot, linkedRoot, botChatRoot].compactMap { $0 }
+        if case .session(_, let key) = target { keys.append(key) }
+        return Set(keys.map { HermesSessionOwner(profile: target.profile, key: $0) })
     }
 }
 
