@@ -327,30 +327,41 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
-    func testARetryNeverUploadsAfterAWebuiProfileSwitch() async throws {
-        let recorder = DictationTestRecorder()
-        let controller = makeController(recorder)
-        var uploads = 0
-        let client = makeClient { request in
-            guard request.url?.path == "/api/transcribe" else {
-                return apiTestJSONResponse(#"{"active":"work"}"#, for: request)
+    func testARetryNeverUploadsDuringOrAfterAWebuiProfileSwitch() async throws {
+        for isSwitchPending in [true, false] {
+            let recorder = DictationTestRecorder()
+            let controller = makeController(recorder)
+            let switchSent = expectation(description: "Switch sent")
+            let switchReply = DispatchSemaphore(value: 0)
+            if !isSwitchPending { switchReply.signal() }
+            var uploads = 0
+            let client = makeClient { request in
+                guard request.url?.path == "/api/transcribe" else {
+                    switchSent.fulfill()
+                    switchReply.wait()
+                    return apiTestJSONResponse(#"{"active":"work"}"#, for: request)
+                }
+                uploads += 1
+                return apiTestJSONResponse(#"{"ok":false,"error":"Offline"}"#, for: request)
             }
-            uploads += 1
-            return apiTestJSONResponse(#"{"ok":false,"error":"Offline"}"#, for: request)
+            controller.transcribe = client.dictationTranscriber
+            let draft = DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") }
+            await controller.toggle(draft: draft)
+            await finishRecording(controller)
+            XCTAssertEqual(controller.failedTake?.reason, "Offline")
+
+            let switching = Task { try await client.switchProfile(name: "work") }
+            await fulfillment(of: [switchSent], timeout: 2)
+            if !isSwitchPending { _ = try await switching.value }
+            controller.retryFailedTake(draft: draft)
+            await waitUntil("Retry refused") { controller.failedTake == nil }
+            if isSwitchPending { switchReply.signal() }
+            _ = try await switching.value
+
+            XCTAssertEqual(uploads, 1)
+            XCTAssertNotNil(controller.errorMessage)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
         }
-        controller.transcribe = client.dictationTranscriber
-        let draft = DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") }
-        await controller.toggle(draft: draft)
-        await finishRecording(controller)
-        XCTAssertEqual(controller.failedTake?.reason, "Offline")
-
-        _ = try await client.switchProfile(name: "work")
-        controller.retryFailedTake(draft: draft)
-        await waitUntil("Retry refused") { controller.failedTake == nil }
-
-        XCTAssertEqual(uploads, 1)
-        XCTAssertNotNil(controller.errorMessage)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
     func testOnlyACaptureThatStartsReplacesTheFailedTake() async {

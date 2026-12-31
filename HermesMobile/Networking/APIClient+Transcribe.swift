@@ -2,14 +2,21 @@ import Foundation
 import os
 
 final class WebuiProfileSwitches: Sendable {
-    private let counts = OSAllocatedUnfairLock<[URL: Int]>(initialState: [:])
+    private let counts = OSAllocatedUnfairLock<[URL: (started: Int, finished: Int)]>(initialState: [:])
 
-    func record(on server: URL) {
-        counts.withLock { $0[server, default: 0] += 1 }
+    func start(on server: URL) {
+        counts.withLock { $0[server, default: (0, 0)].started += 1 }
     }
 
-    func count(on server: URL) -> Int {
-        counts.withLock { $0[server, default: 0] }
+    func finish(on server: URL) {
+        counts.withLock { $0[server, default: (0, 0)].finished += 1 }
+    }
+
+    func settledCount(on server: URL) -> Int? {
+        counts.withLock {
+            let count = $0[server, default: (0, 0)]
+            return count.started == count.finished ? count.finished : nil
+        }
     }
 }
 
@@ -17,10 +24,14 @@ extension APIClient {
     static let profileSwitches = WebuiProfileSwitches()
 
     @MainActor var dictationTranscriber: ComposerTranscriber {
+        var hasUploaded = false
         var switchesAtFirstUpload: Int?
         return { [baseURL] data, filename in
-            let switches = Self.profileSwitches.count(on: baseURL)
-            guard switchesAtFirstUpload ?? switches == switches else { throw BotFailure.stale }
+            let switches = Self.profileSwitches.settledCount(on: baseURL)
+            if hasUploaded {
+                guard let switches, switches == switchesAtFirstUpload else { throw BotFailure.stale }
+            }
+            hasUploaded = true
             switchesAtFirstUpload = switches
             let reply = try await self.transcribeAudio(data: data, filename: filename)
             guard reply.transcript?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false else { return reply }
