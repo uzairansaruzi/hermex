@@ -20,7 +20,7 @@ struct ApprovalDiff: Equatable {
 
     init(_ content: ApprovalReview.FileChange.Content) {
         switch content {
-        case .patch(let text, let isPartial): appendPatch(text, isPartial: isPartial)
+        case .patch(let text, let isPartial, let isNumbered): appendPatch(text, isPartial: isPartial, isNumbered: isNumbered)
         case .replacement(nil, "", _): append(.added, "")
         case .replacement(let old, let new, let isWholeFile): appendReplacement(old: old ?? "", new: new, isWholeFile: isWholeFile)
         }
@@ -36,7 +36,7 @@ struct ApprovalDiff: Equatable {
         } while !rest.isEmpty
     }
 
-    private mutating func appendPatch(_ text: String, isPartial: Bool) {
+    private mutating func appendPatch(_ text: String, isPartial: Bool, isNumbered: Bool) {
         var next: (old: Int, new: Int)?
         var isPreamble = true
         var foundGap = false
@@ -50,6 +50,7 @@ struct ApprovalDiff: Equatable {
             if row.hasPrefix("@@") {
                 isPreamble = false
                 let range = Self.range(row)
+                if !isNumbered, range != nil { continue }
                 next = range.map { ($0.old, $0.new) }
                 append(.heading, range.flatMap { $0.count > 0 ? Self.heading(start: $0.new, count: $0.count) : nil } ?? row)
                 continue

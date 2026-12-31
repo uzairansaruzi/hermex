@@ -3,7 +3,7 @@ import Foundation
 struct ApprovalReview: Equatable {
     struct FileChange: Equatable {
         enum Content: Equatable {
-            case patch(String, isPartial: Bool)
+            case patch(String, isPartial: Bool, isNumbered: Bool)
             case replacement(old: String?, new: String, isWholeFile: Bool)
         }
 
@@ -11,7 +11,7 @@ struct ApprovalReview: Equatable {
         let content: Content
 
         var isPartial: Bool {
-            if case .patch(_, isPartial: true) = content { return true }
+            if case .patch(_, isPartial: true, _) = content { return true }
             return false
         }
 
@@ -82,16 +82,19 @@ struct ApprovalReview: Equatable {
 extension ApprovalReview.FileChange {
     init?(hostDiff json: BotJSON) {
         guard let path = json["path"].text?.nonEmpty, let diff = json["diff"].text, diff.nonEmpty != nil else { return nil }
-        self.init(paths: [path], content: .patch(diff, isPartial: json["partial"].flag != false))
+        let wrappedHeaders = diff.matches(of: /(?m)^ \*\*\*\s*(?:Update|Add|Delete|Move)\s+File:/).count
+        let isWrappedPatch = diff.prefixMatch(of: /@@[^\n]*\n \*\*\*\s*(?:Update|Add|Delete|Move)\s+File:/) != nil
+        self.init(paths: isWrappedPatch && wrappedHeaders > 1 ? path.components(separatedBy: ", ") : [path],
+                  content: .patch(diff, isPartial: json["partial"].flag != false, isNumbered: !isWrappedPatch))
     }
 
     init?(proposal json: BotJSON) {
         guard let path = json["path"].text?.nonEmpty, let new = json["new_text"].text else { return nil }
         let old = json["old_text"].text
-        guard old != nil || json["old_text"] == .null else { return nil }
+        guard old != nil || json.fields?["old_text"] == .null else { return nil }
         let patched = (json["paths"].list ?? []).compactMap { $0.text?.nonEmpty }
         guard patched.isEmpty else {
-            self.init(paths: patched, content: .patch(new, isPartial: false))
+            self.init(paths: patched, content: .patch(new, isPartial: false, isNumbered: false))
             return
         }
         let isExcerpt = old != nil && json["arguments"]["old_string"].text == old

@@ -566,11 +566,13 @@ The shapes are verified against `gateway/session_pending_controls.py`,
 
 `ApprovalReview` holds what the host attaches for inspection: `edit` (Hermes 1.0.0) and `file_diff`,
 `effect`, `runs_on`, `boundary` and `why` (1.1.2). Each part is optional and an unreadable one is dropped,
-so the plain command card remains. Three host quirks matter:
+so the plain command card remains. Four host quirks matter:
 
 - `edit` is not redacted and its `arguments` are the raw tool call. The app only checks whether
   `old_text` is the call's `old_string`, which means the text is an excerpt and has no real line numbers.
   Never display, log or notify with `arguments`. With `paths`, `new_text` is a V4A patch, not file content.
+- `file_diff` of a V4A patch is wrapped in one synthetic `@@ -1,N +1,N @@` hunk, so its numbers are not
+  file lines, and `path` joins every target with `, `.
 - `file_diff.partial` means the middle was cut: a ` ⋯` row, then the tail, whose line numbers are unknown.
 - `effect.unreadable` mixes attachment names with `some recipients`, `thread recipients` and
   `draft recipients`, so it never gives a count of hidden recipients.

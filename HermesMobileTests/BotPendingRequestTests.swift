@@ -503,6 +503,15 @@ extension BotPendingRequestParsingTests {
         XCTAssertEqual(diff(review), ["= Lines 7-9", "7   keep", "8 - old", "8 + ne", "~ ", "+ ⋯w", "- -- flag", "= Line 90", "90 + last"])
     }
 
+    func testAHostWrappedPatchNamesEveryFileAndInventsNoLineNumbers() throws {
+        let review = try XCTUnwrap(review(["file_diff": .object([
+            "path": .string("/w/AGENTS.md, /w/SOUL.md"), "partial": .bool(false),
+            "diff": .string("@@ -1,5 +1,5 @@\n *** Update File: AGENTS.md\n-old\n+new\n *** Update File: SOUL.md\n+more")
+        ])]))
+        XCTAssertEqual(review.change?.paths, ["/w/AGENTS.md", "/w/SOUL.md"])
+        XCTAssertEqual(diff(review), ["  *** Update File: AGENTS.md", "- old", "+ new", "  *** Update File: SOUL.md", "+ more"])
+    }
+
     func testAnEditorProposalNumbersLinesOnlyWhenItHoldsTheWholeFile() throws {
         let old = (1...9).map { "line \($0)\n" }.joined()
         let new = old.replacingOccurrences(of: "line 8", with: "line eight")
@@ -519,7 +528,7 @@ extension BotPendingRequestParsingTests {
     func testUnreadableReviewDetailsLeaveThePlainApproval() {
         let approval = BotApprovalRequest(.object([
             "request_id": .string("a"), "command": .string("ls"), "choices": .array([.string("once"), .string("deny")]),
-            "edit": .object(["path": .string("/a"), "old_text": .number(3), "new_text": .string("b")]),
+            "edit": .object(["path": .string("/a"), "new_text": .string("b")]),
             "file_diff": .string("+a"), "effect": .object(["action": .string("teleport")]), "why": .number(1),
             "runs_on": .bool(true), "boundary": .array([])
         ]))

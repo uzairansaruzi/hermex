@@ -15,6 +15,13 @@ extension ApprovalReview {
         return machine == nil ? nil : "terminal"
     }
 
+    func changeNote(in command: String?) -> String? {
+        guard case .patch? = change?.content, let command else { return nil }
+        return command.split(separator: "\n").prefix(2)
+            .prefix { line in !["@@", "***", "+", "-", " ", "⚠"].contains { line.hasPrefix($0) } }
+            .joined(separator: "\n").nonEmpty
+    }
+
     var replacesCommand: Bool { change != nil || effect?.hasDetails == true }
 }
 
@@ -111,7 +118,12 @@ struct ApprovalReviewDetails: View {
             systemImage: "doc.text", title: change.name, subtitle: change.location,
             warning: change.isPartial ? String(localized: "Partial diff") : nil, isExpanded: isExpanded(.change)
         ) {
-            ApprovalDiffView(content: change.content)
+            VStack(alignment: .leading, spacing: 0) {
+                if let note = review.changeNote(in: command) {
+                    ApprovalFact(label: "Command", values: [note]).padding(12)
+                }
+                ApprovalDiffView(content: change.content)
+            }
         }
     }
 
@@ -146,7 +158,10 @@ struct ApprovalReviewDetails: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let isolation = machine.isolation {
-            ApprovalReviewRow(systemImage: "desktopcomputer", title: machine.summary, isExpanded: isExpanded(.machine)) {
+            ApprovalReviewRow(
+                systemImage: "desktopcomputer", title: machine.summary,
+                warning: isolation.reachesHostFiles ? hostAccess : nil, isExpanded: isExpanded(.machine)
+            ) {
                 VStack(alignment: .leading, spacing: 10) {
                     ApprovalFact(label: "File access", values: fileAccess(isolation))
                     ApprovalFact(label: "Network", values: [isolation.network.value])
@@ -160,6 +175,8 @@ struct ApprovalReviewDetails: View {
         }
     }
 
+    private var hostAccess: String { String(localized: "Can also access host files") }
+
     private func fileAccess(_ isolation: ApprovalReview.Machine.Isolation) -> [String] {
         let values: [String]
         switch isolation.files {
@@ -167,7 +184,7 @@ struct ApprovalReviewDetails: View {
         case .unknown: values = [String(localized: "Not reported")]
         case .listed(let paths): values = paths.isEmpty ? [String(localized: "No files mounted")] : paths
         }
-        return isolation.reachesHostFiles ? values + [String(localized: "Can also access host files")] : values
+        return isolation.reachesHostFiles ? values + [hostAccess] : values
     }
 
     private func isExpanded(_ row: Row) -> Binding<Bool> {
