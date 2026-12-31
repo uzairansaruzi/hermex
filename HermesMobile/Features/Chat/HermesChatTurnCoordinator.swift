@@ -1734,7 +1734,14 @@ struct HermesLostTurn: Equatable {
 
     var hasHistoryFailure: Bool { historyFailure != nil }
 
-    func refreshSettledHistory() async throws {
+    struct TurnMark: Equatable {
+        let connection: Int
+        let turns: Int
+    }
+
+    var turnMark: TurnMark { TurnMark(connection: engine.generation, turns: turnsStarted) }
+
+    func refreshSettledHistory() async throws -> TurnMark {
         await activate()
         guard engine.connectionState == .connected, isIdle else { throw BotFailure.transport }
         let attempt = engine.generation
@@ -1749,6 +1756,7 @@ struct HermesLostTurn: Equatable {
         let transcript = historyTranscript()
         guard !transcript.messages.isEmpty else { throw BotFailure.stale }
         delegate?.hermesReplaceTranscript(transcript)
+        return TurnMark(connection: attempt, turns: turns)
     }
 
     private func reportHistoryFailure(_ error: Error) {

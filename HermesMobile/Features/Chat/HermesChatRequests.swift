@@ -70,7 +70,7 @@ import Observation
         didSet { if withdrawal != oldValue { withdrawalDidChange?() } }
     }
     @ObservationIgnored var withdrawalDidChange: (() -> Void)?
-    @ObservationIgnored private(set) var approvalsSeen = 0
+    private(set) var approvalsSeen = 0
     @ObservationIgnored private var withdrawnEnvelope: BotRequestWithdrawal.Envelope?
     private(set) var approvalBypass = false
     private(set) var approvalMode: String?
