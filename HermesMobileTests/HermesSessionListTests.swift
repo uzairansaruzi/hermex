@@ -911,6 +911,33 @@ extension SessionListViewModel {
         XCTAssertEqual(list.states(), [:])
     }
 
+    func testAnOwnerCheckBegunBeforeAProfileAppearedProvesNothing() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default", "ops"]
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting")]
+        wire.heldRows = owned("twin", by: "ops")
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("the check parked") { wire.rowReads.count == 1 }
+
+        wire.holdsActive = true
+        wire.profiles = ["default", "ops", "research"]
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        _ = await list.readHostProfiles()
+        await waitUntil("restarted") { wire.requested.filter { $0.method == "session.active_list" }.count == 2 }
+        wire.releaseRows()
+        for _ in 0..<10 { await Task.yield() }
+        wire.holdsActive = false
+        wire.release()
+        await waitUntil("research checked") { wire.rowReads.contains(.init(profile: "research", key: "twin")) }
+
+        wire.pages["default"] = [0: page([])]
+        await list.selectHermesProfile("research")
+        await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
+    }
+
     func testAnOlderProfileListCannotReplaceANewerOne() async {
         let wire = HermesSessionListWire()
         wire.profiles = ["default"]

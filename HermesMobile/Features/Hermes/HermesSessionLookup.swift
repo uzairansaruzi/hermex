@@ -126,15 +126,14 @@ enum HermesSessionLinkOutcome: Equatable {
     private struct Lookup: Hashable { let wire: ObjectIdentifier; let key: String; let profile: String; let runtimes: Set<String> }
 
     private static let concurrentLookups = 4
-    private var profiles: Set<String> = []
+    var profiles: Set<String> = []
     private var ruledOutProfiles: [String: Set<String>] = [:]
     private var provedProfiles: [String: String] = [:]
     private var lookups: [Lookup: Task<Bool, Never>] = [:]
     private var busySlots = 0
     private var slotQueue: [CheckedContinuation<Void, Never>] = []
 
-    func update(listing items: [BotJSON], among profiles: [String]) {
-        self.profiles = Set(profiles)
+    func update(listing items: [BotJSON]) {
         let live = Set(items.compactMap { $0["id"].text })
         ruledOutProfiles = ruledOutProfiles.filter { live.contains($0.key) }
         provedProfiles = provedProfiles.filter { live.contains($0.key) }

@@ -165,7 +165,9 @@ final class SessionListViewModel {
     private let hermes: HermesSessionListSource?
     private(set) var hermesProfile: String?
     private(set) var hermesShowsAllProfiles = false
-    private(set) var hermesProfiles: [String] = []
+    private(set) var hermesProfiles: [String] = [] {
+        didSet { hermesRuntimeOwners.profiles = Set(hermesProfiles) }
+    }
     private(set) var hermesProfileModels: [String: String] = [:]
     private var hasReadHermes = false
     var isHermesLive: Bool { hasReadHermes && !isViewingCachedData }
@@ -2525,7 +2527,7 @@ final class SessionListViewModel {
                 return await readHermesApprovals(items, rows: rows, naming: profile, on: wire, while: current)
             }
             let runtimes = hermesRuntimeOwners
-            runtimes.update(listing: items, among: hermesProfiles)
+            runtimes.update(listing: items)
             func showProven() {
                 let owners = hermesOwnersByKey(answering: nil)
                 hermesUnprovenWaits = Set(runtimes.unproven(items, owners: owners).keys)
@@ -2536,9 +2538,7 @@ final class SessionListViewModel {
             let unproven = runtimes.unproven(items, owners: owners)
             async let settled: Void = readHermesApprovals(runtimes.keepingProved(items, owners: owners), rows: owners.filter { unproven[$0.value] == nil }, naming: nil,
                                                           on: wire, while: current)
-            if !unproven.isEmpty, hermesProfiles.isEmpty, await readHermesProfiles(wire) != nil, current() {
-                runtimes.update(listing: items, among: hermesProfiles)
-            }
+            if !unproven.isEmpty, hermesProfiles.isEmpty { await readHermesProfiles(wire) }
             if current() {
                 await runtimes.prove(unproven, on: wire) { owner in
                     guard current(), self.hermesStaleProfiles.isDisjoint(with: profiles) else { return }

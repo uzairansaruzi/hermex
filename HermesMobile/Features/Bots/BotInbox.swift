@@ -185,7 +185,9 @@ import UIKit
     let listReaders = HomeListReaders()
     let server: URL
     private(set) var connection: BotConnection?
-    private(set) var profiles: [BotProfile] = []
+    private(set) var profiles: [BotProfile] = [] {
+        didSet { runtimeOwners.profiles = Set(profiles.map(\.id)) }
+    }
     private(set) var rooms: [BotGroupRoom] = [] { didSet { adoptNewChats() } }
     private var hasRoomList = false
     private(set) var roomCapabilities = BotRoomCapabilities(.null)
@@ -703,7 +705,7 @@ import UIKit
             if let profile {
                 return setLiveStatuses(BotLiveStatus.statuses(items, profiles: profiles.filter { $0.id == profile }), of: [profile])
             }
-            runtimeOwners.update(listing: items, among: profiles.map(\.id))
+            runtimeOwners.update(listing: items)
             showProvenStatuses(items)
             let unproven = runtimeOwners.unproven(items, owners: BotLiveStatus.ownersByKey(in: profiles))
             await runtimeOwners.prove(unproven, on: client) { _ in

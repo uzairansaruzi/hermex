@@ -223,7 +223,7 @@ final class APIClientSessionMutationTests: APIClientTestCase {
             case "/api/sessions/deleted": return .json(404, .object(["detail": .string("Profile 'research' does not exist.")]))
             case "/api/sessions/crossed": return .json(404, .object(["detail": .string("Profile 'other' does not exist.")]))
             case "/api/sessions/proxied": return .json(404, .object(["detail": .string("Not Found")]))
-            case "/api/sessions/corrupt": return .json(503, .object(["detail": .string("Session store is corrupt")]))
+            case "/api/sessions/corrupt": return .json(503, .object(["detail": .string("Session store is not initialized: disk I/O error")]))
             default: return nil
             }
         }
