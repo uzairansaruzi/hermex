@@ -127,16 +127,18 @@ struct HermesModelRouting: Equatable, Sendable {
             }
         }
 
-        fileprivate func runs(like other: Delegation) -> Bool {
-            func chain(_ delegation: Delegation) -> [[String?]]? {
-                switch delegation.fallbacks {
-                case .inherited: nil
-                case .off: []
-                case .own(let entries): entries.map { [$0.provider, $0.model] }
+        fileprivate func runs(like other: Delegation, allowingHiddenNames: Bool = false) -> Bool {
+            func agrees(_ name: String?, _ active: String?) -> Bool { name == active || allowingHiddenNames && name == nil }
+            let sameFallbacks = switch (fallbacks, other.fallbacks) {
+            case (.inherited, .inherited), (.off, .off): true
+            case (.own(let mine), .own(let theirs)):
+                mine.count == theirs.count && zip(mine, theirs).allSatisfy {
+                    agrees($0.model, $1.model) && agrees($0.provider, $1.provider)
                 }
+            default: false
             }
-            return model == other.model && provider == other.provider && hasEndpoint == other.hasEndpoint
-                && isCustom == other.isCustom && chain(self) == chain(other)
+            return sameFallbacks && model == other.model && provider == other.provider
+                && hasEndpoint == other.hasEndpoint && isCustom == other.isCustom
         }
     }
 
@@ -163,8 +165,7 @@ struct HermesModelRouting: Equatable, Sendable {
         let savedDelegation = Delegation(savedBlock)
         let activeDelegation = Delegation(activeBlock)
         let runsAsSaved = savedDelegation.runs(like: activeDelegation)
-        let hidesNames = savedBlock.namesPlaceholder || savedBlock["fallback_providers"].namesPlaceholder
-        delegation = runsAsSaved || hidesNames ? savedDelegation : .withheld
+        delegation = savedDelegation.runs(like: activeDelegation, allowingHiddenNames: true) ? savedDelegation : .withheld
         canEditDelegation = isSavedCopy && runsAsSaved && !savedDelegation.isCustom && !savedDelegation.hasEndpoint
             && ![savedBlock, activeBlock].contains { $0["request_overrides"].carriesCredential }
     }
@@ -276,7 +277,8 @@ private extension JSONValue {
     var carriesCredential: Bool {
         if let fields {
             return fields.contains { key, value in
-                (Self.namesHeaders(key) || Self.namesSecret(key)) && !value.isBlankFallback || value.carriesCredential
+                key != "prompt_cache_key" && (Self.namesHeaders(key) || Self.namesSecret(key)) && !value.isBlankFallback
+                    || value.carriesCredential
             }
         }
         return list?.contains(where: \.carriesCredential) ?? !canReturnToHost
