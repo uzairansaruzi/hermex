@@ -2599,7 +2599,7 @@ struct ChatView: View {
             workingRowStartedAt: live == nil ? nil : workingRowStartedAt,
             activityProgress: live == nil ? nil : activityProgress,
             isCompacting: live?.isCompacting == true,
-            requestWithdrawal: live?.hermesRequests?.withdrawal,
+            requestWithdrawal: live?.requestWithdrawal,
             followUpOffers: live == nil ? nil : followUpOffers,
             showsScrollToBottomButton: live != nil && showsScrollToBottomButton,
             shouldFollowLatestMessage: live != nil && shouldFollowLatestMessage,

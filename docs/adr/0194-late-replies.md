@@ -26,6 +26,9 @@ default) sends `approval.settled` instead, with no reason
 vanished card and a saved tool result do not say which approval expired, so none of them
 stands in for the reason. The prompts loaded at that moment are kept as the offer's mark
 (`expiredApproval`), so a prompt from another device closes it even before Ask Again is tapped.
+The timeout note stays through a disconnect, because the host does not send that cancel again. It
+leaves together with its offer (`ChatViewModel.requestWithdrawal`), so it never sits under a
+conversation that has moved on.
 
 Lives in: `HermesMobile/Models/ClarifyResult.swift`, `HermesMobile/Features/Bots/BotPendingRequest.swift`
 
