@@ -132,7 +132,12 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
 
     var sentPromptText: String? {
         guard role == "user", [nil, Self.steerDisplayKind, "skill_invocation"].contains(displayKind) else { return nil }
-        return Self.strippedSteerText(from: content) ?? content ?? ""
+        return Self.sentPromptText(in: Self.strippedSteerText(from: content) ?? content ?? "")
+    }
+
+    static func sentPromptText(in content: String) -> String {
+        BotMentions.displayText(MessageAttachment.hermesReferences(in: content).text)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func strippedSteerText(from content: String?) -> String? {

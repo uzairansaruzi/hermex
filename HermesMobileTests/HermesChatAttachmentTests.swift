@@ -1,3 +1,4 @@
+import os
 import XCTest
 import UIKit
 @testable import HermesMobile
@@ -467,6 +468,30 @@ import UIKit
         XCTAssertEqual(chat.model.followUp?.text, followUp.text)
     }
 
+    func testAnAnswerThatArrivesDuringTheHistoryReadIsNotRepeated() async throws {
+        let chat = await openChat(history: missedQuestions)
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+
+        let before = missedQuestions, after = missedQuestions + [historyRow(5, "user", followUp.text), historyRow(6, "assistant", "Done.")]
+        let turn = [event(1, "message.start"), event(2, "message.complete", ["status": .string("complete")]),
+                    event(3, "session.info", ["running": .bool(false)])]
+        let isFirstRead = OSAllocatedUnfairLock(initialState: true)
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
+            guard isFirstRead.withLock({ first in defer { first = false }; return first }) else {
+                return .json(200, .object(["messages": .array(after)]))
+            }
+            DispatchQueue.main.sync { MainActor.assumeIsolated { turn.forEach { chat.receive($0) } } }
+            return .json(200, .object(["messages": .array(before)]))
+        }
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit"), [])
+        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
+    }
+
     func testALateDeliveryNeverClosesALaterAnswerWithTheSameWords() async throws {
         let chat = await openChat(history: missedQuestions)
         chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
@@ -546,6 +571,26 @@ import UIKit
         XCTAssertEqual(chat.writes("prompt.submit"), [])
         XCTAssertEqual(chat.model.followUp?.text, followUp.text)
         XCTAssertFalse(chat.model.offersNewApproval, "another prompt moved the chat on")
+    }
+
+    func testAskingAgainSurvivesItsOwnPromptBeingSaved() async throws {
+        let chat = await openChat()
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        let prompt = "Review this\n\n@file:README.md"
+        _ = await chat.model.submitStreamingMessage(prompt, behavior: .queue)
+        chat.receive(event(1, "message.start"))
+        chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+            "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+        ])]))
+        chat.receive(event(2, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+        chat.model.askForNewApproval()
+        let followUp = try XCTUnwrap(chat.model.followUp)
+        serveHistory([historyRow(1, "user", prompt), historyRow(2, "assistant", "Skipped.")])
+        chat.receive(event(3, "message.complete", ["status": .string("complete")]))
+        chat.receive(event(4, "session.info", ["running": .bool(false)]))
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 2)
     }
 
     func testAskingAgainClosesWhenANewerApprovalWasSettledUnseen() async throws {

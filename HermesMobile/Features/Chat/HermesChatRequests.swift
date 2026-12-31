@@ -526,8 +526,8 @@ import Observation
 
     func willReplay() { replayRevision = revision }
 
-    func didReplay(_ reply: BotJSON, frames: [BotJSON]) {
-        if engine.replayWasReset { approvalsSeen += 1 }
+    func didReplay(_ reply: BotJSON, frames: [BotJSON], lostFrames: Bool) {
+        if lostFrames { approvalsSeen += 1 }
         if replayRevision == revision { restore(reply["open_requests"]) }
         if let left = envelopeShownWhenLeft {
             envelopeShownWhenLeft = nil

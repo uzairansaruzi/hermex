@@ -3443,7 +3443,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return promptsAfterExpiredApproval + queuedPromptTexts == mark.laterPrompts
     }
 
-    private var queuedPromptTexts: [String] { hermesTurn?.queuedPrompts.map(\.text) ?? [] }
+    private var queuedPromptTexts: [String] { hermesTurn?.queuedPrompts.map { ChatMessage.sentPromptText(in: $0.text) } ?? [] }
 
     var openMissedQuestions: [MissedQuestions.Question] {
         guard let hermesTurn, let missedQuestions else { return [] }
@@ -3573,7 +3573,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             followUpID: sent.id,
             text: text,
             lastRowID: lastRowID,
-            unsavedCopies: messages.count { $0.rowID == nil && $0.sentPromptText == text },
+            unsavedCopies: messages.count { $0.rowID == nil && $0.sentPromptText == ChatMessage.sentPromptText(in: text) },
             queuedIDs: Set(hermesTurn?.queuedPrompts.map(\.id) ?? [])
         )
     }
@@ -3585,9 +3585,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func wasDelivered(_ lost: ChatFollowUp.LostSend) -> Bool {
+        let text = ChatMessage.sentPromptText(in: lost.text)
         let saved = messages.reversed().prefix { ($0.rowID ?? .max) > lost.lastRowID }
-            .count { $0.rowID != nil && $0.sentPromptText?.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text }
-        let isQueued = hermesTurn?.queuedPrompts.contains { !lost.queuedIDs.contains($0.id) && $0.text == lost.text } == true
+            .count { $0.rowID != nil && $0.sentPromptText == text }
+        let isQueued = hermesTurn?.queuedPrompts.contains { !lost.queuedIDs.contains($0.id) && ChatMessage.sentPromptText(in: $0.text) == text } == true
         return saved > lost.unsavedCopies || isQueued
     }
 
