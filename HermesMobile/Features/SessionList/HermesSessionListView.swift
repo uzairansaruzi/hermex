@@ -971,7 +971,8 @@ struct HermesSessionListView: View {
                 }
             },
             addServer: home?.avatar.addServer,
-            hasDraft: { viewModel.hasDraft(for: $0, in: draftRows) }
+            hasDraft: { viewModel.hasDraft(for: $0, in: draftRows) },
+            markReport: markReport
         )
     }
 
@@ -1159,7 +1160,10 @@ struct HermesSessionListView: View {
 
     private func toggleUnread(_ session: SessionSummary) {
         guard viewModel.isReport(session) else { return viewModel.toggleUnread(session) }
-        let unread = !viewModel.isUnread(session)
+        markReport(session, unread: !viewModel.isUnread(session))
+    }
+
+    private func markReport(_ session: SessionSummary, unread: Bool) {
         Task {
             guard await !viewModel.setReportUnread(unread, session) else { return }
             actionToast.show(.failure(unread ? String(localized: "Couldn't mark as unread") : String(localized: "Couldn't mark as read")))

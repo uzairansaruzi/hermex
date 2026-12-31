@@ -211,7 +211,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesReadsRoster = true
     @ObservationIgnored private var hermesReadsSetup = true
     @ObservationIgnored private var hermesRetriesStatus = false
-    @ObservationIgnored private var hermesReturnedFrom: Set<HermesSessionOwner> = []
+    @ObservationIgnored private var hermesReturnedFrom: [HermesSessionOwner: Int] = [:]
     @ObservationIgnored private var hermesProjectOwners: [String: String] = [:]
     @ObservationIgnored private var hermesProjectsRead = false
     private(set) var projectSheetErrorMessage: String?
@@ -740,7 +740,10 @@ final class SessionListViewModel {
 
     func isReport(_ session: SessionSummary) -> Bool { hermesOwner(session).map(reports.holds) == true }
 
-    func isUnread(_ report: HermesReport) -> Bool { hermesUnreadMarks[report.id]?.unread ?? report.unread }
+    func isUnread(_ report: HermesReport) -> Bool {
+        guard let mark = hermesUnreadMarks[report.id], mark.settledBefore == nil else { return report.unread }
+        return mark.unread
+    }
 
     var unreadReportCount: Int {
         guard !hermesUnreadMarks.isEmpty else { return reports.hostUnreadCount }
@@ -761,7 +764,8 @@ final class SessionListViewModel {
 
     func noteHermesOpened(profile: String, key: String) {
         let owner = HermesSessionOwner(profile: profile, key: key)
-        if hermesOpeningRuns.remove(owner) != nil { setHermesUnread(false, owner) }
+        guard hermesOpeningRuns.remove(owner) != nil, let wire = hermesWire, wire !== hermesConnectingWire else { return }
+        writeHermesUnread(false, owner, on: wire)
     }
 
     func refreshReports() async {
@@ -1927,7 +1931,7 @@ final class SessionListViewModel {
     func noteHermesReturn(from key: String, profile: String? = nil) {
         if let profile = profile ?? hermesProfile {
             let owner = HermesSessionOwner(profile: profile, key: key)
-            if hermesOpeningRuns.remove(owner) == nil { hermesReturnedFrom.insert(owner) }
+            if hermesOpeningRuns.remove(owner) == nil { hermesReturnedFrom[owner] = hermesReadSerial }
         }
         if hermesIsListening { requestHermesReload() }
     }
@@ -2028,18 +2032,23 @@ final class SessionListViewModel {
             hermesHeldRows = sessions.filter { $0.profile.map(hermesListedProfiles.contains) == true }
             isViewingCachedData = false
         }
-        let live = hermesRows(pages) + hermesRows(hermesScheduledPages)
+        let live = liveHermesRows()
+        let returned = hermesReturnedFrom.filter { $0.value < hermesPagesSerial }
         for row in live where row.hermes?.unread == true {
-            if let owner = hermesOwner(row), hermesReturnedFrom.contains(owner) { setHermesUnread(false, owner) }
+            guard let owner = hermesOwner(row), returned[owner] != nil else { continue }
+            if row.isCronSession, row.hermes?.wasMarkedUnread == true { continue }
+            setHermesUnread(false, owner)
         }
         if pages.isPartial || hermesScheduledPages.isPartial {
             let listed = Set(live.map(\.id))
             hermesHeldRows.removeAll { listed.contains($0.id) }
-            if isFromNewestRead { hermesReturnedFrom.subtract(live.compactMap(hermesOwner)) }
+            if isFromNewestRead {
+                for owner in live.compactMap(hermesOwner) where returned[owner] != nil { hermesReturnedFrom[owner] = nil }
+            }
         } else {
             hermesHeldRows = []
             if isFromNewestRead {
-                hermesReturnedFrom = []
+                hermesReturnedFrom = hermesReturnedFrom.filter { returned[$0.key] == nil }
                 let marks = hermesUnreadMarks.filter { $0.value.settledBefore.map { $0 > hermesPagesSerial } ?? true }
                 if marks.count != hermesUnreadMarks.count { hermesUnreadMarks = marks }
             }
@@ -2114,6 +2123,13 @@ final class SessionListViewModel {
         pages.rows.map { $0.row.summary(in: $0.profile, project: hermesProjectOwners[$0.row.id]) }
     }
 
+    private func liveHermesRows() -> [SessionSummary] {
+        let ordinary = hermesRows(hermesPages)
+        let total = hermesScheduledPages.totalCount + ordinary.filter(\.isCronSession).count
+        if hermesScheduledTotal != total { hermesScheduledTotal = total }
+        return ordinary + hermesRows(hermesScheduledPages)
+    }
+
     private func showHermesFailure(_ error: Error) {
         guard let hermes else { return }
         isLoading = false
@@ -2124,7 +2140,12 @@ final class SessionListViewModel {
     @discardableResult
     private func setHermesUnread(_ unread: Bool, _ owner: HermesSessionOwner) -> Task<Bool, Never>? {
         guard !isViewingCachedData, let wire = hermesWire else { return nil }
-        if unread { hermesReturnedFrom.remove(owner) }
+        return writeHermesUnread(unread, owner, on: wire)
+    }
+
+    @discardableResult
+    private func writeHermesUnread(_ unread: Bool, _ owner: HermesSessionOwner, on wire: any BotTransport) -> Task<Bool, Never> {
+        if unread { hermesReturnedFrom[owner] = nil }
         let isReport = reports.holds(owner)
         let mark = HermesUnreadMark(unread: unread)
         hermesUnreadMarks[owner] = mark
@@ -2187,7 +2208,7 @@ final class SessionListViewModel {
         isLoadingMoreScheduledSessions = false
         hermesReadSerial += 1
         sessions = []; hasMoreSessions = false; isLoadingMoreSessions = false; isViewingCachedData = false
-        hermesUnreadMarks = [:]; hermesReturnedFrom = []
+        hermesUnreadMarks = [:]; hermesReturnedFrom = [:]
         hermesReportsTask?.cancel(); hermesReportsTask = nil
         reports.clear()
         projects = []; hermesProjectOwners = [:]; hermesProjectsRead = false; archivedCount = nil
@@ -2227,7 +2248,7 @@ final class SessionListViewModel {
         hermesHeldRows = []
         isLoadingMoreScheduledSessions = false
         sessions = []; hasMoreSessions = false; isViewingCachedData = false
-        hermesUnreadMarks = [:]; hermesReturnedFrom = []
+        hermesUnreadMarks = [:]; hermesReturnedFrom = [:]
         hermesReportsTask?.cancel(); hermesReportsTask = nil
         reports.clear()
         projects = []; hermesProjectOwners = [:]; hermesProjectsRead = false; archivedCount = nil
@@ -2707,7 +2728,7 @@ final class SessionListViewModel {
 
     private func showHermesPages(_ pages: HermesProfilePages, scheduled: Bool = false, animation: Animation?) {
         if scheduled { applyHermesScheduled(pages) } else { hermesPages = pages }
-        let rows = hermesRows(hermesPages) + hermesRows(hermesScheduledPages) + hermesHeldRows
+        let rows = liveHermesRows() + hermesHeldRows
         guard rows != sessions else { return }
         if let animation { withAnimation(animation) { sessions = rows } } else { sessions = rows }
     }

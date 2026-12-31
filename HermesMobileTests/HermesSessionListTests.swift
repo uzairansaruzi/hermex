@@ -159,6 +159,69 @@ import Observation
         XCTAssertEqual(list.sessions.filter { list.isUnread($0) }.map(\.profile), ["default"])
     }
 
+    func testReturningFromARunKeepsDesktopsUnreadMarkButReadsItsNewContent() async throws {
+        let wire = HermesSessionListWire()
+        func show(marked: Double, replied: Double) {
+            wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [
+                HermesSessionRow(id: "marked", unread: true, source: "local", createdSource: "cron", lastReadAt: marked),
+                HermesSessionRow(id: "replied", unread: true, source: "cron", lastReadAt: replied),
+            ], total: 2)]
+        }
+        show(marked: 0, replied: 0)
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        for row in list.sessions {
+            list.beginViewing(row)
+            list.noteHermesOpened(profile: "default", key: try XCTUnwrap(row.sessionId))
+        }
+        await waitUntil("both marked read") { wire.unreadWrites.count == 2 }
+
+        show(marked: 0, replied: 5)
+        list.noteHermesReturn(from: "marked")
+        list.noteHermesReturn(from: "replied")
+        await list.refreshHermes()
+        await waitUntil("new content read") { wire.unreadWrites.count == 3 }
+
+        XCTAssertEqual(wire.unreadWrites.last, .init(key: "replied", profile: "default", unread: false))
+        XCTAssertEqual(list.sessions.filter { list.isUnread($0) }.compactMap(\.sessionId), ["marked"])
+    }
+
+    func testAListReadAlreadyOnItsWayCannotAnswerAReturn() async {
+        let wire = HermesSessionListWire()
+        func show(lastReadAt: Double) {
+            wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [
+                HermesSessionRow(id: "run", unread: true, source: "cron", lastReadAt: lastReadAt),
+            ], total: 1)]
+        }
+        show(lastReadAt: 5)
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        wire.holdsPages = true
+        wire.emit("sessions.changed")
+        await waitUntil("the refresh holds the older row") { wire.pageReads.count == 2 && wire.scheduledReads.count == 2 }
+
+        show(lastReadAt: 0)
+        list.noteHermesReturn(from: "run")
+        wire.holdsPages = false
+        wire.release()
+        await waitUntil("the read after the return applied") { wire.requested.filter { $0.method == "projects.tree" }.count == 3 }
+
+        XCTAssertTrue(wire.unreadWrites.isEmpty)
+        XCTAssertTrue(list.sessions.allSatisfy(list.isUnread))
+    }
+
+    func testRepliedToRunKeepsScheduledReachable() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "run", source: "local", createdSource: "cron")])]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+
+        XCTAssertTrue(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false))
+    }
+
     func testAReportIsReadOnlyOnceItsChatOpensAndARefusedMarkRollsBack() async throws {
         let wire = HermesSessionListWire()
         wire.inbox["default"] = [.init(key: "run", deliveredAt: 1)]
@@ -175,20 +238,23 @@ import Observation
         await list.refreshHermes()
         XCTAssertTrue(list.isUnread(report), "the chat never opened")
 
+        wire.refusesReportWrites = true
         list.beginViewing(session)
         list.noteHermesOpened(profile: "default", key: "run")
-        await waitUntil("marked read") { list.reports.reports.first?.unread == false }
-        XCTAssertEqual(wire.reportWrites, [.init(key: "run", profile: "default", unread: false)])
-        XCTAssertEqual(list.unreadReportCount, 0)
+        await waitUntil("refused mark rolled back") { wire.reportWrites.count == 1 && list.isUnread(report) }
+        XCTAssertEqual(list.unreadReportCount, 1)
 
-        wire.refusesReportWrites = true
-        let refused = await list.setReportUnread(true, session)
-        XCTAssertFalse(refused)
-        XCTAssertEqual(list.unreadReportCount, 0)
         wire.refusesReportWrites = false
+        let retried = await list.setReportUnread(false, session)
+        XCTAssertTrue(retried)
+        XCTAssertEqual(list.unreadReportCount, 0)
         let marked = await list.setReportUnread(true, session)
         XCTAssertTrue(marked)
         XCTAssertEqual(list.unreadReportCount, 1)
+
+        wire.inbox["default"] = [.init(key: "run", deliveredAt: 1, unread: false)]
+        await list.refreshReports()
+        XCTAssertEqual(list.unreadReportCount, 0, "Desktop read it after the saved mark")
     }
 
     func testAHostWithoutTheInboxStillListsScheduledRuns() async {

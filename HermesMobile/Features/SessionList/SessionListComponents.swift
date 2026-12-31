@@ -227,6 +227,7 @@ struct SessionListRowActions {
     let export: (SessionSummary, SessionExportFormat) -> Void
     var addServer: (() -> Void)?
     var hasDraft: (SessionSummary) -> Bool = { _ in false }
+    var markReport: (SessionSummary, _ unread: Bool) -> Void = { _, _ in }
 }
 
 enum SessionRowActionPolicy {

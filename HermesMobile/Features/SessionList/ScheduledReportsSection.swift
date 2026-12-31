@@ -87,7 +87,7 @@ private struct ScheduledReportRow: View {
         }
         .contextMenu {
             Button {
-                actions.toggleUnread(session)
+                actions.markReport(session, !isUnread)
             } label: {
                 Label(isUnread ? "Mark as Read" : "Mark as Unread", systemImage: isUnread ? "envelope.open" : "envelope.badge")
             }

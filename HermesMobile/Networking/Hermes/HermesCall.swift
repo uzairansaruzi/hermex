@@ -750,10 +750,11 @@ enum HermesCall: Equatable, Sendable {
         case .profilesConfigure(let changes): valid = changes.isAdmissible
         case .profilesCreate(let profile): valid = profile.isAdmissible
         case .sessionCreate(let profile), .sessionMostRecent(let profile), .sessionDraft(let profile),
-             .subagentRoster(let profile), .setupStatus(let profile), .inboxList(let profile): valid = !profile.isEmpty
-        case .inboxRead(let profile, let sessionID, _): valid = !profile.isEmpty && !sessionID.isEmpty
+             .subagentRoster(let profile), .setupStatus(let profile): valid = !profile.isEmpty
         case .sessionNew(let profile, let cwd, let model):
             valid = !profile.isEmpty && cwd?.isEmpty != true && model?.isAdmissible != false
+        case .inboxList(let profile): valid = !profile.isEmpty
+        case .inboxRead(let profile, let sessionID, _): valid = !profile.isEmpty && !sessionID.isEmpty
         case .sessionCompress(let runtime, let focus, let profile):
             valid = !runtime.isEmpty && !profile.isEmpty && focus?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true
         case .sessionTitle(let sessionID), .commandsCatalog(let sessionID), .subagentList(let sessionID),

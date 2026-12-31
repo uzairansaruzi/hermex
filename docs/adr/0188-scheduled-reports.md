@@ -22,6 +22,16 @@ Lives in: `HermesMobile/Features/SessionList/HermesReportInbox.swift`, `HermesMo
 
 An ordinary row is marked read on tap. A Task run waits in `hermesOpeningRuns` until `ChatViewModel` is connected and has its history (`onHermesOpened`), because a report that failed to open would otherwise vanish from Unread on every client. Leaving before that marks nothing.
 
-`inbox.read` moves the same read watermark as the Session's own unread flag, so both share one mark per Profile and key. A mark counts as saved only when the reply's `unread` is what was asked for; anything else restores the dot and says so. A list read that overlaps a saved mark is asked again, because its answer may predate the mark.
+`inbox.read` moves the same read watermark as the Session's own unread flag, so both share one mark per Profile and key. A mark counts as saved only when the reply's `unread` is what was asked for; anything else restores the dot. The context menu also reports the failure; the automatic mark doesn't, because the dot is still there to act on. A list read that overlaps a saved mark is asked again, because its answer may predate the mark. Once a mark is saved, the next Inbox answer wins over it, so a later change on Desktop shows even before the Session list reloads.
 
-Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
+The automatic mark is sent once, when the chat opens, and never later. If the list has no live connection then, or the host refuses it, the run stays unread and the context menu can mark it. A mark held back for the next list read could undo a mark-unread made on Desktop in between, and nothing would show which came first.
+
+## Keep a run that Desktop marked unread
+
+Returning from a chat marks its Session read again, because replies seen there are newer than the mark. For a run that would undo a mark-unread made on Desktop in the meantime. The host tells the two apart: marking unread sets `last_read_at` to 0, while new content leaves the earlier read time in place. So `applyHermes` leaves a run alone when its row has `last_read_at` 0 (`wasMarkedUnread`) and marks it read otherwise. A delivered run that was replied to moves to the ordinary list with `source` `local` and `created_source` `cron`, and still counts as a run. New content after a mark-unread keeps `last_read_at` at 0, so such a run stays unread until it is opened again. Ordinary Sessions keep the older rule.
+
+Only a list read that started after the return may answer it (`hermesReturnedFrom` keeps the read serial). On iPad the list keeps reading beside an open chat, so a read already on its way could carry a row from before Desktop's change.
+
+The Scheduled total adds continued runs from the ordinary list to the host's `cron` total. Without them, replying to the only run would hide Scheduled, and with it the way to Delivered and Unread. Only loaded rows are counted, so if every run of a Profile was replied to and none is on a loaded page, Scheduled stays hidden until one loads. Finding them sooner would need an Inbox request on each list read.
+
+Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobile/Networking/Hermes/HermesSessionPage.swift`

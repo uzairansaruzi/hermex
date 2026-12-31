@@ -37,6 +37,7 @@ struct HermesSessionRow: Decodable, Equatable {
     var pinned: Bool?
     var archived: Bool?
     let unread: Bool?
+    let lastReadAt: Double?
     let hidden: Bool?
     let model: String?
     let cwd: String?
@@ -60,6 +61,7 @@ struct HermesSessionRow: Decodable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, title, preview, pinned, archived, unread, hidden, model, cwd, profile, source
         case createdSource = "created_source"
+        case lastReadAt = "last_read_at"
         case lastActive = "last_active", startedAt = "started_at", messageCount = "message_count"
         case parentSessionID = "parent_session_id", lineageRootID = "_lineage_root_id"
     }
@@ -67,13 +69,14 @@ struct HermesSessionRow: Decodable, Equatable {
     init(id: String, title: String? = nil, preview: String? = nil, lastActive: Double? = nil, startedAt: Double? = nil,
          pinned: Bool? = nil, archived: Bool? = nil, unread: Bool? = nil, hidden: Bool? = nil, model: String? = nil,
          cwd: String? = nil, messageCount: Int? = nil, profile: String? = nil, parentSessionID: String? = nil,
-         lineageRootID: String? = nil, source: String? = nil, createdSource: String? = nil) {
+         lineageRootID: String? = nil, source: String? = nil, createdSource: String? = nil, lastReadAt: Double? = nil) {
         self.id = id; self.title = title; self.preview = preview; self.lastActive = lastActive; self.startedAt = startedAt
         self.pinned = pinned; self.archived = archived; self.unread = unread; self.hidden = hidden; self.model = model
         self.cwd = cwd; self.messageCount = messageCount; self.profile = profile; self.parentSessionID = parentSessionID
         self.lineageRootID = lineageRootID
         self.source = source
         self.createdSource = createdSource
+        self.lastReadAt = lastReadAt
     }
 
     init(from decoder: Decoder) throws {
@@ -92,7 +95,7 @@ struct HermesSessionRow: Decodable, Equatable {
             messageCount: row.decodeLossyIntIfPresent(forKey: .messageCount), profile: row.decodeLossyStringIfPresent(forKey: .profile),
             parentSessionID: row.decodeLossyStringIfPresent(forKey: .parentSessionID),
             lineageRootID: root?.isEmpty == false ? root : nil, source: row.decodeLossyStringIfPresent(forKey: .source),
-            createdSource: row.decodeLossyStringIfPresent(forKey: .createdSource)
+            createdSource: row.decodeLossyStringIfPresent(forKey: .createdSource), lastReadAt: time(.lastReadAt)
         )
     }
 
@@ -105,7 +108,7 @@ struct HermesSessionRow: Decodable, Equatable {
             pinned: pinned, archived: archived, projectId: project, profile: profile, sessionSource: origin, parentSessionId: parentSessionID,
             hermes: SessionSummary.Hermes(lineageRoot: identity, unread: unread == true,
                                           preview: MessageAttachment.hermesTitle(preview), isBotChat: isBotChat,
-                                          botChatRoot: botChatRoot)
+                                          botChatRoot: botChatRoot, wasMarkedUnread: unread == true && lastReadAt == 0)
         )
     }
 }

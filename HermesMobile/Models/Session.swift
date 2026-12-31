@@ -167,6 +167,7 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
         let preview: String?
         var isBotChat = false
         var botChatRoot: String? = nil
+        var wasMarkedUnread = false
     }
 
     var id: String {
