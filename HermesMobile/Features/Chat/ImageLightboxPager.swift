@@ -4,7 +4,7 @@ import SwiftUI
     let items: [Item]
     let startID: Item.ID
     fileprivate let viewports: [ImageLightboxViewport]
-    fileprivate var selectedID: Item.ID?
+    fileprivate(set) var selectedID: Item.ID?
     fileprivate var showsChrome = true
 
     var id: Item.ID { startID }

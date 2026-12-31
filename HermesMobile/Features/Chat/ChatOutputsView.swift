@@ -7,6 +7,7 @@ struct ChatOutputsView: View {
     let navigation: ChatOutputNavigation
     let loadEarlier: () async -> Bool
     let showInChat: (ChatOutputs.Item) -> Void
+    let onMention: ((WorkspaceFileMention) -> Void)?
 
     private struct SnapshotID: Equatable {
         let revision: Int
@@ -31,6 +32,8 @@ struct ChatOutputsView: View {
     @State private var earlierFailed = false
     @State private var gallery: ImageLightboxGallery<ChatOutputs.Item>?
     @State private var openedFile: ChatOutputs.Item?
+    @State private var mentionScope: String?
+    @State private var mentionedItem: ChatOutputs.Item?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,6 +52,15 @@ struct ChatOutputsView: View {
         }
         .background(Color(.appGroupedCanvas))
         .task(id: snapshotID) { await refresh() }
+        .task(id: requestedMentionScope) {
+            guard let scope = requestedMentionScope else { return }
+            let allowed = (try? await files.allowsWorkspaceSearch()) == true
+            guard !Task.isCancelled else { return }
+            mentionScope = allowed ? scope : nil
+        }
+        .confirmsFileMention(Binding(isPresenting: $mentionedItem), of: mentionedItem?.id, perform: mentionedItem.flatMap { item in
+            mentionAction(for: item) { mentionedItem == item }
+        })
         .task(id: requestsEarlier) {
             guard requestsEarlier, isCurrent, !Task.isCancelled else { return }
             let loaded = await loadEarlier()
@@ -63,7 +75,8 @@ struct ChatOutputsView: View {
         .fullScreenCover(item: $gallery) { gallery in
             ImageLightboxPager(gallery: gallery) { output, page in
                 TranscriptMediaImageLightbox(
-                    server: files.context.server, files: files, item: output.preview, page: page
+                    server: files.context.server, files: files, item: output.preview, page: page,
+                    onMention: mentionAction(for: output) { self.gallery?.selectedID == output.id }
                 )
             }
             .preserveNavigationOnResize()
@@ -75,11 +88,12 @@ struct ChatOutputsView: View {
                         guard isCurrent else { throw BotFailure.stale }
                         return try chat.hermesMediaFile(path: path)
                     },
-                    item: output.preview
+                    item: output.preview,
+                    onMention: mentionAction(for: output) { openedFile == output }
                 )
                 .preserveNavigationOnResize()
             } else {
-                BotArtifactPreview(reference: output.reference, downloadOriginal: {
+                BotArtifactPreview(reference: output.reference, onMention: mentionAction(for: output) { openedFile == output }, downloadOriginal: {
                     guard isCurrent else { throw BotFailure.stale }
                     let file = try await files.mediaExportFile(path: output.reference.rawReference, name: output.name)
                     guard isCurrent else { throw CancellationError() }
@@ -177,6 +191,12 @@ struct ChatOutputsView: View {
         .accessibilityLabel(Text(verbatim: item.displayPath))
         .accessibilityValue(Text(item.kind))
         .contextMenu {
+            if offersMention(item) {
+                Button("Mention in Chat", systemImage: "at") {
+                    pendingReveal = nil
+                    mentionedItem = item
+                }
+            }
             Button("Show in Chat", systemImage: "text.bubble") { revealOutput(at: item.id) }
         }
         .overlay(alignment: tiled ? .bottomTrailing : .trailing) {
@@ -247,6 +267,7 @@ struct ChatOutputsView: View {
     private func open(_ item: ChatOutputs.Item) {
         guard isCurrent else { return }
         pendingReveal = nil
+        mentionedItem = nil
         if item.reference.opensInImageLightbox, let outputs = snapshot?.outputs {
             gallery = ImageLightboxGallery(tapped: item, siblings: outputs.images, isImage: \.reference.opensInImageLightbox)
         } else {
@@ -258,8 +279,29 @@ struct ChatOutputsView: View {
         !chat.isViewingCachedData && chat.hermesWorkspace == files.context && chat.hermesAttachmentCacheNamespace == namespace
     }
 
+    private var requestedMentionScope: String? {
+        onMention != nil && snapshot?.outputs.offersMention == true ? files.scope : nil
+    }
+
+    private func offersMention(_ item: ChatOutputs.Item) -> Bool {
+        onMention != nil && item.mention != nil && isCurrent && mentionScope == files.scope
+    }
+
+    private func mentionAction(
+        for item: ChatOutputs.Item, while isShowing: @escaping () -> Bool
+    ) -> (() async throws -> Void)? {
+        guard let onMention, let mention = item.mention, offersMention(item) else { return nil }
+        return {
+            guard isCurrent else { throw CancellationError() }
+            try await files.confirmMention(mention)
+            guard !Task.isCancelled, isCurrent, isShowing() else { throw CancellationError() }
+            onMention(mention)
+        }
+    }
+
     private func revealOutput(at path: String) {
         guard isCurrent else { return }
+        mentionedItem = nil
         guard let snapshot, snapshot.id == snapshotID, snapshot.id.streamingAssistantID == nil else {
             pendingReveal = path
             return
@@ -281,6 +323,42 @@ struct ChatOutputsView: View {
             self.pendingReveal = nil
             if let item = result.item(at: pendingReveal) { showInChat(item) }
         }
+    }
+}
+
+extension View {
+    func confirmsFileMention(
+        _ isRequested: Binding<Bool>, of file: String? = nil, perform: (() async throws -> Void)?
+    ) -> some View {
+        modifier(FileMentionConfirmation(isRequested: isRequested, file: file, perform: perform))
+    }
+}
+
+private struct FileMentionConfirmation: ViewModifier {
+    private struct Request: Equatable {
+        let isActive: Bool
+        let file: String?
+    }
+
+    @Binding var isRequested: Bool
+    let file: String?
+    let perform: (() async throws -> Void)?
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: Request(isActive: isRequested, file: file)) {
+                guard isRequested else { return }
+                defer { if !Task.isCancelled { isRequested = false } }
+                do {
+                    try await perform?()
+                } catch {
+                    guard !Task.isCancelled, !(error is CancellationError) else { return }
+                    failure = error.localizedDescription
+                }
+            }
+            .onDisappear { isRequested = false }
+            .messageAlert("Could Not Load File", message: $failure)
     }
 }
 

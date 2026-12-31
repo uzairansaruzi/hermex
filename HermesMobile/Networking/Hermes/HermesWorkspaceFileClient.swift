@@ -51,6 +51,16 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         return try await checkedBackend() == "local"
     }
 
+    func confirmMention(_ mention: WorkspaceFileMention) async throws {
+        do {
+            let folder = try await directoryList(path: FileTree.parentPath(of: mention.path))
+            let isListed = folder.entries?.contains { $0.path == mention.path && !$0.isBrowsableDirectory } == true
+            guard isListed, supportsFileMentions else { throw BotArtifactFailure.unavailable }
+        } catch is WorkspaceFolderReadFailure {
+            throw BotArtifactFailure.unavailable
+        }
+    }
+
     private func workspacePath(_ path: String) async throws -> String {
         let resolved = try Self.hostPath(path, in: context.cwd)
         if context.supportsFileBrowser { _ = try await checkedBackend() }

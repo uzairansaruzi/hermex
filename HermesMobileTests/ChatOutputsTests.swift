@@ -147,4 +147,20 @@ final class ChatOutputsTests: XCTestCase {
         XCTAssertEqual(outputs.files.map(\.displayPath), ["Reports/day one.pdf", "day one.pdf"])
         XCTAssertEqual(outputs.files.last?.reference.rawReference, "/home/agent/trails-private/day one.pdf")
     }
+
+    func testOnlyFilesInsideTheWorkspaceCanBeMentioned() async throws {
+        let message = ChatMessage(role: "assistant", content: """
+        MEDIA:reports/ridge.html
+        MEDIA:/tmp/climb.png
+        [Notes](./reports/Ridge%20notes.html)
+        """, timestamp: nil, messageId: "reply")
+        let outputs = try await ChatOutputs.build(messages: ChatViewModel.transcriptMessages(from: [message]),
+                                                  toolGroups: [], workspaceRoot: root)
+
+        XCTAssertEqual(outputs.files.map(\.name), ["ridge.html", "Ridge notes.html"])
+        XCTAssertEqual(outputs.files.map(\.mention?.path), ["reports/ridge.html", nil])
+        let outside = try XCTUnwrap(outputs.images.first)
+        XCTAssertEqual(outside.displayPath, "climb.png")
+        XCTAssertNil(outside.mention)
+    }
 }

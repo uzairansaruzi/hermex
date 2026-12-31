@@ -20,9 +20,11 @@ extension ImageLightboxGallery where Item == TranscriptMediaPreviewItem {
 struct TranscriptMediaImageLightbox: View {
     private let item: TranscriptMediaPreviewItem
     private let page: ImageLightboxPage
+    private let onMention: (() async throws -> Void)?
     @State private var viewModel: TranscriptMediaPreviewViewModel
     @State private var sharedFile: QuickLookTemporaryFile?
     @State private var isPreparingShare = false
+    @State private var isMentioning = false
     @State private var isSavingToPhotos = false
     @State private var saveConfirmationMessage: String?
     @State private var errorMessage: String?
@@ -31,10 +33,12 @@ struct TranscriptMediaImageLightbox: View {
         server: URL,
         files: (any WorkspaceFileClient)?,
         item: TranscriptMediaPreviewItem,
-        page: ImageLightboxPage
+        page: ImageLightboxPage,
+        onMention: (() async throws -> Void)? = nil
     ) {
         self.item = item
         self.page = page
+        self.onMention = onMention
         _viewModel = State(
             initialValue: TranscriptMediaPreviewViewModel(
                 server: server,
@@ -53,6 +57,15 @@ struct TranscriptMediaImageLightbox: View {
             page: page,
             onRetry: { Task { await loadMedia(force: true) } }
         ) {
+            if onMention != nil, viewModel.previewImage != nil {
+                ImageLightboxActionButton(
+                    systemImage: "at",
+                    accessibilityLabel: String(localized: "Mention in Chat"),
+                    isDisabled: isMentioning,
+                    action: { isMentioning = true }
+                )
+            }
+
             if viewModel.canSaveMediaToPhotos {
                 ImageLightboxActionButton(
                     systemImage: "photo",
@@ -80,6 +93,7 @@ struct TranscriptMediaImageLightbox: View {
         }
         .messageAlert("Saved", message: $saveConfirmationMessage)
         .messageAlert("Media Action Failed", message: $errorMessage)
+        .confirmsFileMention($isMentioning, perform: onMention)
         .onDisappear {
             viewModel.cleanupTemporaryFiles()
         }

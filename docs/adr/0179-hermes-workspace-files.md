@@ -48,6 +48,14 @@ The shared gateway returns `info.cwd` without `terminal_backend` on create and r
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Workspace/FileBrowserView.swift`, `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
 
+## Mention a chat output only while Workspace would list it
+
+This Chat shows a file outside the workspace by its bare name, so that name could mention a different file at the top of the workspace. `ChatOutputs.Item.mention` therefore comes from the resolved absolute path and is missing for anything outside the folder.
+
+This Chat downloads outputs by session and never lists the workspace, so nothing there proves the Profile's backend is local or that a file the transcript names still exists. The action appears once the backend is confirmed. Choosing it lists the file's folder (`confirmMention`) and leaves the draft alone unless that listing has the file, which applies the backend check and hidden-file rules Workspace rows get (#2168).
+
+Lives in: `HermesMobile/Features/Chat/ChatOutputs.swift`, `HermesMobile/Features/Chat/ChatOutputsView.swift`, `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
+
 ## Search workspace files on a client of its own
 
 Workspace search (#1389) uses the `@` panel's whole-folder `complete.path` word. The legacy gateway uses the explicit folder. The shared gateway resolves the session's own folder and returns no hits without the runtime ID (`gateway/session_complete_path.py`). It also returns empty results for SSH folders. Files checks the backend before requesting completion. SSH searches filter the loaded tree and show that workspace search is unavailable without offering a retry. For local searches `HermesChatTurnCoordinator.searchWorkspaceFiles` joins the Profile's socket with a separate client for each search and leaves when it answers. A search cancelled while the socket opens leaves at once, so a socket only it wanted closes.

@@ -17,7 +17,9 @@ struct FileReference: Hashable, Identifiable {
         return "\(name):\(line):\(column)"
     }
 
-    static func resolvedLocalFile(_ raw: String, workspaceRoot: String) -> (absolute: String, display: String)? {
+    static func resolvedLocalFile(
+        _ raw: String, workspaceRoot: String
+    ) -> (absolute: String, display: String, isInWorkspace: Bool)? {
         let path: String
         if let url = URL(string: raw), url.scheme != nil {
             guard let resolved = localLinkPath(url, workspaceRoot: workspaceRoot) else { return nil }
@@ -32,9 +34,9 @@ struct FileReference: Hashable, Identifiable {
               let root = pathComponents(ofAbsolutePath: workspaceRoot),
               let parts = absolutePath(for: path, rootComponents: root),
               let name = parts.last, parts != root else { return nil }
-        let display = !root.isEmpty && parts.starts(with: root)
-            ? parts.dropFirst(root.count).joined(separator: "/") : name
-        return ("/" + parts.joined(separator: "/"), display)
+        let isInWorkspace = !root.isEmpty && parts.starts(with: root)
+        let display = isInWorkspace ? parts.dropFirst(root.count).joined(separator: "/") : name
+        return ("/" + parts.joined(separator: "/"), display, isInWorkspace)
     }
 
     static func localLinkPath(_ url: URL, workspaceRoot: String) -> String? {

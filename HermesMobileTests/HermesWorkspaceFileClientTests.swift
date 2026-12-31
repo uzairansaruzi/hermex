@@ -43,6 +43,36 @@ import XCTest
         XCTAssertFalse(client.supportsFileMentions)
     }
 
+    func testAMentionNeedsAFileTheLocalWorkspaceStillLists() async throws {
+        let context = Self.context(terminalBackend: nil)
+        let client = Self.client(context: context) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string("local")])]))
+            case "/api/fs/list" where Self.queryPath(request) == context.cwd + "/reports":
+                return Self.listing(context.cwd + "/reports", [("ridge.html", false), ("drafts", true)])
+            case "/api/fs/list": return .json(200, .object(["entries": .array([]), "error": .string("ENOENT")]))
+            default: return nil
+            }
+        }
+        let report = try XCTUnwrap(WorkspaceFileMention(path: "reports/ridge.html"))
+        try await client.confirmMention(report)
+
+        for path in ["reports/deleted.html", "reports/drafts", "gone/ridge.html"] {
+            let mention = try XCTUnwrap(WorkspaceFileMention(path: path))
+            await XCTAssertThrowsErrorAsync(try await client.confirmMention(mention), BotArtifactFailure.unavailable, path)
+        }
+
+        let reopened = Self.client(context: context) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string("ssh")])]))
+            case "/api/fs/list": return Self.listing(context.cwd + "/reports", [("ridge.html", false)])
+            default: return nil
+            }
+        }
+        await XCTAssertThrowsErrorAsync(try await reopened.confirmMention(report), BotArtifactFailure.unavailable,
+                                        "An SSH file has no local reference")
+    }
+
     func testMissingSessionBackendCannotExposeHostFilesFromASandbox() async {
         let client = Self.client(context: Self.context(terminalBackend: nil)) { request in
             request.url?.path == "/api/config" ? .json(200, .object(["terminal": .object(["backend": .string("docker")])])) : nil

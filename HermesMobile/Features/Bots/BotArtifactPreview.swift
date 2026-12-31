@@ -68,12 +68,14 @@ struct BotArtifactPreview: View {
 
     let reference: TranscriptMediaReference
     var title: String? = nil
+    var onMention: (() async throws -> Void)? = nil
     var downloadOriginal: (() async throws -> QuickLookTemporaryFile)? = nil
     let download: () async throws -> Data
     @Environment(\.dismiss) private var dismiss
     @State private var model = BotArtifactPreviewModel()
     @State private var attempt = 0
     @State private var destination: Destination?
+    @State private var isMentioning = false
     @State private var sharedFile: QuickLookTemporaryFile?
     @State private var exportDocument: ExportedFileDocument?
     @State private var isFileExporterPresented = false
@@ -105,6 +107,12 @@ struct BotArtifactPreview: View {
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if onMention != nil, model.fileURL != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Mention in Chat", systemImage: "at") { isMentioning = true }
+                            .disabled(isMentioning)
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if model.export != nil || (model.errorMessage != nil && downloadOriginal != nil) {
@@ -145,6 +153,7 @@ struct BotArtifactPreview: View {
             exportDocument?.releaseFile()
         }
         .messageAlert("Export Failed", message: $exportErrorMessage)
+        .confirmsFileMention($isMentioning, perform: onMention)
         .task(id: attempt) {
             await model.load(name: name, decodesHTML: reference.isHTMLReportCandidate, download: download)
         }
