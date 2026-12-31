@@ -2803,10 +2803,10 @@ final class SessionListViewModel {
         if rows != hermesSearchRows { hermesSearchRows = rows }
     }
 
-    private func applyToHermesSearch(_ change: HermesSessionChange?, key: String, profile: String? = nil) {
+    private func applyToHermesSearch(_ change: HermesSessionChange?, key: String, item: BulkItem? = nil) {
         hermesSearchWrites += 1
-        guard let index = hermesSearchResults.firstIndex(where: {
-            $0.row.id == key && (profile == nil || $0.profile == profile)
+        guard let index = hermesSearchResults.firstIndex(where: { result in
+            item.map { $0 == BulkItem(profile: result.profile, id: result.row.identity) } ?? (result.row.id == key)
         }) else { return }
         var results = hermesSearchResults
         switch change {
@@ -2890,7 +2890,8 @@ final class SessionListViewModel {
     }
 
     func bulkCandidates(in rows: [SessionSummary]) -> BulkCandidates {
-        guard isHermes, !isViewingCachedData else { return .none }
+        guard isHermes else { return .none }
+        guard !isViewingCachedData else { return .offline }
         return BulkCandidates(rows.compactMap { session in
             guard SessionRowActionPolicy.offersArchive(for: session), session.sessionId?.nonEmpty != nil,
                   session.profile?.nonEmpty != nil else { return nil }
@@ -2927,10 +2928,10 @@ final class SessionListViewModel {
         }
         bulkArchivedKeys[item] = archived ? key : nil
         let isNewest = hermesPagesSerial == shown
-        if archived, isNewest, let session { forgetCachedHermesSession(session) }
+        if archived, let session { forgetCachedHermesSession(session) }
         guard hermesWire === wire else { return .changed }
         let isCurrent = permit.isCurrent()
-        if isCurrent { applyToHermesSearch(.archived(archived), key: key, profile: item.profile) }
+        if isCurrent { applyToHermesSearch(.archived(archived), key: key, item: item) }
         guard isNewest, isCurrent else {
             requestHermesReload()
             return .changed

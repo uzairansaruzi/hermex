@@ -571,11 +571,12 @@ struct HermesSessionListView: View {
         .navigationDestination(isPresented: $navigation.covers.showingArchived) {
             if let profile {
                 ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
+                    .id(profile)
             }
         }
         .navigationDestination(item: $navigation.covers.tasks) { entry in
             TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
-                      changes: entry.connection)
+                      activeProfile: profile, changes: entry.connection)
                 .id(entry.id)
         }
         .navigationDestination(item: $navigation.covers.skills) { entry in
@@ -628,7 +629,7 @@ struct HermesSessionListView: View {
             }
         } else if let entry = covers.tasks {
             TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
-                      changes: entry.connection).id(entry.id)
+                      activeProfile: profile, changes: entry.connection).id(entry.id)
         } else if let entry = covers.skills {
             SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection).id(entry.id)
         } else if let entry = covers.memory {
@@ -644,6 +645,7 @@ struct HermesSessionListView: View {
                 .task { await viewModel.refreshReports() }
         } else if covers.showingArchived, let profile {
             ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
+                .id(profile)
         } else {
             let groups = scheduledSessionGroups
             let needsYou = groups.needsYou.first { !viewModel.isAttentionStale(for: $0) }

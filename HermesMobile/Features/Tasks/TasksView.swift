@@ -3,6 +3,7 @@ import SwiftUI
 struct TasksView: View {
     let server: URL
     private let newTaskProfile: String?
+    private let activeProfile: String?
 
     @State private var viewModel: TasksViewModel
     @State private var changes: HermesChangeFeed?
@@ -23,10 +24,12 @@ struct TasksView: View {
         server: URL,
         client: (any CronDataClient)? = nil,
         newTaskProfile: String? = nil,
+        activeProfile: String? = nil,
         changes connection: HermesConnection? = nil
     ) {
         self.server = server
         self.newTaskProfile = newTaskProfile
+        self.activeProfile = activeProfile
         _viewModel = State(initialValue: TasksViewModel(server: server, client: client))
         _changes = State(initialValue: connection.map { HermesChangeFeed(connection: $0, events: ["cron.changed"]) })
     }
@@ -138,6 +141,7 @@ struct TasksView: View {
             .onChange(of: scenePhase) {
                 if scenePhase == .background { bulk.stop() }
             }
+            .onChange(of: activeProfile) { bulk.end() }
             .onDisappear {
                 bulk.end()
                 toast.dismiss()

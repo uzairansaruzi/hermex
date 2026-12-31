@@ -26,7 +26,7 @@ struct BulkSelectableLabel<Content: View>: View {
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(AppFont.title3())
                 .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.appSecondary))
-                .opacity(canPick ? 1 : 0)
+                .opacity(canPick || isSelected ? 1 : 0)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 content

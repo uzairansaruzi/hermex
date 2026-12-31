@@ -137,6 +137,33 @@ import XCTest
         XCTAssertEqual(selection.retryable(in: host.candidates), host.items("b", "c"))
     }
 
+    func testUndoKeepsTheReasonOfAnItemThatNeverChanged() async {
+        let host = BulkListHost(live: ["a", "b"])
+        host.refused = ["b"]
+        let selection = host.selecting("a", "b")
+        await selection.run(.pause)?.value
+
+        await selection.undo()?.value
+
+        XCTAssertEqual(selection.outcome?.changed, host.items("a"))
+        XCTAssertEqual(selection.failure(for: host.item("b")), "host refused")
+        XCTAssertEqual(selection.selected, Set(host.items("b")))
+    }
+
+    func testAnOfflineListKeepsFailuresToRetryOnceItIsBack() async {
+        let host = BulkListHost(live: ["a", "b"])
+        let selection = host.selecting("a", "b")
+        host.isLost = true
+        await selection.run(.pause)?.value
+
+        selection.keepOnly(.offline)
+        XCTAssertTrue(selection.retryable(in: .offline).isEmpty)
+
+        selection.keepOnly(host.candidates)
+        XCTAssertEqual(selection.retryable(in: host.candidates), host.items("a"))
+        XCTAssertEqual(selection.selected, Set(host.items("a", "b")))
+    }
+
     func testASelectionStaysInOneProfileWhenIDsMatch() {
         let host = BulkListHost(live: ["same"], twinProfile: "research")
         let selection = host.selecting("same")

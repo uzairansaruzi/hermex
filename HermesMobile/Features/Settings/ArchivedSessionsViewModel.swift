@@ -34,7 +34,7 @@ final class ArchivedSessionsViewModel {
     @ObservationIgnored private var pages = HermesSessionPages(archived: true)
     @ObservationIgnored private var readSerial = 0
     @ObservationIgnored private var pagesRead = 0
-    @ObservationIgnored private var bulkRestored: [BulkItem: (row: HermesSessionRow, index: Int)] = [:]
+    @ObservationIgnored private var bulkRestored: [BulkItem: (row: HermesSessionRow, index: Int, read: Int)] = [:]
     private var bulkChangingKeys: Set<String> = []
 
     var isUnarchiving: Bool {
@@ -208,7 +208,8 @@ final class ArchivedSessionsViewModel {
 
     func changeArchived(_ archived: Bool, _ item: BulkItem, permit: BulkPermit) async -> BulkResult {
         guard item.profile == hermesProfile else { return .unchanged }
-        let listed = pages.rows.firstIndex { $0.identity == item.id }.map { (row: pages.rows[$0], index: $0) }
+        let listed = pages.rows.firstIndex { $0.identity == item.id }
+            .map { (row: pages.rows[$0], index: $0, read: pagesRead) }
         guard let target = archived ? (canArchiveAgain(item) ? bulkRestored[item] : nil) : listed else { return .unchanged }
         let key = target.row.id
         guard !unarchivingSessionIDs.contains(key), !deletingSessionIDs.contains(key),
@@ -225,7 +226,7 @@ final class ArchivedSessionsViewModel {
         }
         bulkRestored[item] = archived ? nil : target
         guard self.wire === wire else { return .changed }
-        guard read == pagesRead, permit.isCurrent() else {
+        guard read == pagesRead, target.read == read, permit.isCurrent() else {
             await loadHermes(hermes)
             return .changed
         }

@@ -300,6 +300,34 @@ import SwiftData
         XCTAssertEqual(archive.sessions.map(\.id), ["a", "b", "c"])
     }
 
+    func testUndoingABulkUnarchiveAfterARefreshShowsTheHostsPage() async throws {
+        let connection = BotSocketHost().connection(record)
+        nonisolated(unsafe) var listed = ["a", "old"]
+        _ = HermesHostFixture.configuration { request in
+            if let empty = HermesHostFixture.emptyScheduledPage(request) { return empty }
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/sessions"): return .json(200, .object(["sessions": .array(listed.map {
+                .object(["id": .string($0), "title": .string($0), "archived": .bool(true), "hidden": .number(0)])
+            })]))
+            case ("PATCH", "/api/sessions/old"?): return .json(200, .object(["ok": .bool(true)]))
+            default: return nil
+            }
+        }
+        let archive = ArchivedSessionsViewModel(server: server, hermes: HermesArchiveSource(
+            connection: record, profile: "research", makeWire: { _ in BotClient(http: connection) }, preferences: defaults
+        ))
+        await archive.load()
+        let item = BulkItem(profile: "research", id: "old")
+        _ = await archive.changeArchived(false, item, permit: .always)
+        listed = ["a"]
+        await archive.load()
+
+        let archivedAgain = await archive.changeArchived(true, item, permit: .always)
+
+        XCTAssertEqual(archivedAgain, .changed)
+        XCTAssertEqual(archive.sessions.map(\.id), ["a"], "An old position would make the next page skip a Session")
+    }
+
     func testDeletingAnArchivedBotChatClearsItsOwnCachedTranscriptOnly() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)

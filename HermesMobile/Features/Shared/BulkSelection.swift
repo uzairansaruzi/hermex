@@ -43,11 +43,14 @@ enum BulkResult: Equatable, Sendable {
 
 struct BulkCandidates: Equatable {
     static let none = BulkCandidates([])
+    static let offline = BulkCandidates([], isOffline: true)
 
     let items: [BulkItem]
+    let isOffline: Bool
     private let actions: [BulkItem: BulkAction]
 
-    init(_ candidates: [(BulkItem, BulkAction)]) {
+    init(_ candidates: [(BulkItem, BulkAction)], isOffline: Bool = false) {
+        self.isOffline = isOffline
         items = candidates.map(\.0)
         actions = Dictionary(candidates, uniquingKeysWith: { first, _ in first })
     }
@@ -67,6 +70,7 @@ struct BulkOutcome: Equatable {
     var changed: [BulkItem] = []
     var failures: [BulkFailure] = []
     var notUndone: [BulkItem] = []
+    var failuresBeforeUndo: [BulkFailure] = []
 
     mutating func settle(_ item: BulkItem) {
         failures.removeAll { $0.item == item }
@@ -148,6 +152,7 @@ final class BulkSelection {
         guard isActive, !isRunning, let source else { return }
         if selected.remove(item) != nil {
             outcome?.failures.removeAll { $0.item == item }
+            outcome?.failuresBeforeUndo.removeAll { $0.item == item }
             if let outcome, outcome.changed.isEmpty, outcome.failures.isEmpty { self.outcome = nil }
             return
         }
@@ -157,12 +162,14 @@ final class BulkSelection {
     }
 
     func keepOnly(_ candidates: BulkCandidates) {
+        guard !candidates.isOffline else { return }
         let kept = selected.filter { candidates[$0] != nil }
         if kept != selected { selected = kept }
     }
 
     func failure(for item: BulkItem) -> String? {
-        outcome?.failures.first { $0.item == item }?.message
+        guard let outcome else { return nil }
+        return (outcome.failures + outcome.failuresBeforeUndo).first { $0.item == item }?.message
     }
 
     func count(of action: BulkAction, in candidates: BulkCandidates) -> Int {
@@ -205,13 +212,14 @@ final class BulkSelection {
     func undo() -> Task<Void, Never>? {
         guard let outcome else { return nil }
         if outcome.isUndo { return start(outcome.action, undoable, after: outcome) }
-        return start(outcome.action.inverse, undoable, isUndo: true)
+        return start(outcome.action.inverse, undoable, after: BulkOutcome(
+            action: outcome.action.inverse, profile: outcome.profile, isUndo: true, failuresBeforeUndo: outcome.failures
+        ))
     }
 
-    private func start(_ action: BulkAction, _ items: [BulkItem], after previous: BulkOutcome? = nil,
-                       isUndo: Bool = false) -> Task<Void, Never>? {
+    private func start(_ action: BulkAction, _ items: [BulkItem], after previous: BulkOutcome? = nil) -> Task<Void, Never>? {
         guard isActive, !isRunning, let source, let profile = items.first?.profile else { return nil }
-        var result = previous ?? BulkOutcome(action: action, profile: profile, isUndo: isUndo)
+        var result = previous ?? BulkOutcome(action: action, profile: profile)
         if result.isUndo {
             let failed = Set(result.failures.map(\.item))
             result.notUndone = items.filter { !failed.contains($0) }
@@ -263,7 +271,11 @@ final class BulkSelection {
         }
         progress = nil
         isStopping = false
-        outcome = result.changed.isEmpty && result.failures.isEmpty && result.notUndone.isEmpty ? nil : result
+        if !(result.changed.isEmpty && result.failures.isEmpty && result.notUndone.isEmpty) {
+            outcome = result
+        } else if !result.failuresBeforeUndo.isEmpty {
+            outcome = BulkOutcome(action: action.inverse, profile: result.profile, failures: result.failuresBeforeUndo)
+        }
     }
 
     private func isEligible(_ item: BulkItem, for action: BulkAction, isUndo: Bool, in source: BulkSource) -> Bool {

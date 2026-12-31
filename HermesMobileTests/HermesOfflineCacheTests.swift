@@ -326,6 +326,26 @@ import XCTest
         XCTAssertEqual(cached.compactMap(\.sessionId), others.map(\.id))
     }
 
+    func testABulkArchiveDropsItsCachedCopyWhenTheListRefreshesMeanwhile() async throws {
+        let context = try makeContext()
+        let others = (0..<100).map { HermesSessionRow(id: "s\($0)", title: "S\($0)", lastActive: Double(1_000 - $0)) }
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "a", title: "A", lastActive: 2_000)] + others.prefix(99))]
+        let list = makeList(wire)
+        await list.openHermes(modelContext: context)
+        wire.duringChange = {
+            await list.refreshHermes(modelContext: context)
+            wire.pages["default"] = [0: HermesSessionPage(rows: others)]
+        }
+
+        let archived = await list.changeArchived(true, BulkItem(profile: "default", id: "a"), permit: .always)
+        XCTAssertEqual(archived, .changed)
+        await waitUntil("the list read again") { list.sessions.first?.sessionId == "s0" }
+
+        let cached = try CacheStore.cachedHermesSessions(serverURL: server, profile: "default", in: context)
+        XCTAssertFalse(cached.contains { $0.sessionId == "a" })
+    }
+
     func testScheduledRowsALoadMoreReadAreCached() async throws {
         let context = try makeContext()
         let first = (0..<100).map { HermesSessionRow(id: "job-\($0)", lastActive: Double(1_000 - $0), source: "cron") }
