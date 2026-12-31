@@ -481,7 +481,7 @@ struct ClarificationRequestCard: View {
     }
 }
 
-struct PendingRequestInset<Card: View>: View {
+struct PendingRequestInset<Card: View, Footer: View>: View {
     let summary: String
     let kind: ClarificationRequestBar.Kind
     let maximumExpandedHeight: CGFloat
@@ -491,11 +491,13 @@ struct PendingRequestInset<Card: View>: View {
     let onDismissKeyboard: () -> Void
     let onFootprintChange: (CGFloat) -> Void
     @ViewBuilder let card: Card
+    @ViewBuilder let footer: Footer
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var minimumScrollHeight: CGFloat = 88
     @State private var isExpanded = true
     @State private var contentHeight: CGFloat?
+    @State private var footerHeight: CGFloat = 0
     @State private var focusedField: UUID?
 
     var body: some View {
@@ -529,16 +531,41 @@ struct PendingRequestInset<Card: View>: View {
 
     private var canFit: Bool { maximumExpandedHeight >= minimumScrollHeight }
 
+    private var pinsFooter: Bool { maximumExpandedHeight - footerHeight >= minimumScrollHeight }
+
+    private var measuredFooter: some View {
+        footer.fixedSize(horizontal: false, vertical: true).onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
+            footerHeight = height
+        }
+    }
+
     private var scrollingCard: some View {
+        VStack(spacing: 0) {
+            scrollingContent
+            if pinsFooter { measuredFooter }
+        }
+        .frame(height: max(0, min(contentHeight.map { $0 + (pinsFooter ? footerHeight : 0) } ?? maximumExpandedHeight, maximumExpandedHeight)))
+        .clipShape(.rect(cornerRadius: ChatComposerMetrics.cardCornerRadius))
+        .pendingRequestCardSurface(cornerRadius: ChatComposerMetrics.cardCornerRadius)
+        .frame(maxWidth: 560)
+        .opacity(contentHeight == nil ? 0 : 1)
+    }
+
+    private var scrollingContent: some View {
         ScrollViewReader { reader in
             ScrollView {
-                card
-                    .environment(\.pendingRequestExpansion, Binding(get: { isExpanded }, set: setExpanded))
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.size.height
-                    } action: { height in
-                        contentHeight = height
-                    }
+                VStack(spacing: 0) {
+                    card
+                        .environment(\.pendingRequestExpansion, Binding(get: { isExpanded }, set: setExpanded))
+                    if !pinsFooter { measuredFooter }
+                }
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height
+                } action: { height in
+                    contentHeight = height
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
@@ -554,11 +581,6 @@ struct PendingRequestInset<Card: View>: View {
                 }
             }
         }
-        .frame(height: max(0, min(contentHeight ?? maximumExpandedHeight, maximumExpandedHeight)))
-        .clipShape(.rect(cornerRadius: ChatComposerMetrics.cardCornerRadius))
-        .pendingRequestCardSurface(cornerRadius: ChatComposerMetrics.cardCornerRadius)
-        .frame(maxWidth: 560)
-        .opacity(contentHeight == nil ? 0 : 1)
     }
 
     private func setExpanded(_ expanded: Bool) {
@@ -568,6 +590,16 @@ struct PendingRequestInset<Card: View>: View {
         withAnimation(ChatMotion.clarificationToggle(reduceMotion: reduceMotion)) {
             isExpanded = expanded
         }
+    }
+}
+
+extension PendingRequestInset where Footer == EmptyView {
+    init(summary: String, kind: ClarificationRequestBar.Kind, maximumExpandedHeight: CGFloat, isStopping: Bool,
+         onStop: @escaping () -> Void, isComposerFocused: Bool, onDismissKeyboard: @escaping () -> Void,
+         onFootprintChange: @escaping (CGFloat) -> Void, @ViewBuilder card: () -> Card) {
+        self.init(summary: summary, kind: kind, maximumExpandedHeight: maximumExpandedHeight, isStopping: isStopping,
+                  onStop: onStop, isComposerFocused: isComposerFocused, onDismissKeyboard: onDismissKeyboard,
+                  onFootprintChange: onFootprintChange, card: card, footer: { EmptyView() })
     }
 }
 

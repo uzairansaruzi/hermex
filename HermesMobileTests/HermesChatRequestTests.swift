@@ -413,6 +413,77 @@ import XCTest
         XCTAssertNil(chat.requests.onScreen)
     }
 
+    func testABatchAllowsOnlyTheKeptTasksAfterARefusalAndAReconnect() async throws {
+        let chat = await openChat(canonical: [schedulePrompt()])
+        chat.host.next("approval.respond", .init(error: 4002))
+        chat.host.always("approval.respond", .init(result: .object(["status": .string("resolved"), "prompt_id": .string("batch")])))
+        chat.requests.toggleScheduledJob(4, of: try approval(chat))
+
+        let refused = await chat.requests.respond(try action(chat), choice: .once)
+        XCTAssertFalse(refused)
+        XCTAssertNotNil(chat.requests.errorMessage)
+        chat.model.suspendStreamForBackground()
+        await chat.model.reconnectStreamIfNeeded()
+        XCTAssertEqual(chat.requests.scheduleSelection?.kept, [7])
+
+        let taken = await chat.requests.respond(try action(chat), choice: .once)
+        XCTAssertTrue(taken)
+        XCTAssertEqual(chat.writes("approval.respond").last, [
+            "profile": .string("default"), "session_id": .string("tip"), "execution_generation": .number(1),
+            "prompt_id": .string("batch"), "choice": .string("once"), "include": .array([.number(7)])
+        ], "the host refuses any other key")
+        XCTAssertNil(chat.requests.onScreen)
+    }
+
+    func testABatchWithNothingKeptCanOnlyBeDenied() async throws {
+        let chat = await openChat(canonical: [schedulePrompt()])
+        chat.host.always("approval.respond", .init(result: .object(["status": .string("resolved"), "prompt_id": .string("batch")])))
+        for index in [4, 7] { chat.requests.toggleScheduledJob(index, of: try approval(chat)) }
+        for choice in [BotApprovalRequest.Choice.once, .session, .always] {
+            let allowed = await chat.requests.respond(try action(chat), choice: choice)
+            XCTAssertFalse(allowed, choice.rawValue)
+        }
+        XCTAssertEqual(chat.writes("approval.respond"), [])
+
+        let denied = await chat.requests.respond(try action(chat), choice: .deny)
+        XCTAssertTrue(denied)
+        XCTAssertEqual(chat.writes("approval.respond").count, 1)
+        XCTAssertNil(chat.writes("approval.respond").last?["include"])
+    }
+
+    func testAReplacedBatchInheritsNeitherTheSelectionNorAnEarlierTap() async throws {
+        let chat = await openChat()
+        defer { chat.model.suspendStreamForBackground() }
+        chat.receive(scheduleRequest(jobs: [job(1, "Forecast"), job(2, "Coverage")]))
+        chat.requests.toggleScheduledJob(1, of: try approval(chat))
+        let stale = try action(chat)
+
+        chat.receive(scheduleRequest(jobs: [job(1, "Forecast"), job(2, "Clean up")]))
+        XCTAssertEqual(chat.requests.scheduleSelection?.kept, [1, 2])
+        let taken = await chat.requests.respond(stale, choice: .once)
+        XCTAssertFalse(taken)
+        XCTAssertEqual(chat.writes("approval.respond"), [])
+    }
+
+    func testUnreadableBatchRowsAreNeverAllowed() async throws {
+        let chat = await openChat()
+        defer { chat.model.suspendStreamForBackground() }
+        chat.host.always("approval.respond", .init(result: .object(["resolved": .number(1)])))
+        for unreadable: BotJSON in [.string("two jobs"), .array([])] {
+            chat.receive(scheduleRequest(jobs: unreadable))
+            let allowed = await chat.requests.respond(try action(chat), choice: .once)
+            let skipped = await chat.requests.skipApprovals(try action(chat))
+            XCTAssertFalse(allowed || skipped)
+        }
+        XCTAssertEqual(chat.writes("approval.respond"), [])
+
+        chat.receive(scheduleRequest(jobs: [job(0, "Zero"), job(2, "Coverage"), job(2, "Clean up"), job(1, "Forecast"),
+                                            .object(["name": .string("No index")])]))
+        let partial = await chat.requests.respond(try action(chat), choice: .once)
+        XCTAssertTrue(partial)
+        XCTAssertEqual(chat.writes("approval.respond").last?["include"], .array([.number(1)]))
+    }
+
     func testALiveCanonicalQuestionAnswersByItsPromptAndGeneration() async throws {
         let lifecycle = try XCTUnwrap(try canonical("canonical-clarify-lifecycle").list)
         var asked = try XCTUnwrap(lifecycle[0].fields)
@@ -1108,6 +1179,28 @@ import XCTest
         request("approval", id: id, ["request_id": .string(requestID), "command": .string("rm -rf build"),
                                      "description": .string("recursive delete"), "choices": .array(choices.map(BotJSON.string))])
     }
+
+    private func approval(_ chat: Chat) throws -> BotApprovalRequest {
+        guard case .approval(let approval)? = chat.requests.onScreen else { throw BotFailure.stale }
+        return approval
+    }
+
+    private func job(_ index: Int, _ name: String) -> BotJSON {
+        .object(["index": .number(Double(index)), "name": .string(name), "summary": .string("\"\(name)\" (daily): Run it")])
+    }
+
+    private func schedulePrompt() -> BotJSON {
+        .object(["kind": .string("approval"), "prompt_id": .string("batch"), "execution_generation": .number(1),
+                 "approval_kind": .string("schedule"), "choices": .array(["once", "deny", "session", "always"].map(BotJSON.string)),
+                 "jobs": .array([job(4, "Forecast"), job(7, "Coverage")])])
+    }
+
+    private func scheduleRequest(jobs: BotJSON) -> BotJSON {
+        request("approval", id: "srq-batch", ["request_id": .string("batch"), "jobs": jobs,
+                                             "choices": .array(["once", "deny"].map(BotJSON.string))])
+    }
+
+    private func scheduleRequest(jobs: [BotJSON]) -> BotJSON { scheduleRequest(jobs: .array(jobs)) }
 
     private func modeReply(_ value: String) -> BotJSON {
         .object(["key": .string("approvals.mode"), "value": .string(value)])

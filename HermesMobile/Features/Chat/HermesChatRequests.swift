@@ -58,6 +58,7 @@ import Observation
         }
     }
     private var errorRequestID: String?
+    private var editedSchedule: (request: BotServerRequest, selection: BotScheduleSelection)?
     private(set) var connection: BotConnectionOperation? { didSet { onOpenChange() } }
     private(set) var hasUnreadableConnection = false { didSet { onOpenChange() } }
     @ObservationIgnored private var unreadableConnectionID: String?
@@ -132,7 +133,27 @@ import Observation
     func prepareAnswer() -> HermesAnswerAction? {
         guard mayAnswer, let runtime = engine.runtime, let id = onScreen?.requestID else { return nil }
         let prompt = open.first { $0.pending?.requestID == id }?.promptGeneration
-        return HermesAnswerAction(generation: engine.generation, runtime: runtime, requestID: id, promptGeneration: prompt)
+        return HermesAnswerAction(generation: engine.generation, runtime: runtime, requestID: id, promptGeneration: prompt,
+                                  schedule: scheduleSelection)
+    }
+
+    private var scheduleRequest: (request: BotServerRequest, batch: BotApprovalRequest.ScheduleBatch)? {
+        guard case .approval(let approval)? = onScreen, let batch = approval.schedule,
+              let request = open.first(where: { $0.pending == .approval(approval) }) else { return nil }
+        return (request, batch)
+    }
+
+    var scheduleSelection: BotScheduleSelection? {
+        guard let shown = scheduleRequest else { return nil }
+        if let editedSchedule, editedSchedule.request == shown.request { return editedSchedule.selection }
+        return BotScheduleSelection(shown.batch)
+    }
+
+    func toggleScheduledJob(_ index: Int, of approval: BotApprovalRequest) {
+        guard mayAnswer, onScreen == .approval(approval), let shown = scheduleRequest,
+              var selection = scheduleSelection else { return }
+        selection.toggle(index)
+        editedSchedule = (shown.request, selection)
     }
 
     private var summaryScope: ApprovalSummaries.Scope? {
@@ -180,7 +201,11 @@ import Observation
     func respond(_ action: HermesAnswerAction, choice: BotApprovalRequest.Choice) async -> Bool {
         guard case .approval(let approval)? = onScreen, approval.requestID == action.requestID,
               approval.choices.contains(choice), action == prepareAnswer() else { return false }
-        return await deliver(.approval(choice), action) == .answered
+        guard let schedule = action.schedule, choice != .deny else {
+            return await deliver(.approval(choice), action) == .answered
+        }
+        guard !schedule.kept.isEmpty else { return false }
+        return await deliver(.approval(choice, include: schedule.kept.sorted()), action) == .answered
     }
 
     @discardableResult
@@ -217,7 +242,7 @@ import Observation
     @discardableResult
     func skipApprovals(_ action: HermesAnswerAction) async -> Bool {
         guard case .approval(let approval)? = onScreen, approval.requestID == action.requestID,
-              approval.target == nil, approval.choices.contains(.once), action == prepareAnswer() else { return false }
+              approval.target == nil, approval.schedule == nil, approval.choices.contains(.once), action == prepareAnswer() else { return false }
         guard await setApprovalBypass(true, for: action) else { return false }
         let released = await deliver(.approval(.once), action)
         return released == .answered || released == .alreadyResolved
@@ -327,7 +352,8 @@ import Observation
         errorMessage = nil
         do {
             let outcome = try await engine.answer(answer, action) { [weak self] in
-                guard let self, self.onScreen?.requestID == action.requestID else { throw BotFailure.stale }
+                guard let self, self.onScreen?.requestID == action.requestID,
+                      self.scheduleSelection == action.schedule else { throw BotFailure.stale }
             }
             guard action.generation == engine.generation, !Task.isCancelled else { return nil }
             answeringRequestID = nil

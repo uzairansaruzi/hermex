@@ -73,6 +73,32 @@ struct BotApprovalRequest: Equatable {
         }
     }
 
+    struct ScheduleBatch: Equatable {
+        struct Job: Equatable, Identifiable {
+            let index: Int
+            let name: String
+            let summary: String
+
+            var id: Int { index }
+        }
+
+        let jobs: [Job]
+        let note: String?
+
+        init?(_ json: BotJSON, description: String?) {
+            if json == .null { return nil }
+            let rows = json.list
+            let repeated = Dictionary(grouping: (rows ?? []).compactMap { $0["index"].integer }, by: { $0 }).filter { $1.count > 1 }
+            jobs = (rows ?? []).compactMap(Job.init).filter { repeated[$0.index] == nil }
+            if let rows, rows.count == jobs.count, let last = jobs.last, let description,
+               let listed = description.range(of: "\n\(last.index). \(last.summary)", options: .backwards) {
+                note = String(description[listed.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+            } else {
+                note = description
+            }
+        }
+    }
+
     let requestID: String
     let command: String?
     let consequence: String?
@@ -82,6 +108,7 @@ struct BotApprovalRequest: Equatable {
     let toolName: String?
     let target: Target?
     let risk: String?
+    let schedule: ScheduleBatch?
 
     var scopeLine: AttributedString? {
         guard target == nil else { return nil }
@@ -102,6 +129,7 @@ struct BotApprovalRequest: Equatable {
         toolName = json["tool_name"].text?.nonEmpty
         target = Self.target(json)
         risk = target == nil ? nil : json["risk"].text?.nonEmpty
+        schedule = ScheduleBatch(json["jobs"], description: consequence)
         let offered: [Choice]
         let present = json.fields?["choices"]
         if let present, present.list == nil {
@@ -136,6 +164,36 @@ struct BotApprovalRequest: Equatable {
 
     private static func verbatim(_ json: BotJSON) -> String? {
         json.text?.nonEmpty == nil ? nil : json.text
+    }
+}
+
+extension BotApprovalRequest.ScheduleBatch.Job {
+    init?(_ json: BotJSON) {
+        guard let index = json["index"].integer, index > 0 else { return nil }
+        let name = json["name"].text?.nonEmpty, summary = json["summary"].text?.nonEmpty
+        guard let title = name ?? summary else { return nil }
+        self.init(index: index, name: title, summary: summary ?? "")
+    }
+
+    var details: String? {
+        let quoted = "\"\(name)\" "
+        let text = summary.hasPrefix(quoted) ? String(summary.dropFirst(quoted.count)) : summary
+        return text == name ? nil : text.nonEmpty
+    }
+}
+
+struct BotScheduleSelection: Equatable {
+    let batch: BotApprovalRequest.ScheduleBatch
+    var kept: Set<Int>
+
+    init(_ batch: BotApprovalRequest.ScheduleBatch) {
+        self.batch = batch
+        kept = Set(batch.jobs.map(\.index))
+    }
+
+    mutating func toggle(_ index: Int) {
+        guard batch.jobs.contains(where: { $0.index == index }) else { return }
+        kept.formSymmetricDifference([index])
     }
 }
 

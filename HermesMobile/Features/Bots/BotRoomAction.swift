@@ -28,6 +28,7 @@ struct BotRoomAction: Equatable, Identifiable {
            let task = id.task, BotRoomRPC.validID(task), let generation = id.generation, generation > 0,
            let request = id.request, BotRoomRPC.validID(request), var body = value["approval"].fields {
             body["request_id"] = .string(request)
+            body["jobs"] = nil
             if let present = body["choices"] {
                 if let list = present.list { body["choices"] = .array(list.filter { $0 == .string("once") || $0 == .string("deny") }) }
             } else {

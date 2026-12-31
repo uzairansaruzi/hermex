@@ -961,7 +961,16 @@ struct ChatView: View {
         requests: HermesChatRequests,
         maximumExpandedHeight: CGFloat
     ) -> some View {
-        let content = approval.requestContent(pendingCount: requests.approvalCount)
+        let content = approval.requestContent(pendingCount: requests.approvalCount, schedule: requests.scheduleSelection)
+        let onChoice: (ApprovalChoice) -> Void = { choice in
+            guard requests.onScreen == .approval(approval), let action = requests.prepareAnswer(),
+                  let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
+            Task {
+                if await requests.respond(action, choice: answer) {
+                    AppHaptics.play(choice == .deny ? .warning : .light)
+                }
+            }
+        }
         return requestInset(
             id: approval.requestID, summary: content.barSummary, kind: .approval(pendingCount: content.pendingCount),
             maximumExpandedHeight: maximumExpandedHeight
@@ -970,15 +979,7 @@ struct ChatView: View {
                 content: content,
                 isResponding: !requests.mayAnswer,
                 errorMessage: requests.errorMessage,
-                onChoice: { choice in
-                    guard let action = requests.prepareAnswer(), action.requestID == approval.requestID,
-                          let answer = BotApprovalRequest.Choice(rawValue: choice.rawValue) else { return }
-                    Task {
-                        if await requests.respond(action, choice: answer) {
-                            AppHaptics.play(choice == .deny ? .warning : .light)
-                        }
-                    }
-                },
+                onChoice: onChoice,
                 onSkipAll: {
                     guard let action = requests.prepareAnswer(), action.requestID == approval.requestID else { return }
                     Task {
@@ -987,8 +988,14 @@ struct ChatView: View {
                         }
                     }
                 },
-                summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd)
+                summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd),
+                onToggleJob: { requests.toggleScheduledJob($0, of: approval) }
             )
+        } footer: {
+            if let selection = content.schedule {
+                ApprovalScheduleFooter(content: content, selection: selection, isResponding: !requests.mayAnswer,
+                                       errorMessage: requests.errorMessage, onChoice: onChoice)
+            }
         }
     }
 
@@ -2001,7 +2008,8 @@ struct ChatView: View {
         summary: String,
         kind: ClarificationRequestBar.Kind = .input,
         maximumExpandedHeight: CGFloat,
-        @ViewBuilder card: () -> some View
+        @ViewBuilder card: () -> some View,
+        @ViewBuilder footer: () -> some View = { EmptyView() }
     ) -> some View {
         PendingRequestInset(
             summary: summary,
@@ -2016,7 +2024,8 @@ struct ChatView: View {
             onFootprintChange: { height in
                 clarificationBarHeight = height
             },
-            card: card
+            card: card,
+            footer: footer
         )
         .id(id)
         .padding(.horizontal, 16)
