@@ -310,6 +310,19 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         }
     }
 
+    func testAWebuiErrorStatusWithoutAReasonKeepsTheTake() async {
+        let recorder = DictationTestRecorder()
+        let controller = makeController(recorder)
+        controller.transcribe = makeClient { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
+        }.dictationTranscriber
+        await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
+        await finishRecording(controller)
+        XCTAssertNotNil(controller.failedTake)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recorder.url.path))
+        controller.leaveComposer()
+    }
+
     func testATakeTooLargeForItsOnlyProviderOffersNoRetry() async throws {
         let recorder = DictationTestRecorder()
         let controller = makeController(recorder)

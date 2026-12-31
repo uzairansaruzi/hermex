@@ -51,10 +51,11 @@ extension APIClient {
             contentType: "multipart/form-data; boundary=\(boundary)",
             requireSuccess: false
         )
-        if let decoded = try? decode(TranscribeResponse.self, from: responseData) {
+        let succeeded = (200..<300).contains(httpResponse.statusCode)
+        if let decoded = try? decode(TranscribeResponse.self, from: responseData), succeeded || decoded.error != nil {
             return decoded
         }
-        guard (200..<300).contains(httpResponse.statusCode) else {
+        guard succeeded else {
             throw APIError.http(
                 statusCode: httpResponse.statusCode,
                 body: String(data: responseData, encoding: .utf8)

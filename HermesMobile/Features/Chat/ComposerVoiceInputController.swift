@@ -622,6 +622,7 @@ final class ComposerVoiceInputController {
             switch error {
             case BotFailure.stale: retry = .unavailable
             case CocoaError.fileReadTooLarge: retry = .onDeviceOnly
+            case is CocoaError: retry = .unavailable
             default: break
             }
         }
