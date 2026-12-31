@@ -51,7 +51,7 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         })
         XCTAssertEqual(controller.state, .serverListening)
         XCTAssertTrue(recorder.isRecording)
-        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        XCTAssertEqual(UIApplication.shared.isIdleTimerDisabled, UIDevice.current.userInterfaceIdiom == .phone)
         unlocked = false
         controller.suspend()
         controller.suspend()
