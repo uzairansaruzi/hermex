@@ -957,10 +957,46 @@ extension SessionListViewModel {
         await list.openHermes()
         await waitUntil("the last Profile parked") { reads("research") == 1 }
         await list.openHermes()
-        await waitUntil("restarted") { reads("research") == 2 }
-        XCTAssertEqual(reads("ops"), 1)
+        await waitUntil("restarted") { wire.requested.filter { $0.method == "session.active_list" }.count == 2 }
         wire.release()
         await waitUntil("proved") { list.states() == ["ask": .input] }
+        XCTAssertEqual([reads("ops"), reads("research")], [1, 1])
+    }
+
+    func testAWaitNeverMovesToAProfileAlreadyRuledOut() async {
+        let wire = HermesSessionListWire()
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting")]
+        let list = makeList(wire, profile: "research")
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
+
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.profiles = ["default"]
+        _ = await list.readHostProfiles()
+        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
+        let reads = activeReads()
+        await list.selectHermesProfile("default")
+        await waitUntil("read for default") { activeReads() > reads && !list.sessions.isEmpty }
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(list.hermesAttentionStates, [:])
+    }
+
+    func testAnAmbiguousSecondRunLeavesTheProvedOnesApprovalCurrent() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting")]
+        wire.approvals["runtime-twin"] = [.object(["request_id": .string("r1")])]
+        let list = makeList(wire, statusPollInterval: .milliseconds(1))
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("approval read") { list.states() == ["twin": .approval] }
+
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active.append(live("twin", "waiting", runtime: "runtime-research"))
+        wire.approvals = ["runtime-research": [.object(["request_id": .string("r2")])]]
+        await waitUntil("the first run asks a question now") { list.states() == ["twin": .input] }
     }
 
     func testASlowOwnerCheckHoldsBackNoOtherWait() async {
