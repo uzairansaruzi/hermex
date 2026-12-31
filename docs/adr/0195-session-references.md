@@ -33,12 +33,13 @@ hold only the token, and the agent reads the conversation with its own tool. Cop
 transcript into the message would go stale on a rename and send text the user never saw.
 
 The host accepts almost any Session ID and scans the whole message for `@diff`, `@staged` and
-`@kind:value`, even inside backticks. A mention of `report-@staged` would attach a Git diff, and an ID
-with a backtick would name another Session, so the picker leaves both out. Typed and received tokens
-are unchanged.
+`@kind:value`, even inside backticks, so a mention of `report-@staged` would attach a Git diff. The
+picker offers only IDs that `HermesREST.isSegment` allows: letters, digits, `_` and `-`. Those can't
+hold a directive or end a quoted token, and Hermex can't load any other ID anyway. Typed and received
+tokens are unchanged.
 
 Lives in: `HermesMobile/Features/Chat/ChatComposerView.swift`, `HermesMobile/Features/Chat/HermesSessionReferences.swift`,
-`HermesMobile/Features/Workspace/FileReference.swift`
+`HermesMobile/Networking/Hermes/HermesREST.swift`
 
 ## Confirm a message hit before offering it
 

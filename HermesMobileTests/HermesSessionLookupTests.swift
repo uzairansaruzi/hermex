@@ -419,15 +419,15 @@ import XCTest
         XCTAssertEqual(references.matches(for: "offl").count, 0, "Another query's matches never show")
     }
 
-    func testThePickerSkipsIDsTheHostWouldReadAsSomethingElse() async {
+    func testThePickerSkipsIDsThatCannotBeOpenedOrSentSafely() async {
         let wire = LookupWire()
-        let ids = ["report-@staged", "note-@diff.patch", "plan @file:notes.md", "a`b", "me@example.com", "my notes", "v1.2."]
+        let ids = ["report-@staged", "note-@diff.patch", "a`b", "my notes", "20261110_090000-ab"]
         wire.recents = ids.map { HermesSessionRow(id: $0, title: "Route") }
         let references = references(on: wire)
 
         await references.search("route")
 
-        XCTAssertEqual(references.matches(for: "route").map(\.key), ["me@example.com", "my notes", "v1.2."])
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["20261110_090000-ab"])
     }
 
     func testACompressedSubagentLinkOpensItsDelegator() async throws {

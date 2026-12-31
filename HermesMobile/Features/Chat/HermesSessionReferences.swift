@@ -49,17 +49,10 @@ struct HermesSessionReference: Hashable {
         return components.url
     }
 
-    private var value: String { [profile, key].compactMap { $0 }.joined(separator: "/") }
-
     var source: String {
+        let value = [profile, key].compactMap { $0 }.joined(separator: "/")
         let bare = "^[\(Self.bareCharacters)]*[A-Za-z0-9_%+=-]$"
         return Self.marker + (value.range(of: bare, options: .regularExpression) == nil ? "`\(value)`" : value)
-    }
-
-    var isInsertable: Bool {
-        let source = source
-        let whole = Match(range: NSRange(location: 0, length: source.utf16.count), reference: self)
-        return Self.matches(in: source) == [whole] && !HermesReferenceSyntax.expands(in: value)
     }
 
     static func matches(in text: String) -> [Match] {
@@ -319,7 +312,7 @@ final class HermesSessionReferences {
         if case .unavailable = resolved[reference.key], withdrawals[reference.key, default: 0] > asked { return session }
         learn(card)
         resolved[reference.key] = .card(lineageRoot: card.lineageRoot)
-        if session?.archived == true { withdraw([card.key, card.lineageRoot]) }
+        if session?.archived == true, withdrawals[reference.key, default: 0] <= asked { withdraw([card.key, card.lineageRoot]) }
         if let index = recents?.firstIndex(where: { $0.id == card.key }) { recents?[index].title = card.title }
         found.cards = found.cards.map {
             var shown = $0
@@ -404,7 +397,7 @@ final class HermesSessionReferences {
         guard row.archived != true, row.hidden != true, !row.isRoomSession, row.botChatRoot == nil,
               let card = HermesSessionCard(row.summary(in: profile)),
               query.isEmpty || card.title.localizedStandardContains(query) || card.key.hasPrefix(query),
-              HermesSessionReference(profile: profile, key: card.key).isInsertable else { return nil }
+              HermesREST.isSegment(card.key) else { return nil }
         return card
     }
 

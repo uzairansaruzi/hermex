@@ -609,7 +609,7 @@ enum HermesREST: Equatable, Sendable {
         } && !["--", "//", ".."].contains { name.contains($0) }
     }
 
-    private static func isSegment(_ value: String) -> Bool {
+    static func isSegment(_ value: String) -> Bool {
         !value.isEmpty && value.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "_-".unicodeScalars.contains($0) }
     }
 }
