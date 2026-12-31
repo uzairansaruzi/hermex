@@ -494,7 +494,8 @@ enum HermesTranscriptProjection {
                     displayKind: steer != nil ? ChatMessage.steerDisplayKind : kind ?? (skill == nil ? nil : "skill_invocation"),
                     displayMetadata: row["display_metadata"].argumentDictionary,
                     rowID: rowID,
-                    isCompacted: row["active"].integer == 0
+                    isCompacted: row["active"].integer == 0,
+                    replyID: isFinishedReply(row) ? replyID(row, rowID: rowID) : nil
                 ))
             default:
                 continue
@@ -502,6 +503,19 @@ enum HermesTranscriptProjection {
         }
         flush(anchor: nil)
         return result
+    }
+
+    private static let unfinishedReasons: Set = ["interrupted", "incomplete", "length", "error", "tool_calls", "content_filter"]
+
+    private static func replyID(_ row: BotJSON, rowID: Int) -> String {
+        guard let uid = row["message_uid"].text, !uid.isEmpty else { return "row-\(rowID)" }
+        return uid
+    }
+
+    private static func isFinishedReply(_ row: BotJSON) -> Bool {
+        row["role"].text == "assistant" && row["display_kind"].text == nil
+            && row["tool_calls"].list?.isEmpty != false && row["display_metadata"]["interrupted"].flag != true
+            && row["finish_reason"].text.map(unfinishedReasons.contains) != true
     }
 
     static func callIDs(_ rows: [BotJSON], since startedAt: Double) -> Set<String> {

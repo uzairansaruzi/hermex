@@ -11,6 +11,7 @@ struct ChatMessageActionItem: Identifiable {
         case listen
         case regenerate
         case edit
+        case newChat
         case fork
         case copy
         case reply
@@ -53,6 +54,7 @@ struct ChatMessageActionMenu: View {
     let onEdit: (MessageActionContext) -> Void
     let onFork: (MessageActionContext) -> Void
     let onCopy: (MessageActionContext) -> Void
+    var newChatItem: (MessageActionContext) -> ChatMessageActionItem? = { _ in nil }
 
     var body: some View {
         ForEach(items) { item in
@@ -98,6 +100,8 @@ struct ChatMessageActionMenu: View {
                 perform: { onEdit(context) }
             ))
         }
+
+        if context.replyID != nil, let newChat = newChatItem(context) { items.append(newChat) }
 
         if context.offersFork {
             items.append(ChatMessageActionItem(

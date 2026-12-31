@@ -711,6 +711,98 @@ import SwiftUI
         }
     }
 
+    func testIdenticalBotRepliesOpenSeparateUnsentChatsThatResume() async throws {
+        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
+        let ordinaryKey = ConversationTarget.new(profile: "default").draftKey(server: server, connectionID: connection.id)
+        drafts.setDraft("Another idea", for: ordinaryKey)
+        let answer = "Use this:\n\n```swift\n    let retries = 3\n```"
+        let served = answer + "\n\nMEDIA:/work/chart.png"
+        let chat = await openChat(target: .canonicalChat(profile: "default"), drafts: drafts, history: [
+            userRow("How?", id: 1), assistantRow(served, id: 2).replacing("message_uid", with: .string("first")),
+            userRow("Again?", id: 3), assistantRow(served, id: 4).replacing("message_uid", with: .string("second"))
+        ])
+        let sourceKey = try XCTUnwrap(chat.model.hermesDraftKey)
+        drafts.setDraft("Half a thought", for: sourceKey)
+        chat.host.always("profiles.list", .init(result: .object(["profiles": .array([.object(["name": .string("default")])])])))
+        let first = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[1], visibleIndex: 1))
+        let second = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[3], visibleIndex: 3))
+        let reply = try XCTUnwrap(chat.model.quotableReply(in: first, workspaceRoot: nil))
+        XCTAssertEqual(reply, answer)
+
+        let open = { (context: MessageActionContext) async throws -> ChatDraftKey in
+            let opened = await chat.model.openReplyChat(for: context, quoting: reply)
+            let target = try XCTUnwrap(opened)
+            XCTAssertEqual(target.target.profile, "default")
+            return target.target.draftKey(server: target.server, connectionID: target.connection.id)
+        }
+        let firstKey = try await open(first)
+        XCTAssertFalse(chat.model.hasReplyChatDraft(for: second))
+        let file = ChatDraftAttachment(id: UUID(), name: "log.txt", mime: "text/plain", size: 1, isImage: false, file: nil)
+        drafts.setContent(ComposerDraftContent(text: "Why three?", quotes: []), for: firstKey)
+        drafts.setAttachments([file], for: firstKey)
+        let secondKey = try await open(second)
+        let resumedKey = try await open(first)
+        XCTAssertEqual(resumedKey, firstKey)
+        XCTAssertTrue(chat.model.hasReplyChatDraft(for: first))
+        let resumed = await drafts.draft(for: firstKey), fresh = await drafts.draft(for: secondKey)
+        XCTAssertEqual(resumed?.text, "Why three?")
+        XCTAssertEqual(resumed?.quotes, [], "a removed quote stays removed")
+        XCTAssertEqual(resumed?.attachments, [file])
+        XCTAssertEqual(fresh?.text, "")
+        XCTAssertEqual(fresh?.quotes.map(\.text), [answer])
+        XCTAssertEqual(fresh?.attachments, [])
+
+        let ordinary = await drafts.draft(for: ordinaryKey), source = await drafts.draft(for: sourceKey)
+        XCTAssertEqual([ordinary?.text, source?.text], ["Another idea", "Half a thought"])
+        XCTAssertTrue(chat.writes("prompt.submit").isEmpty)
+    }
+
+    func testANewChatFromAReplyStopsWhenTheUserLeavesOrTheProfileIsGone() async throws {
+        let chat = await openChat(history: [userRow("How?"), assistantRow("Done", id: 2)])
+        let context = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[1], visibleIndex: 1))
+        chat.host.always("profiles.list", .init(result: .object(["profiles": .array([.object(["name": .string("default")])])])))
+        let asked = expectation(description: "Profile check sent")
+        chat.host.withhold("profiles.list")
+        chat.host.expect(asked, onNext: "profiles.list")
+        let opening = Task { await chat.model.openReplyChat(for: context, quoting: "Done") }
+        await fulfillment(of: [asked], timeout: 3)
+        opening.cancel()
+        chat.host.allow("profiles.list")
+        chat.host.releaseWithheld("profiles.list")
+        let late = await opening.value
+        XCTAssertNil(late)
+        XCTAssertFalse(chat.model.isReplyChatUnavailable)
+
+        chat.host.always("profiles.list", .init(result: .object(["profiles": .array([.object(["name": .string("other")])])])))
+        let missing = await chat.model.openReplyChat(for: context, quoting: "Done")
+        XCTAssertNil(missing)
+        XCTAssertTrue(chat.model.isReplyChatUnavailable)
+        XCTAssertFalse(chat.model.hasReplyChatDraft(for: context))
+
+        chat.host.always("profiles.list", .init(result: .object(["profiles": .array([.object(["name": .string("default")])])])))
+        let opened = await chat.model.openReplyChat(for: context, quoting: "Done", listedFolder: "/work/source")
+        guard case .new("default", let folder, _, _) = opened?.target else { return XCTFail("No new chat opened") }
+        XCTAssertEqual(folder, "/work/source")
+    }
+
+    func testOnlyAFinishedReplyHasAnIdentityAndCompactionKeepsIt() {
+        let reply = { (id: Int, fields: [String: BotJSON]) in
+            fields.reduce(self.assistantRow("Done", id: id)) { $0.replacing($1.key, with: $1.value) }
+        }
+        let rows = [
+            reply(2, ["message_uid": .string("a"), "finish_reason": .string("stop")]),
+            reply(7, ["message_uid": .string("a"), "finish_reason": .string("stop")]),
+            reply(5, ["message_uid": .string("")]),
+            reply(8, ["message_uid": .string("b"), "finish_reason": .string("interrupted"),
+                      "display_metadata": .object(["interrupted": .bool(true)])]),
+            reply(9, ["message_uid": .string("c"), "finish_reason": .string("length")]),
+            reply(10, ["message_uid": .string("d"), "tool_calls": .array([.object(["id": .string("call")])])]),
+            reply(11, ["message_uid": .string("e"), "display_kind": .string("failed_turn")]),
+            reply(12, ["message_uid": .string("f"), "display_kind": .string("hidden")])
+        ]
+        XCTAssertEqual(HermesTranscriptProjection.project(rows, root: "root").messages.map(\.replyID), ["a", "a", "row-5", nil, nil, nil, nil])
+    }
+
     func testANewSessionKeepsItsDraftUntilItsFirstPromptIsAccepted() async throws {
         let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
         let newKey = ChatDraftKey.hermesSession(server: server, connectionID: connection.id, profile: "default", key: nil)

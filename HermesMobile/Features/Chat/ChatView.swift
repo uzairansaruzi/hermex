@@ -454,6 +454,7 @@ struct ChatView: View {
     @State private var lastHandledRunEndTrigger = 0
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
     @State private var isOnScreen = false
+    @State private var replyChatOpening: Task<Void, Never>?
     @State private var responseCompletionBackgroundTask: UIBackgroundTaskIdentifier = .invalid
     @State private var activeStreamStatusRefreshTask: Task<Void, Never>?
     @State private var appearanceTask: Task<Void, Never>?
@@ -1163,6 +1164,8 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
+                replyChatOpening?.cancel()
+                replyChatOpening = nil
                 reconnectAttempt?.cancel()
                 reconnectAttempt = nil
                 dropSessionReferenceOpen()
@@ -1557,6 +1560,11 @@ struct ChatView: View {
                 Task { await stopStream() }
             })
             .messageAlert("Message Action Failed", message: $viewModel.messageActionErrorMessage)
+            .alert("\(viewModel.replyChatOwner) Is Unavailable", isPresented: $viewModel.isReplyChatUnavailable) {
+                Button("OK") {}
+            } message: {
+                Text("The \(viewModel.replyChatOwner) Profile is missing or its server could not be reached.")
+            }
     }
 
     @ViewBuilder
@@ -2634,6 +2642,7 @@ struct ChatView: View {
                 Task { await forkFromMessage(context) }
             },
             onCopy: copyTranscriptMessage,
+            newChatItem: { live == nil ? nil : newChatItem(for: $0) },
             inlineCommitContext: live == nil ? nil : inlineCommitContext,
             onInlineCommit: {
                 Task { await performQuickCommit(push: true) }
@@ -2721,7 +2730,7 @@ struct ChatView: View {
         .environment(\.composerChipCatalog, viewModel.composerChipCatalog.withSessions(viewModel.sessionReferences?.catalog))
         .environment(\.sessionReferences, viewModel.sessionReferences?.catalog)
         .transcriptLinks(perform: handleTranscriptLink)
-        .environment(\.chatWorkspaceRoot, viewModel.transcriptWorkspaceRoot(listedFolder: hermesRowWorkspace) ?? session.workspace)
+        .environment(\.chatWorkspaceRoot, transcriptWorkspaceRoot)
         .environment(\.resolvesBareMediaPaths, isHermesSession)
         .environment(\.previewsHermesDocuments, isHermesSession)
         .environment(\.toolCallImageContext, toolCallImageContext)
@@ -3160,7 +3169,8 @@ struct ChatView: View {
         let submittedDraft = submittedContent.text
         let outboundMessage = ComposerQuoteMessageFormatter.message(
             text: submittedDraft,
-            quotes: submittedContent.quotes
+            quotes: submittedContent.quotes,
+            forHermes: isHermesSession
         )
         let submittedDraftRevision = draftRevision
         let shouldRestoreFocusAfterSend = composerIsFocused
@@ -3717,6 +3727,31 @@ struct ChatView: View {
         if let session {
             pushedSession = session
         }
+    }
+
+    private var transcriptWorkspaceRoot: String? {
+        viewModel.transcriptWorkspaceRoot(listedFolder: hermesRowWorkspace) ?? session.workspace
+    }
+
+    private func newChatItem(for context: MessageActionContext) -> ChatMessageActionItem? {
+        guard let reply = viewModel.quotableReply(in: context, workspaceRoot: transcriptWorkspaceRoot) else { return nil }
+        return ChatMessageActionItem(
+            kind: .newChat,
+            title: viewModel.hasReplyChatDraft(for: context)
+                ? String(localized: "Resume New Chat") : String(localized: "New Chat from Reply"),
+            systemImage: "square.and.pencil",
+            isEnabled: !viewModel.isOpeningReplyChat,
+            perform: {
+                guard replyChatOpening == nil else { return }
+                replyChatOpening = Task {
+                    let chat = await viewModel.openReplyChat(for: context, quoting: reply,
+                                                             listedFolder: hermesRowWorkspace)
+                    guard !Task.isCancelled else { return }
+                    replyChatOpening = nil
+                    if let chat { pushedHermesSession = chat }
+                }
+            }
+        )
     }
 
     private var shownForkOrigin: ForkOrigin? {

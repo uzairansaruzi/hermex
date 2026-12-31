@@ -30,7 +30,10 @@ import SwiftData
         host.always("session.close", .init(result: .object(["closed": .bool(true)])))
         host.always("session.delete", .init(result: .object(["deleted": .string("tip")])))
         try await attachChat(on: connection)
-        let list = makeList(connection)
+        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
+        let quoting = replyDraftKey(from: "tip"), kept = [replyDraftKey(from: "other"), replyDraftKey(from: "tip", profile: "research")]
+        for key in [quoting] + kept { drafts.setDraft("Unsent", for: key) }
+        let list = makeList(connection, drafts: drafts)
         await list.openHermes()
         let row = try XCTUnwrap(list.sessions.first)
 
@@ -44,6 +47,13 @@ import SwiftData
         XCTAssertFalse(list.sessions.contains { $0.sessionId == "tip" })
         XCTAssertNil(list.actionErrorMessage)
         XCTAssertFalse(connection.attachedRuntimes.contains("runtime"), "a closed runtime is no longer this phone's")
+        drafts.setDraft("Late edit", for: quoting)
+        let removed = await drafts.draft(for: quoting)
+        XCTAssertNil(removed, "a deleted session's unsent reply chats can't be reached again")
+        for key in kept {
+            let draft = await drafts.draft(for: key)
+            XCTAssertEqual(draft?.text, "Unsent")
+        }
     }
 
     func testACanonicalDeleteIsOneFencedEditAndClosesNoRuntime() async throws {
@@ -99,7 +109,9 @@ import SwiftData
         serveList([HermesSessionRow(id: "tip", profile: "default")], on: host)
         host.always("session.active_list", .init(result: .object(["sessions": .array([live("dashboard", "tip", "idle")])])))
         host.always("session.delete", .init(error: 4023, message: "cannot delete an active session"))
-        let list = makeList(connection)
+        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
+        drafts.setDraft("Unsent", for: replyDraftKey(from: "tip"))
+        let list = makeList(connection, drafts: drafts)
         await list.openHermes()
 
         let deleted = await list.delete(try XCTUnwrap(list.sessions.first))
@@ -111,6 +123,8 @@ import SwiftData
             ["session_id": .string("tip"), "profile": .string("default")]
         ])
         XCTAssertEqual(list.sessions.map(\.sessionId), ["tip"])
+        let draft = await drafts.draft(for: replyDraftKey(from: "tip"))
+        XCTAssertEqual(draft?.text, "Unsent")
     }
 
     func testARefusedRenameStaysInTheSheetAndATakenOneShowsTheHostsTitle() async throws {
@@ -530,11 +544,16 @@ import SwiftData
         return try JSONDecoder().decode(BotJSON.self, from: data)["reply"]
     }
 
-    private func makeList(_ connection: HermesConnection) -> SessionListViewModel {
+    private func replyDraftKey(from source: String, profile: String = "default") -> ChatDraftKey {
+        .hermesReply(server: server, connectionID: record.id, profile: profile,
+                     reply: HermesReplySource(sessionKey: source, messageID: "reply"))
+    }
+
+    private func makeList(_ connection: HermesConnection, drafts: ChatDraftStore? = nil) -> SessionListViewModel {
         SessionListViewModel(server: server, unreadStore: SessionUnreadStore(defaults: defaults), hermes: HermesSessionListSource(
             connection: record, profile: "default", makeWire: { _ in BotClient(http: connection) }, preferences: defaults,
             changeDebounce: .zero, statusPollInterval: .seconds(3600), reconnectDelays: [.seconds(3600)]
-        ))
+        ), draftStore: drafts ?? ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60)))
     }
 
     private func serveList(_ rows: [HermesSessionRow], until method: String? = nil, on host: BotSocketHost,

@@ -169,6 +169,7 @@ final class SessionListViewModel {
     private var activeLoadCount = 0
 
     private let hermes: HermesSessionListSource?
+    private let draftStore: ChatDraftStore
     private(set) var hermesProfile: String?
     private(set) var hermesShowsAllProfiles = false
     private(set) var hermesProfiles: [String] = [] {
@@ -240,8 +241,9 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesCache: ModelContext?
 
     init(server: URL, client: APIClient? = nil, unreadStore: SessionUnreadStore = SessionUnreadStore(),
-         hermes: HermesSessionListSource? = nil) {
+         hermes: HermesSessionListSource? = nil, draftStore: ChatDraftStore? = nil) {
         self.server = server
+        self.draftStore = draftStore ?? .shared
         self.unreadStore = unreadStore
         self.hermes = hermes
         hermesProfile = hermes?.profile
@@ -2901,6 +2903,9 @@ final class SessionListViewModel {
             showHermesPages(pages, scheduled: session.isCronSession, animation: animation)
             applyToHermesSearch(nil, key: key)
             requestHermesReload()
+            if let hermes {
+                await draftStore.discardReplyDrafts(quoting: session, server: server, connectionID: hermes.connection.id, profile: profile)
+            }
             return true
         } catch {
             if !Task.isCancelled { showHermesActionFailure(error) }
