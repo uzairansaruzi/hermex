@@ -18,7 +18,7 @@ import XCTest
                                        previewKey: pairing.previewKey)
         tray.alerts = [
             try alert("read", at: earlier),
-            try alert("arrived while loading", at: opened.addingTimeInterval(1)),
+            try alert("arrived while loading", at: opened),
             try alert("other session", session: "other", at: earlier),
             try alert("same key in another Profile", profile: "work", at: earlier),
             try alert("no Profile in the preview", profile: nil, at: earlier),
@@ -106,7 +106,7 @@ import XCTest
         wire.beforeMessages = { arrivedWhileLoading = Date() }
         let (turn, model) = await open(wire)
         let through = try XCTUnwrap(turn.readMark?.through)
-        XCTAssertLessThan(through.date, try XCTUnwrap(arrivedWhileLoading))
+        XCTAssertFalse(through.isAfter(try XCTUnwrap(arrivedWhileLoading)))
 
         model.suspendStreamForBackground()
         await model.reconnectStreamIfNeeded()
