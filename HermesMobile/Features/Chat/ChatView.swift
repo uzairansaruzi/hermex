@@ -872,6 +872,11 @@ struct ChatView: View {
         }
     }
 
+    private func dropSessionReferenceOpen() {
+        sessionReferenceOpen?.cancel()
+        sessionReferenceOpen = nil
+    }
+
     private func openSessionReference(_ reference: HermesSessionReference) {
         sessionReferenceOpen?.cancel()
         sessionReferenceOpen = Task {
@@ -1160,8 +1165,7 @@ struct ChatView: View {
                 isOnScreen = false
                 reconnectAttempt?.cancel()
                 reconnectAttempt = nil
-                sessionReferenceOpen?.cancel()
-                sessionReferenceOpen = nil
+                dropSessionReferenceOpen()
                 followScrollGeneration += 1
                 watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
@@ -2692,6 +2696,7 @@ struct ChatView: View {
             viewModel.followLatch = .init(isFollowing: false)
         }
         .onChange(of: viewModel.promptJump?.page?.id) { oldID, pageID in
+            dropSessionReferenceOpen()
             if let oldID, chatFind.target?.pageID == oldID, chatFind.pendingSelection == nil { chatFind.close() }
             followScrollGeneration += 1
             if pageID != nil { completedResponseRenderID = nil }
@@ -4003,6 +4008,7 @@ struct ChatView: View {
         case .background:
             reconnectAttempt?.cancel()
             reconnectAttempt = nil
+            dropSessionReferenceOpen()
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
             } else if viewModel.activeStreamID != nil {

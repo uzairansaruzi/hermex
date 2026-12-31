@@ -277,6 +277,70 @@ import XCTest
         XCTAssertEqual(references.matches(for: "route"), [], "A shown suggestion goes once its Session is gone")
     }
 
+    func testASearchAnsweredAfterADeletionDoesNotOfferTheSession() async {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route plan"), HermesSessionRow(id: "b", title: "Route map")]
+        wire.found = [.init(row: HermesSessionRow(id: "a", title: "Route plan"))]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onSearch = { _ = try? await references.lookUp(reference) }
+
+        await references.search("route")
+
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["b"])
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, false)
+    }
+
+    func testOpeningAReferenceWithdrawsArchivedSuggestionsAndKeepsOtherKeys() async throws {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "tip", title: "Route plan", lineageRootID: "root"),
+                        HermesSessionRow(id: "a", title: "Route map")]
+        wire.rows = ["research": ["root": row("root", "research", title: "Route start", endReason: "compression"),
+                                  "a": row("a", "research", title: "Route map", archived: true)]]
+        let references = references(on: wire)
+        let archived = HermesSessionReference(profile: nil, key: "a")
+        await references.search("route")
+
+        _ = try await references.lookUp(HermesSessionReference(profile: nil, key: "root"))
+        _ = try await references.lookUp(archived)
+
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["tip"])
+        XCTAssertEqual(references.catalog.entry(for: archived)?.isAvailable, true)
+    }
+
+    func testAReadLostToAReconnectIsAskedAgainOnTheNewConnection() async {
+        let wire = LookupWire()
+        wire.rows = ["research": ["a": row("a", "research")]]
+        wire.failures = ["research": BotFailure.stale]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onRead = {
+            guard wire.reads.count == 1 else { return wire.failures = [:] }
+            references.resolve([], connectionEpoch: 2)
+        }
+
+        await references.resolve([reference], connectionEpoch: 1)?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, true)
+    }
+
+    func testAReconnectNeverRestoresASessionDeletedAfterAnEarlierFailedRead() async throws {
+        let wire = LookupWire()
+        wire.failures = ["research": BotFailure.transport]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        await references.resolve([reference], connectionEpoch: 1)?.value
+        wire.failures = [:]
+        wire.rows = ["research": ["a": row("a", "research")]]
+        await references.resolve([reference], connectionEpoch: 1)?.value
+        wire.rows = [:]
+        _ = try await references.lookUp(reference)
+
+        await references.resolve([], connectionEpoch: 2)?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, false)
+    }
+
     func testMessageHitsAreConfirmedWithinALimitThatNeverCostsATitleHit() async throws {
         let wire = LookupWire()
         wire.recents = []
@@ -418,6 +482,7 @@ import XCTest
     var failures: [String: Error] = [:]
     var recents: [HermesSessionRow]?
     var onRead: (() -> Void)?
+    var onSearch: (() async -> Void)?
     var found: [HermesSessionSearchResult] = []
     private(set) var reads: [String] = []
 
@@ -427,7 +492,8 @@ import XCTest
     }
 
     override func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
-        found
+        await onSearch?()
+        return found
     }
 
     override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {

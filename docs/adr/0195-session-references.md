@@ -45,3 +45,19 @@ whose title word also appears in their messages. Rows that match only in a messa
 typing a file name would push Files out of the panel.
 
 Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`
+
+## Drop answers asked for before a Session was withdrawn
+
+Opening a reference is the newest word on that Session. If it is gone or archived, the picker stops
+offering it, and a list, search or read that was already on its way when that happened can't bring it
+back. A request made afterwards can, so a Session restored elsewhere returns.
+
+Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`
+
+## Drop a slow open when the reader moves on
+
+A tapped reference may take seconds to look up. Leaving the chat, moving to or from an older prompt
+page and backgrounding the app all cancel it, so no chat or alert appears later. An inactive scene
+does not, because a system prompt or Control Center only covers the chat.
+
+Lives in: `HermesMobile/Features/Chat/ChatView.swift`

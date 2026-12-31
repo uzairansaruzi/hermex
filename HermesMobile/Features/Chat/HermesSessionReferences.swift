@@ -94,7 +94,7 @@ struct HermesSessionReference: Hashable {
 struct HermesSessionCard: Equatable, Identifiable {
     let key: String
     let lineageRoot: String
-    let title: String
+    var title: String
     var workspace: String?
     let lastActive: Date?
     private var showsKey = false
@@ -196,7 +196,9 @@ final class HermesSessionReferences {
     @ObservationIgnored private var cards: [String: HermesSessionCard] = [:]
     @ObservationIgnored private var resolved: [String: Resolution] = [:]
     @ObservationIgnored private var recents: [HermesSessionRow]?
-    @ObservationIgnored private var recentsLoad: Task<[HermesSessionRow]?, Never>?
+    @ObservationIgnored private var recentsLoad: Task<(rows: [HermesSessionRow], asked: Int)?, Never>?
+    @ObservationIgnored private var withdrawals: [String: Int] = [:]
+    @ObservationIgnored private var lastWithdrawal = 0
     @ObservationIgnored private var pending: [String] = []
     @ObservationIgnored private var unread: Set<String> = []
     @ObservationIgnored private var worker: Task<Void, Never>?
@@ -271,12 +273,13 @@ final class HermesSessionReferences {
         guard !Task.isCancelled, search == searchGeneration else { return }
         found = (query, offered(query, from: recents ?? []))
 
-        guard !query.isEmpty, (try? await Task.sleep(for: searchDelay)) != nil,
-              let results = try? await wire.searchSessions(query: query, profile: profile),
+        guard !query.isEmpty, (try? await Task.sleep(for: searchDelay)) != nil else { return }
+        let asked = lastWithdrawal
+        guard let results = try? await wire.searchSessions(query: query, profile: profile),
               !Task.isCancelled, search == searchGeneration else { return }
         let visible = await visibleRows(in: results, matching: query)
         guard !Task.isCancelled, search == searchGeneration else { return }
-        found = (query, offered(query, from: (recents ?? []) + visible))
+        found = (query, offered(query, from: (recents ?? []) + visible.filter { !isWithdrawn($0, since: asked) }))
         publish()
     }
 
@@ -291,51 +294,73 @@ final class HermesSessionReferences {
         guard (reference.profile ?? profile) == profile else { return nil }
         let destination = HermesSessionDestination(server: server, profile: profile, key: reference.key)
         let session: SessionSummary?
+        let asked = lastWithdrawal
         do {
             if case .found(let row) = try await HermesSessionLookup.resolve(destination, on: wire) { session = row } else { session = nil }
         } catch BotFailure.rejected(let status) where [400, 404, 410, 422].contains(status) {
             session = nil
         }
         try Task.checkCancellation()
-        if let card = session.flatMap(HermesSessionCard.init) {
-            learn(card)
-            resolved[reference.key] = .card(lineageRoot: card.lineageRoot)
-            if let index = recents?.firstIndex(where: { $0.identity == card.lineageRoot }) { recents?[index].title = card.title }
-            found.cards = found.cards.map { $0.lineageRoot == card.lineageRoot ? cards[card.lineageRoot] ?? card : $0 }
-                .map { $0.distinguished(among: cards.values) }
-        } else {
+        guard let card = session.flatMap(HermesSessionCard.init) else {
             resolved[reference.key] = .unavailable
-            recents?.removeAll { $0.id == reference.key || $0.identity == reference.key }
-            found.cards.removeAll { $0.key == reference.key || $0.lineageRoot == reference.key }
+            withdraw(reference.key)
+            publish()
+            return nil
+        }
+        guard withdrawals[reference.key, default: 0] <= asked else { return session }
+        learn(card)
+        resolved[reference.key] = .card(lineageRoot: card.lineageRoot)
+        if session?.archived == true { withdraw(reference.key) }
+        if let index = recents?.firstIndex(where: { $0.id == card.key }) { recents?[index].title = card.title }
+        found.cards = found.cards.map {
+            var shown = $0
+            if shown.key == card.key { shown.title = card.title }
+            return shown.distinguished(among: cards.values)
         }
         publish()
         return session
     }
 
+    private func withdraw(_ key: String) {
+        lastWithdrawal += 1
+        withdrawals[key] = lastWithdrawal
+        recents?.removeAll { $0.id == key || $0.identity == key }
+        found.cards.removeAll { $0.key == key || $0.lineageRoot == key }
+    }
+
+    private func isWithdrawn(_ row: HermesSessionRow, since asked: Int) -> Bool {
+        [row.id, row.identity].contains { withdrawals[$0, default: 0] > asked }
+    }
+
     private func loadRecents(reloading: Bool) async {
         guard reloading || recents == nil else { return }
-        let load = recentsLoad ?? Task { [wire, profile] in
-            try? await wire.sessionPage(profile: profile, offset: 0, limit: Self.recentLimit,
-                                        archived: false, scheduled: false).rows
+        let load = recentsLoad ?? Task { [wire, profile, lastWithdrawal] in
+            guard let page = try? await wire.sessionPage(profile: profile, offset: 0, limit: Self.recentLimit,
+                                                         archived: false, scheduled: false) else { return nil }
+            return (page.rows, lastWithdrawal)
         }
         recentsLoad = load
-        let rows = await load.value
+        let page = await load.value
         guard recentsLoad == load else { return }
         recentsLoad = nil
-        guard let rows = rows?.filter({ $0.belongs(to: profile) }) else { return }
+        guard let page else { return }
+        let rows = page.rows.filter { $0.belongs(to: profile) && !isWithdrawn($0, since: page.asked) }
         recents = rows
         for card in rows.compactMap({ HermesSessionCard($0.summary(in: profile)) }) { learn(card) }
         publish()
     }
 
     private func resolvePending(_ key: String) async {
+        let epoch = connectionEpoch
         _ = try? await lookUp(HermesSessionReference(profile: profile, key: key))
+        guard resolved[key] != nil || epoch == connectionEpoch else { return }
         pending.removeAll { $0 == key }
         if resolved[key] == nil { unread.insert(key) }
     }
 
     private func resolveKnown() {
         let unresolved = pending.filter { key in
+            guard resolved[key] == nil else { return false }
             guard let card = cards.values.first(where: { $0.key == key || $0.lineageRoot == key }) else { return true }
             resolved[key] = .card(lineageRoot: card.lineageRoot)
             return false
