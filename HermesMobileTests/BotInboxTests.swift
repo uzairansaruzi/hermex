@@ -1052,6 +1052,19 @@ import SwiftUI
         XCTAssertEqual(inbox.liveStatuses, ["b": .working, "c": .working, "twin1": .working], "two bots now own a's chat")
     }
 
+    func testAHostListingEveryProfileMarksABotOnlyWhileNoOtherProfileHoldsItsChat() async throws {
+        let wire = BotInboxFixtureWire(roster: [row("a"), row("b")])
+        wire.active = [live("a-tip", "waiting"), live("b-root", "waiting")]
+        wire.sessionKeys = ["b": ["a-tip"]]
+        let inbox = try makeInbox(wires: [wire], statusPollInterval: .milliseconds(1))
+        await inbox.open()
+        defer { inbox.close() }
+        await settle(inbox) { $0.liveStatuses == ["b": .waiting] }
+
+        wire.sessionKeys = [:]
+        await settle(inbox) { $0.liveStatuses == ["a": .waiting, "b": .waiting] }
+    }
+
     func testAGatewaysWaitingBotIsTheProfileThatOwnsTheChat() async throws {
         let wire = BotInboxFixtureWire(roster: [
             row("default", root: "shared-root", tip: "shared-tip"), row("twin", root: "shared-root", tip: "shared-tip"), row("ops")
@@ -1550,6 +1563,7 @@ import SwiftUI
     var holdsList = false
     var active: [BotJSON]?
     var activeByProfile: [String: [BotJSON]] = [:]
+    var sessionKeys: [String: Set<String>] = [:]
     var holdsActive = false
     var failsActive = 0
     var holdsConnect = false
@@ -1573,6 +1587,10 @@ import SwiftUI
         guard let delete else { throw BotFailure.unsupported }
         try delete(name)
         deleted.append(name)
+    }
+
+    override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
+        sessionKeys[profile]?.contains(key) == true ? .object(["id": .string(key), "profile": .string(profile)]) : nil
     }
 
     override func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {

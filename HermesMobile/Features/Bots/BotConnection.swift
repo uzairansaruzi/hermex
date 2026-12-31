@@ -209,6 +209,13 @@ enum BotLiveStatus: Int, Comparable {
         owners(in: profiles).filter { $0.value.count > 1 }
     }
 
+    static func ownersByKey(in profiles: [BotProfile]) -> [String: HermesSessionOwner] {
+        owners(in: profiles).reduce(into: [:]) { result, entry in
+            guard entry.value.count == 1, let profile = entry.value.first else { return }
+            result[entry.key] = HermesSessionOwner(profile: profile, key: entry.key)
+        }
+    }
+
     private static func owners(in profiles: [BotProfile]) -> [String: Set<String>] {
         var owners: [String: Set<String>] = [:]
         for profile in profiles {

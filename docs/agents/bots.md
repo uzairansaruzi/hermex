@@ -1167,7 +1167,8 @@ while changes keep coming (until then a change reads only the live states), one 
 in flight and at most one more queued, and only the newest read applies; one whose `profiles`
 (1.0.0) names only known Profiles the list isn't showing is skipped. Each read is followed by
 `session.active_list` (one per listed Profile with rows on a gateway, ADR 0093), mapped onto
-that Profile's rows by `session_key`: `waiting` shows Input (an
+that Profile's rows by `session_key`; without a gateway a `waiting` item counts only once no
+other Profile holds its id (ADR 0093). `waiting` shows Input (an
 approval or a question, which the item can't tell apart), `starting`, `working` and
 `streaming` show Working, and the rest nothing; while a row is busy it re-reads every 5 s, as
 the inbox does. The socket listens while the list is on screen, rests while a chat covers it
@@ -1872,7 +1873,7 @@ its marks with its drafts.
 
 Live status comes from `session.active_list`, on a gateway once per bot with its Profile
 named and otherwise once with `{}` params (ADR 0093; the latter verified at the
-`d337b736` pin: handler `tui_gateway/methods_session.py`, item `server.py`
+`d337b736` pin, where a waiting bot shows only once no other Profile holds its chat: handler `tui_gateway/methods_session.py`, item `server.py`
 `_session_live_item`, enum `contracts/sessions.py` `LiveSessionStatus`). The
 roster row carries no turn state for the canonical chat, and its
 `worker_session` heartbeats describe kanban and tool workers rather than the

@@ -245,6 +245,8 @@ import UIKit
     private var avatarRefreshPending = false
     private var readsLiveStatus = true
     private var statusSerial = 0
+    private let runtimeOwners = HermesRuntimeOwners()
+    private var hasUnprovenWaits = false
     private var statusPollTask: Task<Void, Never>?
     private var returnedFrom: String?
     private let store: BotConnectionStore
@@ -384,7 +386,7 @@ import UIKit
             }
             let opened = makeWire(saved)
             client = opened
-            wire = opened; link = .connecting; errorMessage = nil; notice = nil; readsLiveStatus = true
+            wire = opened; link = .connecting; errorMessage = nil; notice = nil; readsLiveStatus = true; hasUnprovenWaits = false
             opened.onEvent = { [weak self] event in
                 guard let self, self.wire === opened, event["type"].text == "sessions.changed" else { return }
                 self.noteChange()
@@ -683,7 +685,7 @@ import UIKit
             await readLiveStatuses(naming: nil, on: client, while: current)
         }
         guard current() else { return }
-        if liveStatuses.isEmpty { statusPollTask = nil }
+        if liveStatuses.isEmpty && !hasUnprovenWaits { statusPollTask = nil }
         else { startLiveStatusRead(client, after: statusPollInterval) }
     }
 
@@ -692,17 +694,31 @@ import UIKit
         do {
             let reply = try await client.call(.sessionActiveList(profile: profile))
             guard current() else { return }
-            let bots = profiles.filter { profile == nil || $0.id == profile }
-            setLiveStatuses(BotLiveStatus.statuses(reply["sessions"].list ?? [], profiles: bots), of: profile.map { [$0] })
+            let items = reply["sessions"].list ?? []
+            if let profile {
+                return setLiveStatuses(BotLiveStatus.statuses(items, profiles: profiles.filter { $0.id == profile }), of: [profile])
+            }
+            runtimeOwners.forgetOutdated(listing: items, among: profiles.map(\.id))
+            showProvenStatuses(items)
+            guard hasUnprovenWaits else { return }
+            await runtimeOwners.prove(items, owners: BotLiveStatus.ownersByKey(in: profiles), among: profiles.map(\.id), on: client)
+            guard current() else { return }
+            showProvenStatuses(items)
         } catch {
             guard current() else { return }
             if error as? BotFailure == .rejected(-32601) {
-                readsLiveStatus = false
+                readsLiveStatus = false; hasUnprovenWaits = false
                 clearLiveStatuses()
             } else {
                 markLiveStatusesStale(of: profile.map { [$0] })
             }
         }
+    }
+
+    private func showProvenStatuses(_ items: [BotJSON]) {
+        let owners = BotLiveStatus.ownersByKey(in: profiles)
+        hasUnprovenWaits = runtimeOwners.hasUnproven(items, owners: owners)
+        setLiveStatuses(BotLiveStatus.statuses(runtimeOwners.hidingUnproven(items, owners: owners), profiles: profiles))
     }
 
     private static func roster(_ rows: [BotJSON]) -> [BotProfile] {

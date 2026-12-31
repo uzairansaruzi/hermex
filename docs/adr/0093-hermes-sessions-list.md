@@ -32,13 +32,23 @@ Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
 On a gateway socket (`speaksCanonicalProtocol`) `session.active_list` and `approval.pending` answer only for the Profile they name, or the gateway's own when they name none, so a chat waiting in another Profile looked idle and its approval lookup was refused with 4001 `not_found` (#2143, checked on a two-Profile 1.0.0 host). `SessionListViewModel` and `BotInbox` therefore ask once per Profile with a loaded row or a Bot Chat, on the shared socket, and look an approval up under the Profile whose list named it. `default` names the default Profile. A Profile that isn't served answers 4001; its rows keep their last known states, marked stale, and the others are unaffected.
 
-A dashboard with in-process sessions ignores `profile` and lists every Profile's runtimes, and nothing in an item says whose it is. Asking it per Profile would credit each reply to the wrong rows, so it still gets one read without a Profile, and a stored id that two Profiles share marks neither row, even while paging still holds one of them back. A twin outside the rows now loaded, such as one in a Profile the list isn't showing, can't be told apart. Remembering shared ids across Profile switches was tried and dropped: it helped only after both Profiles had been opened, and kept hiding a waiting chat once its twin was deleted.
+A dashboard with in-process sessions ignores `profile` and lists every Profile's runtimes, and nothing in an item says whose it is. Asking it per Profile would credit each reply to the wrong rows, so it still gets one read without a Profile, and a stored id that two Profiles share marks neither row, even while paging still holds one of them back. A twin can also sit in a Profile the list isn't showing, so there a waiting row is marked only once its owner is proved (next section).
 
 States are kept by Profile and stored id together, because stored ids can repeat across Profiles. The list's rows are told apart the same way (`SessionSummary.rowIdentity`). A kept state is dropped before each read once its row is gone or its id turned ambiguous, so a failed read can't hold it.
 
 The in-chat banner looks up the waiting session in its own body. Read in the navigation destination's closure, the lookup ran before the list was covered and nothing redrew it, so the banner showed only when something else did.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/Bots/BotInbox.swift`
+
+## Prove who owns a waiting chat on a dashboard that doesn't say
+
+On a dashboard with in-process sessions, `HermesRuntimeOwners` marks a waiting row or bot only after `GET /api/sessions/{id}?profile=` finds that exact id in no other Profile. The host also matches id prefixes, so a row with another `id` counts as absent. So do a 404 and the 503 "Session store is not initialized" a never-used Profile answers, or one unused Profile would hide every waiting chat. Any other failure leaves the wait unmarked, and the `statusPollInterval` read tries again (checked on 1.0.0 and the older `3b421578`).
+
+The proof is kept by the runtime's own `id`, not the chat's: a runtime never changes Profile, so it holds until that runtime ends or a Profile the lookups didn't cover appears. An id found in two Profiles is never remembered. Remembering shared ids was tried and dropped: it helped only after both Profiles had been opened, and kept hiding a waiting chat once its twin was deleted.
+
+Only waiting rows are looked up. A gateway, or a host with one Profile, needs no lookup. `session.status` does name the owner's home folder, but only inside text written for people.
+
+Lives in: `HermesMobile/Features/Hermes/HermesSessionLookup.swift`, `HermesMobile/Networking/Bots/BotClient.swift`
 
 ## Show the newest sessions before the rest of the first page
 

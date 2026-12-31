@@ -217,6 +217,9 @@ final class APIClientSessionMutationTests: APIClientTestCase {
             switch request.url?.path {
             case "/api/sessions/tip": return .json(200, row)
             case "/api/sessions/gone": return .json(404, .object(["detail": .string("Session not found")]))
+            case "/api/sessions/unused":
+                return .json(503, .object(["detail": .string("Session store is not initialized. Start this profile's gateway to initialize it.")]))
+            case "/api/sessions/corrupt": return .json(503, .object(["detail": .string("Session store is corrupt")]))
             default: return nil
             }
         }
@@ -224,8 +227,17 @@ final class APIClientSessionMutationTests: APIClientTestCase {
         let read = try await client.sessionRow(key: "tip", profile: "research")
         let gone = try await client.sessionRow(key: "gone", profile: "research")
 
+        let unused = try await client.sessionRow(key: "unused", profile: "research")
+
         XCTAssertEqual(read, row)
         XCTAssertNil(gone)
+        XCTAssertNil(unused, "a Profile never used has no sessions")
+        do {
+            _ = try await client.sessionRow(key: "corrupt", profile: "research")
+            XCTFail("The host couldn't say")
+        } catch {
+            XCTAssertEqual(error as? BotFailure, .rejected(503))
+        }
     }
 
     @MainActor

@@ -213,6 +213,8 @@ final class SessionListViewModel {
     @ObservationIgnored private let hermesReconnect: BotReconnectSchedule?
     @ObservationIgnored private var hermesReadsStatus = true
     @ObservationIgnored private var hermesReadsApprovals = true
+    @ObservationIgnored private let hermesRuntimeOwners = HermesRuntimeOwners()
+    @ObservationIgnored private var hermesHasUnprovenWaits = false
     @ObservationIgnored private var hermesReadsRoster = true
     @ObservationIgnored private var hermesReadsSetup = true
     @ObservationIgnored private var hermesReturnedFrom: [HermesSessionOwner: Int] = [:]
@@ -1786,6 +1788,7 @@ final class SessionListViewModel {
         let wire = hermes.makeWire(hermes.connection)
         hermesWire = wire
         hermesReadsStatus = true
+        hermesHasUnprovenWaits = false
         hermesReadsApprovals = true
         hermesReadsRoster = true
         hermesReadsSetup = true
@@ -1885,6 +1888,7 @@ final class SessionListViewModel {
     }
 
     private var hermesKeepsReadingStatus: Bool {
+        if hermesHasUnprovenWaits { return true }
         guard let covering = hermesCoveringChat else { return !hermesAttentionStates.isEmpty }
         return sessions.contains { session in
             guard let owner = hermesOwner(session), hermesAttentionStates[owner] != nil else { return false }
@@ -2498,27 +2502,64 @@ final class SessionListViewModel {
             let reply = try await wire.call(.sessionActiveList(profile: profile))
             guard current() else { return }
             let items = reply["sessions"].list ?? []
-            let rows = hermesOwnersByKey(answering: profile)
-            var states = Dictionary(uniqueKeysWithValues: SessionRowAttentionState.hermesStates(items).compactMap { key, state in
-                rows[key].map { ($0, state) }
-            })
-            let waiting = hermesReadsApprovals ? Self.hermesWaitingRuntimes(items, rows: rows) : []
-            for (owner, _) in waiting where hermesAttentionStates[owner] == .approval { states[owner] = .approval }
-            setHermesStates(states, of: profiles)
-            guard !waiting.isEmpty else { return }
-            let (pending, unsupported) = await hermesPendingApprovals(waiting, naming: profile, wire: wire)
-            guard current() else { return }
-            if unsupported { hermesReadsApprovals = false }
-            for (owner, isPending) in pending { states[owner] = isPending ? .approval : .input }
-            setHermesStates(states, of: profiles)
+            if profile != nil { return await showHermesStatuses(items, of: profiles, naming: profile, on: wire, while: current) }
+            let runtimes = hermesRuntimeOwners
+            runtimes.forgetOutdated(listing: items, among: hermesProfiles)
+            var owners = hermesOwnersByKey(answering: nil)
+            hermesHasUnprovenWaits = runtimes.hasUnproven(items, owners: owners)
+            if hermesHasUnprovenWaits {
+                setHermesStates(hermesStates(runtimes.hidingUnproven(items, owners: owners), rows: owners), of: profiles)
+                let names = await hermesProfileNames(wire)
+                guard current() else { return }
+                if let names { await runtimes.prove(items, owners: owners, among: names, on: wire) }
+                guard current() else { return }
+                owners = hermesOwnersByKey(answering: nil)
+                hermesHasUnprovenWaits = runtimes.hasUnproven(items, owners: owners)
+            }
+            await showHermesStatuses(runtimes.hidingUnproven(items, owners: owners), of: profiles, naming: nil, on: wire, while: current)
         } catch {
             guard current() else { return }
             if error as? BotFailure == .rejected(-32601) {
-                hermesReadsStatus = false
+                hermesReadsStatus = false; hermesHasUnprovenWaits = false
                 clearHermesStates()
             } else {
                 markHermesStatesStale(of: profiles)
             }
+        }
+    }
+
+    private func showHermesStatuses(_ items: [BotJSON], of profiles: Set<String>, naming profile: String?,
+                                    on wire: any BotTransport, while current: @MainActor () -> Bool) async {
+        let rows = hermesOwnersByKey(answering: profile)
+        var states = hermesStates(items, rows: rows)
+        setHermesStates(states, of: profiles)
+        let waiting = hermesReadsApprovals ? Self.hermesWaitingRuntimes(items, rows: rows) : []
+        guard !waiting.isEmpty else { return }
+        let (pending, unsupported) = await hermesPendingApprovals(waiting, naming: profile, wire: wire)
+        guard current() else { return }
+        if unsupported { hermesReadsApprovals = false }
+        for (owner, isPending) in pending { states[owner] = isPending ? .approval : .input }
+        setHermesStates(states, of: profiles)
+    }
+
+    private func hermesStates(_ items: [BotJSON], rows: [String: HermesSessionOwner]) -> [HermesSessionOwner: SessionRowAttentionState] {
+        var states = Dictionary(uniqueKeysWithValues: SessionRowAttentionState.hermesStates(items).compactMap { key, state in
+            rows[key].map { ($0, state) }
+        })
+        guard hermesReadsApprovals else { return states }
+        for (owner, _) in Self.hermesWaitingRuntimes(items, rows: rows) where hermesAttentionStates[owner] == .approval {
+            states[owner] = .approval
+        }
+        return states
+    }
+
+    private func hermesProfileNames(_ wire: any BotTransport) async -> [String]? {
+        guard hermesProfiles.isEmpty else { return hermesProfiles }
+        do {
+            let names = try await wire.call(.profilesList(includeSessions: false))["profiles"].list?.compactMap { $0["name"].text?.nonEmpty }
+            return names?.isEmpty == false ? names : nil
+        } catch {
+            return error as? BotFailure == .rejected(-32601) ? [] : nil
         }
     }
 
