@@ -91,7 +91,9 @@ final class FileReferenceTests: XCTestCase {
         XCTAssertNil(WorkspaceFileMention(path: "Maps/../outside.txt"))
         XCTAssertNil(WorkspaceFileMention(path: "diff.patch"))
         XCTAssertNil(WorkspaceFileMention(path: "staged/notes.md"))
+        XCTAssertNil(WorkspaceFileMention(path: "Maps/notes-@diff.patch"))
         XCTAssertNotNil(WorkspaceFileMention(path: "diffs/notes.md"))
+        XCTAssertNotNil(WorkspaceFileMention(path: "Maps/sam@staged.example.md"))
     }
 
     func testPickedPathsNeverCarryAHostDirective() {

@@ -63,10 +63,30 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         var reply = try await answer(.fsStat(path: path, profile: context.profile))
         if reply.status == 404, (try? Self.json(reply.body))?.isMissingRoute == true {
             reply = try await answer(.fsReadText(path: path, profile: context.profile))
-            let isTooLargeToRead = reply.status == 413
-            if isTooLargeToRead { return }
         }
-        do { _ = try HermesConnection.accepted(reply) } catch is HermesRefusal { throw BotArtifactFailure.unavailable }
+        let file: BotJSON
+        do { file = try Self.json(HermesConnection.accepted(reply)) } catch is HermesRefusal { throw BotArtifactFailure.unavailable }
+        guard let resolved = file["path"].text, try await workspaceContains(resolvedPath: resolved) else {
+            throw BotArtifactFailure.unavailable
+        }
+    }
+
+    private func workspaceContains(resolvedPath: String) async throws -> Bool {
+        if Self.isPath(resolvedPath, inside: context.cwd) { return true }
+        let root = try Self.hostPath(FileTree.rootPath, in: context.cwd)
+        let listing = try Self.json(try await send(.fsList(path: root, profile: context.profile)))
+        let resolvedRoot = listing["entries"].list?.lazy.compactMap { row -> String? in
+            guard let name = row["name"].text, Self.isName(name),
+                  let path = row["path"].text, path.hasSuffix("/" + name) else { return nil }
+            return String(path.dropLast(name.count))
+        }.first
+        return resolvedRoot.map { Self.isPath(resolvedPath, inside: $0) } ?? false
+    }
+
+    nonisolated private static func isPath(_ path: String, inside folder: String) -> Bool {
+        guard path.hasPrefix("/"), folder.hasPrefix("/") else { return false }
+        let parts = path.split(separator: "/"), folderParts = folder.split(separator: "/")
+        return !parts.contains("..") && parts.count > folderParts.count && parts.starts(with: folderParts)
     }
 
     private func workspacePath(_ path: String) async throws -> String {
