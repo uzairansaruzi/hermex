@@ -159,13 +159,13 @@ struct WebuiPushDestination: Hashable {
 
     static let attentionKinds: Set<String> = ["approval", "clarify", "input", "turn_error"]
 
-    private var entries: [(owner: UUID, viewer: Viewer)] = []
-    private var shown: (owner: UUID, viewer: Viewer)? { appLock.isLocked ? nil : entries.last }
+    private var entries: [(owner: UUID, viewer: Viewer?)] = []
+    private var shown: (owner: UUID, viewer: Viewer?)? { appLock.isLocked ? nil : entries.last }
     var viewer: Viewer? { shown?.viewer }
 
     func isShowing(_ owner: UUID) -> Bool { shown?.owner == owner }
 
-    func enter(_ viewer: Viewer, owner: UUID) {
+    func enter(_ viewer: Viewer?, owner: UUID) {
         if let index = entries.firstIndex(where: { $0.owner == owner }) { entries[index].viewer = viewer }
         else { entries.append((owner, viewer)) }
     }
@@ -191,10 +191,22 @@ struct WebuiPushDestination: Hashable {
 }
 
 extension View {
+    func coversPushPresence() -> some View { modifier(PushPresenceCover()) }
+
     func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?, isConnected: Bool,
                       alertForShownReply: @escaping () async -> ShownReplyAlert?) -> some View {
         modifier(PushPresenceModifier(viewer: viewer, read: read, isConnected: isConnected,
                                       alertForShownReply: alertForShownReply))
+    }
+}
+
+private struct PushPresenceCover: ViewModifier {
+    @State private var owner = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { PushPresence.shared.enter(nil, owner: owner) }
+            .onDisappear { PushPresence.shared.leave(owner: owner) }
     }
 }
 

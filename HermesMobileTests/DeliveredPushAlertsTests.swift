@@ -118,13 +118,13 @@ import XCTest
     func testAReplyAlertThatLandedAfterItsReplyWasReadClearsOnReturnAndItsReplacementStays() async throws {
         let wire = AlertChatWire()
         wire.rows = [row(1, "user", ["content": .string("Go")]),
-                     row(2, "assistant", ["content": .string("## Done\n- **Built** `a_b` with [the guide](https://hermes.example)")])]
+                     row(2, "assistant", ["content": .string("## Done\n- **Built** `a_b` with [the guide](https://hermes.example), -5% in C++")])]
         let (_, model) = await open(wire)
         model.suspendStreamForBackground()
         await model.reconnectStreamIfNeeded()
         defer { model.suspendStreamForBackground() }
-        let late = try alert("tip", reply: "Done Built a_b with the guide", eventID: "late", at: Date())
-        let replacement = try alert("tip", reply: "Done Built a_b with the guide", eventID: "newer", at: late.deliveredAt)
+        let late = try alert("tip", reply: "Done Built a_b with the guide, -5% in C++", eventID: "late", at: Date())
+        let replacement = try alert("tip", reply: "Done Built a_b with the guide, -5% in C++", eventID: "newer", at: late.deliveredAt)
 
         tray.alerts = [late]
         let replaced = await model.alertForShownReply()
@@ -161,8 +161,21 @@ import XCTest
         XCTAssertEqual(reads, 0)
 
         tray.alerts = [try alert("shown", reply: "Done", at: Date())]
+        wire.generation = 9
+        model.suspendStreamForBackground()
+        await model.reconnectStreamIfNeeded()
+        let afterAnUndoneTurn = await model.alertForShownReply()
+        XCTAssertNil(afterAnUndoneTurn, "the host counts a turn that was undone since the read")
+        XCTAssertEqual(reads, 0)
+
+        wire.generation = 7
+        let (_, reopened) = await open(wire)
+        defer { reopened.suspendStreamForBackground() }
+        reads = 0
+        reopened.suspendStreamForBackground()
+        await reopened.reconnectStreamIfNeeded()
         wire.rows.append(row(3, "assistant", ["content": .string("Not shown here")]))
-        let withAnUnshownRow = await model.alertForShownReply()
+        let withAnUnshownRow = await reopened.alertForShownReply()
         XCTAssertNil(withAnUnshownRow)
         XCTAssertEqual(reads, 1)
     }
@@ -172,7 +185,7 @@ import XCTest
         let clipped = PushPreview(subtitle: "Go", body: String(long.prefix(399)) + "…")
         XCTAssertTrue(ShownReply(prompt: "Go", text: long).isPreviewed(by: clipped))
         XCTAssertFalse(ShownReply(prompt: "Go", text: "Other " + long).isPreviewed(by: clipped))
-        XCTAssertFalse(ShownReply(prompt: "Go", text: "Done, and deployed").isPreviewed(by: PushPreview(subtitle: "Go", body: "Done")))
+        XCTAssertFalse(ShownReply(prompt: "Go", text: "-5%").isPreviewed(by: PushPreview(subtitle: "Go", body: "5%")))
     }
 
     func testAfterAReconnectAnOlderResultClearsItsAlertUnlessTheNewestHistoryReusedItsID() async throws {
@@ -279,6 +292,7 @@ private final class AlertTray: DeliveredPushAlertStore {
 
 @MainActor private final class AlertChatWire: BotTestWire {
     var rows: [BotJSON] = []
+    var generation = 7
     var beforeMessages: () -> Void = {}
     var unreadable: Result<[BotJSON]?, BotFailure>?
 
@@ -291,6 +305,7 @@ private final class AlertTray: DeliveredPushAlertStore {
         switch method {
         case "session.resume":
             return .object(["session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
+                            "execution_generation": .number(Double(generation)),
                             "open_requests": .array([])])
         case "session.events.since": return BotFixtureWire.replay()
         default: throw BotFailure.unsupported

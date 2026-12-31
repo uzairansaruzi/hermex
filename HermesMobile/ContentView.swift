@@ -615,6 +615,7 @@ struct HermesServerHome: View {
                         }
                     }
             }
+            .coversPushPresence()
         }
         .openNotificationSettings { isShowingNotificationSettings = true }
         .sheet(isPresented: $isShowingNotificationSettings, onDismiss: readConnection) {

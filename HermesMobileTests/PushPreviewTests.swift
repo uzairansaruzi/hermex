@@ -365,12 +365,15 @@ import XCTest
 
     func testAChatCoveredByAnotherIsShownAgainOnceUncovered() {
         let presence = PushPresence(appLock: AppLock(defaults: UserDefaults(suiteName: "PushPreviewTests.presence")!))
-        let (covered, sheet) = (UUID(), UUID())
+        let (covered, sheet, chatInSheet) = (UUID(), UUID(), UUID())
         presence.enter(.init(server: server, sessionID: "s1"), owner: covered)
-        presence.enter(.init(server: server, sessionID: "s2"), owner: sheet)
+        presence.enter(nil, owner: sheet)
+        presence.enter(.init(server: server, sessionID: "s2"), owner: chatInSheet)
         presence.enter(.init(server: server, sessionID: "s1-continued"), owner: covered)
         XCTAssertFalse(presence.isShowing(covered))
         XCTAssertEqual(presence.viewer?.sessionID, "s2")
+        presence.leave(owner: chatInSheet)
+        XCTAssertNil(presence.viewer)
         presence.leave(owner: sheet)
         XCTAssertTrue(presence.isShowing(covered))
         XCTAssertEqual(presence.viewer?.sessionID, "s1-continued")

@@ -51,24 +51,59 @@ struct ShownReply: Equatable {
     }
 
     private static func isPreview(_ preview: String, clippedTo limit: Int, of markdown: String) -> Bool {
-        let isClipped = preview.unicodeScalars.count == limit && preview.hasSuffix("…")
-        let words = String(markdown.unicodeScalars.prefix(8000))
-            .replacing(/(?m)^[ \t]*(?:`{3,}|~{3,})[^`\n]*$/, with: "")
-            .replacing(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/) { $0.1 }
-            .unicodeScalars.filter { !$0.properties.isWhitespace }
-        var expected = (isClipped ? preview.dropLast() : preview[...]).unicodeScalars
-            .filter { !$0.properties.isWhitespace }[...]
-        guard !expected.isEmpty else { return false }
-        for scalar in words {
-            if scalar == expected.first {
-                expected.removeFirst()
-            } else if expected.isEmpty, isClipped {
-                return true
-            } else if !"*_~`#>+-".unicodeScalars.contains(scalar) {
-                return false
-            }
+        let words = PushPreviewText.plain(String(markdown.unicodeScalars.prefix(8000))).split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        guard !words.isEmpty else { return false }
+        return preview == (words.unicodeScalars.count <= limit ? words : String(words.unicodeScalars.prefix(limit - 1)) + "…")
+    }
+}
+
+enum PushPreviewText {
+    private static let options: NSRegularExpression.Options = [.anchorsMatchLines, .useUnixLineSeparators]
+    private static let code = try? NSRegularExpression(
+        pattern: #"^[ \t]*(?<fence>`{3,}|~{3,})[^`\n]*\n(?<block>[\s\S]*?)(?:^[ \t]*\k<fence>[`~]*[ \t]*$|\z)"#
+            + #"|(?<!`)(?<ticks>`+)(?!`)(?<span>[^\n]+?)(?<!`)\k<ticks>(?!`)"#, options: options)
+    private static let stashed = try? NSRegularExpression(pattern: #"\x00(\d+)\x00"#)
+    private static let markup: [(NSRegularExpression, String)] = [
+        (#"^[ \t]*(?:>[ \t]?)+"#, ""),
+        (#"^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$"#, ""),
+        (#"^[ \t]*#{1,6}[ \t]+"#, ""),
+        (#"^[ \t]*[-*+][ \t]+"#, ""),
+        (#"!?\[([^\]]*+)\]\((?:[^()]|\([^()]*\))*\)"#, "$1"),
+        (#"\*\*(?:(?<![\w*]\*\*)(?=\S)|(?<=\w\*\*)(?=\w))(.+?)\*\*(?<=\S\*\*)(?:(?![\w*])|(?<=\w\*\*)(?=\w))"#, "$1"),
+        (#"(?<!\w)__(?!\s)(.+?)(?<!\s)__(?!\w)"#, "$1"),
+        (#"(?<!~)~~(?!\s)(.+?)(?<!\s)~~(?!~)"#, "$1"),
+        (#"\*(?:(?<![\w*]\*)(?=[^\s*])|(?<=\w\*)(?=\w))(.+?)\*(?<=[^\s*]\*)(?:(?![\w*])|(?<=\w\*)(?=\w))"#, "$1"),
+        (#"(?<!\w)_(?![\s_])(.+?)(?<![\s_])_(?!\w)"#, "$1")
+    ].compactMap { pattern, replacement in
+        (try? NSRegularExpression(pattern: pattern, options: options)).map { ($0, replacement) }
+    }
+
+    static func plain(_ markdown: String) -> String {
+        guard let code, let stashed else { return markdown }
+        var contents: [String] = []
+        var text = replace(code, in: markdown.replacingOccurrences(of: "\0", with: "")) { match, source in
+            let name = match.range(withName: "fence").location == NSNotFound ? "span" : "block"
+            contents.append(source.substring(with: match.range(withName: name)))
+            return "\0\(contents.count - 1)\0"
         }
-        return expected.isEmpty
+        for (pattern, replacement) in markup {
+            text = pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: replacement)
+        }
+        return replace(stashed, in: text) { match, source in
+            Int(source.substring(with: match.range(at: 1))).map { contents[$0] } ?? ""
+        }
+    }
+
+    private static func replace(_ pattern: NSRegularExpression, in text: String,
+                                with replacement: (NSTextCheckingResult, NSString) -> String) -> String {
+        let source = text as NSString
+        var result = "", end = 0
+        for match in pattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            result += source.substring(with: NSRange(location: end, length: match.range.location - end)) + replacement(match, source)
+            end = match.range.upperBound
+        }
+        return result + source.substring(from: end)
     }
 }
 
@@ -168,7 +203,7 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
         guard let match = match(server: server, profile: profile, sessionID: sessionID,
                                 evidence: { .replyShown(reply, unreadSince: read) }) else { return nil }
         let matches = await store.delivered(where: match.covers)
-        guard let alert = matches.first, matches.count == 1 else { return nil }
+        guard keys(for: server) == match.keys, let alert = matches.first, matches.count == 1 else { return nil }
         return ShownReplyAlert(server: server, keys: match.keys, alert: alert)
     }
 
