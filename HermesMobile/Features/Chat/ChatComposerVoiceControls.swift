@@ -113,6 +113,7 @@ private struct ComposerStripHeadroom: Layout {
 
 struct ComposerFailedTakeStrip: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var retriesFromIcons = false
     let take: ComposerFailedTake
     let headroom: CGFloat
     let isInToolbar: Bool
@@ -134,7 +135,7 @@ struct ComposerFailedTakeStrip: View {
             Divider()
             ComposerStripHeadroom(reserved: headroom) {
                 ViewThatFits(in: .vertical) {
-                    labeled
+                    if !(take.isRetrying && retriesFromIcons) { labeled }
                     compact(titleLines: 2)
                     compact(titleLines: 1)
                 }
@@ -172,7 +173,7 @@ struct ComposerFailedTakeStrip: View {
             }
             .minimumScaleFactor(0.6)
             .modifier(describedStatus)
-            .accessibilityShowsLargeContentViewer { Text(verbatim: visibleDetail(isRetrying: take.isRetrying)) }
+            .accessibilityShowsLargeContentViewer { Text(verbatim: visibleDetail) }
             iconActions
         }
     }
@@ -187,7 +188,7 @@ struct ComposerFailedTakeStrip: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        retryButton {
+        retryButton(fromIcons: false) {
             Text("Retry")
                 .font(AppFont.subheadline(weight: .semibold))
                 .foregroundStyle(.appPrimary)
@@ -207,7 +208,7 @@ struct ComposerFailedTakeStrip: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Discard"))
             .accessibilityShowsLargeContentViewer { Label("Discard", systemImage: "trash") }
-            retryButton {
+            retryButton(fromIcons: true) {
                 actionIcon("arrow.clockwise")
                     .foregroundStyle(.appPrimary)
                     .background { Circle().fill(Color(.appFillTertiary)).padding(5) }
@@ -215,11 +216,14 @@ struct ComposerFailedTakeStrip: View {
         }
     }
 
-    @ViewBuilder private func retryButton(@ViewBuilder label: () -> some View) -> some View {
+    @ViewBuilder private func retryButton(fromIcons: Bool, @ViewBuilder label: () -> some View) -> some View {
         if take.isRetrying {
             label().hidden()
         } else {
-            Button(action: onRetry, label: label)
+            Button(action: {
+                retriesFromIcons = fromIcons
+                onRetry()
+            }, label: label)
                 .buttonStyle(.plain)
                 .disabled(!canRetry)
                 .accessibilityLabel(Text("Retry"))
@@ -244,42 +248,32 @@ struct ComposerFailedTakeStrip: View {
     }
 
     private var titleText: some View {
-        ZStack(alignment: .topLeading) {
-            Text(title(isRetrying: !take.isRetrying)).hidden()
-            Text(title(isRetrying: take.isRetrying))
-        }
-        .font(AppFont.subheadline())
-        .foregroundStyle(.appPrimary)
+        Text(title)
+            .font(AppFont.subheadline())
+            .foregroundStyle(.appPrimary)
     }
 
     private var detailText: some View {
-        Text(verbatim: visibleDetail(isRetrying: false))
-            .opacity(take.isRetrying ? 0 : 1)
-            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .topLeading) {
-                if take.isRetrying { Text(verbatim: visibleDetail(isRetrying: true)) }
-            }
+        Text(verbatim: visibleDetail)
             .font(AppFont.footnote().monospacedDigit())
             .foregroundStyle(.appSecondary)
+            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
-    private func visibleDetail(isRetrying: Bool) -> String {
-        detail(length: AudioDurationFormatter.string(from: duration), separator: " · ", isRetrying: isRetrying)
+    private var visibleDetail: String {
+        detail(length: AudioDurationFormatter.string(from: duration), separator: " · ")
     }
 
     private var describedStatus: ComposerFailedTakeDescription {
-        ComposerFailedTakeDescription(
-            title: title(isRetrying: take.isRetrying),
-            value: detail(length: spokenLength, separator: ". ", isRetrying: take.isRetrying)
-        )
+        ComposerFailedTakeDescription(title: title, value: detail(length: spokenLength, separator: ". "))
     }
 
-    private func detail(length: String, separator: String, isRetrying: Bool) -> String {
-        isRetrying ? length : length + separator + take.reason
+    private func detail(length: String, separator: String) -> String {
+        take.isRetrying ? length : length + separator + take.reason
     }
 
-    private func title(isRetrying: Bool) -> LocalizedStringKey {
-        isRetrying ? "Transcribing again..." : "Couldn't transcribe"
+    private var title: LocalizedStringKey {
+        take.isRetrying ? "Transcribing again..." : "Couldn't transcribe"
     }
 
     private var duration: TimeInterval { take.recording.duration }
