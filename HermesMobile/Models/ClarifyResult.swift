@@ -335,12 +335,13 @@ struct ChatFollowUp: Equatable, Identifiable {
             $0.properties.generalCategory != .format && ($0.properties.generalCategory != .control || $0.properties.isWhitespace)
         }))
         let joined = visible.components(separatedBy: .controlCharacters).joined()
-        return credentialShapes.contains { shape in
-            [visible, joined].contains { $0.range(of: shape, options: .regularExpression) != nil }
-        }
+        func shows(_ shape: String, in text: String) -> Bool { text.range(of: shape, options: .regularExpression) != nil }
+        return shows(mixedToken, in: visible) || credentialShapes.contains { shows($0, in: visible) || shows($0, in: joined) }
     }
 
     private static let terminalEscapes = #"(?:\x1B\[|\x9B)[0-?]*[ -/]*[@-~]|\x1BO.|\x1B[ -/]*[0-~]"#
+
+    private static let mixedToken = #"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,}"#
 
     private static let credentialShapes = [
         #"(?<![A-Za-z0-9])(?:gh[pousr]_|pplx-|fc-|[sr]k_(?:live|test)_|hf_|r8_|npm_|do[op]_v1_|exa_|gsk_|syt_|retaindb_|hsk-|mem0_|brv_|ntn_|glsa_)[A-Za-z0-9]{10,}"#,
@@ -348,7 +349,6 @@ struct ChatFollowUp: Equatable, Identifiable {
         #"(?<![A-Za-z0-9])(?:(?:GOCSPX|pk-lf)-[A-Za-z0-9_-]{8,}|glc_eyJ[A-Za-z0-9+/]{20,})"#,
         #"(?<![A-Za-z0-9])(?:(?:AIza|ya29\.|1//0|gAAAA|am_|xai-|fw[-_]|fpk_|SG\.|AQ\.|eyJ)[A-Za-z0-9_.-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16})"#,
         #"(?<![A-Za-z0-9])(?:(?:ctx7)?sk-|[srg]s?k_|gh[pousr]_|github_pat_|xapp-|xox[baprs]-|AIza|GOCSPX-|ya29\.|AQ\.|1//0|AKIA|ASIA|SG\.|hf_|r8_|npm_|pypi-|do[op]_v1_|gl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|soat|ffct|wt)-|gl(?:sa|c)_|pplx-|fal_|fc-|bb_live_|gAAAA|am_|tvly-|exa_|syt_|retaindb_|hsk-|mem0_|brv_|xai-|ntn_|fw[-_]|fpk_|pk-lf-|eyJ)(?=[A-Za-z0-9_.-]*[0-9])[A-Za-z0-9_.-]{10,}"#,
-        #"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,}"#,
         #"(?i)(?:pass|pw|(?!(?<=max[_-])tokens)token|secret|credential|auth|cookie|key|signature)[\w.-]*(?:[ _]material)?["']?\s*=\s*\S"#,
         #"(?i)(?:--[a-z-]*(?:key|token|secret|password)\s+|(?:(?:api|access|secret|private|auth)[ _-]?key|token|secret|credential)["']?\s*:\s*|_key\s*=\s*)["'\s\\]*(?=[^\s"']*[0-9])(?=[^\s"']*[A-Za-z])[^\s"']{6,}"#,
         #"(?i)(?<![\w-])--?(?:(?:[a-z0-9]+-)*(?:tls)?(?:password|passwd|passphrase|pass|bearer)|token|api[-_]?key|client[-_]?secret|access[-_]?key|account[-_]?key|auth[-_]?token|session[-_]?token|secret|credential)s?(?:["']?\s*=|["']\s*,|["']?\s++(?!(?-i:or|and|vs)[\]).,:;]*(?:\s|$)|-))\s*\S"#,
@@ -359,7 +359,9 @@ struct ChatFollowUp: Equatable, Identifiable {
         #"(?i)//[^/\s?#@"]*:[^\s@]+@|://[^/\s?#@":]{8,}@"#,
         #"(?i)\b(?:bearer|basic)\s+(?=[^\s]*[0-9=])[A-Za-z0-9._~+/=-]{12,}"#,
         #"(?i)hooks\.slack(?:-gov)?\.com\.?(?::[0-9]+)?/(?:services|workflows|triggers)/\S|discord(?:app)?\.com\.?(?::[0-9]+)?/api/(?:v[0-9]+/)?webhooks/\S|(?:webhook|outlook)\.office\.com\.?(?::[0-9]+)?/webhook\S"#,
-        #"(?i)\b(?:curl|wget|sshpass|mysql[a-z]*|mariadb|redis-cli)\b[\s\S]*["',\s]--?[a-z0-9]"#,
+        #"\b(?i:curl)\b[\s\S]*["',\s](?:(?:-[0-46aBfgGiIjJklLMnNOpqRsSvZ]*[uUE]|--(?:proxy-)?(?:user|cert)(?![a-z-]))[\s\S]*:|(?:-[0-46aBfgGiIjJklLMnNOpqRsSvZ]*b|--cookie(?![a-z-]))[\s\S]*=|(?:-[0-46aBfgGiIjJklLMnNOpqRsSvZ]*x|--(?:pre)?proxy(?![a-z-]))[\s\S]*@)"#,
+        #"\b(?i:sshpass)\b(?:(?!\b(?:ssh|scp|sftp|rsync)\b)[\s\S])*["',\s]-[ev]*p|\b(?i:redis-cli)\b[\s\S]*["',\s]-a["',\s]"#,
+        #"\b(?i:mysql[a-z]*|mariadb[a-z-]*)\b[\s\S]*["',\s]-[ABCEGHLNnqrstTUvVwWX]*p(?:["']\s*)?[^\s"',]"#,
         #"(?i)\blogin\b[\s\S]*["'\s]-p"#,
         #"(?i)(?:\b|-H)(?:(?:proxy-)?authorization|(?:set-)?cookie|[a-z_-]*api[_-]?key|x-[a-z-]*(?:key|token))["']?\s*:\s*\S"#,
         #"(?i)\b(?:pwd|password)\s*=\s*\{[^}\s]"#,
