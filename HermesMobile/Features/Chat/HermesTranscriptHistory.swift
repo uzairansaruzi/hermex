@@ -30,16 +30,6 @@ struct HermesTranscriptHistory: Equatable {
         return rows + page.dropFirst()
     }
 
-    func ends(with page: [BotJSON]) -> Bool {
-        !page.isEmpty && !rows.isEmpty && page.suffix(rows.count).elementsEqual(rows.suffix(page.count))
-    }
-
-    var newestReply: ShownReply? {
-        guard let last = rows.last, last["role"].text == "assistant",
-              let prompt = rows.last(where: HermesTranscriptProjection.isPrompt) else { return nil }
-        return ShownReply(prompt: HermesTranscriptProjection.body(prompt), text: HermesTranscriptProjection.body(last))
-    }
-
     func rowsAfterNewest(in page: [BotJSON]) -> [BotJSON]? {
         guard let newest = rows.last.flatMap(Self.id), let index = page.lastIndex(where: { Self.id($0) == newest }) else { return nil }
         return Array(page[(index + 1)...])
@@ -578,14 +568,15 @@ enum HermesTranscriptProjection {
         text.drop(while: \.isWhitespace).hasPrefix("[System:")
     }
 
-    static func body(_ row: BotJSON) -> String {
-        if let shown = row["display_content"].text { return shown }
-        if let parts = row["content"].list { return parts.compactMap { $0.text ?? $0["text"].text }.joined() }
-        return row["content"].text ?? ""
-    }
-
     private static func text(_ row: BotJSON) -> String {
-        let body = body(row)
+        let body: String
+        if let shown = row["display_content"].text {
+            body = shown
+        } else if let parts = row["content"].list {
+            body = parts.compactMap { $0.text ?? $0["text"].text }.joined()
+        } else {
+            body = row["content"].text ?? ""
+        }
         let commentary = (row["display_commentary"].list ?? []).compactMap(\.text)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let joined = commentary.joined(separator: "\n\n")

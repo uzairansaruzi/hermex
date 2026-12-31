@@ -192,7 +192,6 @@ struct HermesLostTurn: Equatable {
     private(set) var readMark: PushReadMark?
     @ObservationIgnored private let pushAlerts: DeliveredPushAlerts?
     @ObservationIgnored private var newestReadBeganAt: HistoryReadStart?
-    @ObservationIgnored private var newestReadGeneration: Int?
     @ObservationIgnored private var unshownCalls: (ids: Set<String>, beganAt: HistoryReadStart)?
     @ObservationIgnored private var unshownCallsRead: Task<Void, Never>?
 
@@ -1114,23 +1113,6 @@ struct HermesLostTurn: Equatable {
         }
     }
 
-    func alertForShownReply() async -> ShownReplyAlert? {
-        let attempt = engine.generation, turns = turnsStarted
-        await historyRefresh?.value
-        guard let pushAlerts, let key = engine.storedKey, let generation = newestReadGeneration else { return nil }
-        let server = engine.server, profile = engine.target.profile
-        func isUnchanged() -> Bool {
-            !Task.isCancelled && attempt == engine.generation && engine.connectionState == .connected && key == engine.storedKey
-                && generation == engine.executionGeneration && turns == turnsStarted && isIdle && historyFailure == nil && !needsRebuild && !compactionPending
-        }
-        guard isUnchanged(), let reply = history.newestReply,
-              let alert = await pushAlerts.alert(for: reply, server: server, profile: profile, sessionID: key,
-                                                 unreadSince: newestReadBeganAt),
-              isUnchanged(), let newest = try? await page(at: 0, limit: HermesREST.firstTranscriptLimit, attempt: attempt),
-              isUnchanged(), history.ends(with: newest), reply == history.newestReply else { return nil }
-        return alert
-    }
-
     private func ensureTurn() {
         if activeStreamID == nil { beginTurn(startedAt: hostTurnStartedAt, prompt: nil) }
     }
@@ -1643,7 +1625,7 @@ struct HermesLostTurn: Equatable {
     private var isIdle: Bool { activeStreamID == nil && submitsInFlight == 0 }
 
     private func readNewestRows(attempt: Int, through startedAt: Double? = nil, opensSettledChat: Bool = false) async {
-        let turns = turnsStarted, beganAt = HistoryReadStart.now, generation = engine.executionGeneration
+        let turns = turnsStarted, beganAt = HistoryReadStart.now
         do {
             let fresh = opensSettledChat ? try await openingRows(attempt: attempt)
                 : try await newestRows(attempt: attempt, through: startedAt)
@@ -1651,7 +1633,6 @@ struct HermesLostTurn: Equatable {
             historyRead = (attempt, turns)
             historyFailure = nil
             newestReadBeganAt = beganAt
-            newestReadGeneration = generation
         } catch {
             guard attempt == engine.generation, !Task.isCancelled else { return }
             historyFailure = error
@@ -1668,7 +1649,7 @@ struct HermesLostTurn: Equatable {
     }
 
     private func refreshHistory(after startedAt: Double?, receipt: SavedTurn?, replacing liveReplyID: String?) {
-        let attempt = engine.generation, turns = turnsStarted, beganAt = HistoryReadStart.now, generation = engine.executionGeneration
+        let attempt = engine.generation, turns = turnsStarted, beganAt = HistoryReadStart.now
         historyRefresh?.cancel()
         historyRefresh = Task { [weak self] in
             guard let fresh = try? await self?.settledRows(adding: receipt, attempt: attempt, turns: turns), let self,
@@ -1684,7 +1665,6 @@ struct HermesLostTurn: Equatable {
             self.history = merged
             self.historyRead = (attempt, turns)
             self.newestReadBeganAt = beganAt
-            self.newestReadGeneration = generation
             self.historyFailure = nil
             self.rebuiltRunningTurn = false
             if let liveReplyID {
@@ -1741,13 +1721,12 @@ struct HermesLostTurn: Equatable {
         let attempt = engine.generation, turns = turnsStarted
         do {
             if historyRead.turns != turns || !isIdle || history.needsRecount {
-                let beganAt = HistoryReadStart.now, generation = engine.executionGeneration
+                let beganAt = HistoryReadStart.now
                 let fresh = try await newestRows(attempt: attempt)
                 if turns == turnsStarted, isIdle {
                     history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
                     historyRead = (attempt, turns)
                     newestReadBeganAt = beganAt
-                    newestReadGeneration = generation
                     historyFailure = nil
                     delegate?.hermesReplaceTranscript(historyTranscript())
                     settleAlertsFromHistory()

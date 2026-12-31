@@ -115,79 +115,6 @@ import XCTest
         XCTAssertNil(turn.readMark, "a replay can't show what another process wrote")
     }
 
-    func testAReplyAlertThatLandedAfterItsReplyWasReadClearsOnReturnAndItsReplacementStays() async throws {
-        let wire = AlertChatWire()
-        wire.rows = [row(1, "user", ["content": .string("Go")]),
-                     row(2, "assistant", ["content": .string("## Done\n- **Built** `a_b` with [the guide](https://hermes.example), -5% in C++")])]
-        let (_, model) = await open(wire)
-        model.suspendStreamForBackground()
-        await model.reconnectStreamIfNeeded()
-        defer { model.suspendStreamForBackground() }
-        let late = try alert("tip", reply: "Done Built a_b with the guide, -5% in C++", eventID: "late", at: Date())
-        let replacement = try alert("tip", reply: "Done Built a_b with the guide, -5% in C++", eventID: "newer", at: late.deliveredAt)
-
-        tray.alerts = [late]
-        let replaced = await model.alertForShownReply()
-        tray.alerts = [replacement]
-        alerts().clear(try XCTUnwrap(replaced))
-        XCTAssertEqual(tray.alerts.map(\.id), [replacement.id])
-
-        tray.alerts = [late]
-        let found = await model.alertForShownReply()
-        let shown = try XCTUnwrap(found)
-        DeliveredPushAlerts(store: tray) { _ in nil }.clear(shown)
-        XCTAssertEqual(tray.alerts.map(\.id), [late.id], "the server was unpaired during the check")
-        alerts().clear(shown)
-        XCTAssertEqual(tray.identifiers, [])
-    }
-
-    func testReturningReadsHistoryOnlyForAnAlertAboutTheShownReplyAndTrustsOnlyWhatTheChatShows() async throws {
-        let wire = AlertChatWire()
-        wire.rows = [row(1, "user", ["content": .string("Go")]), row(2, "assistant", ["content": .string("Done")])]
-        let (_, model) = await open(wire)
-        model.suspendStreamForBackground()
-        await model.reconnectStreamIfNeeded()
-        defer { model.suspendStreamForBackground() }
-        var reads = 0
-        wire.beforeMessages = { reads += 1 }
-        tray.alerts = [
-            try alert("other Profile", profile: "work", reply: "Done", at: Date()),
-            try alert("previews off", sealed: false, at: Date()),
-            try alert("undone on Desktop", reply: "Done, and deployed", at: Date()),
-            try alert("same words to an undone prompt", prompt: "Deploy", reply: "Done", at: Date())
-        ]
-        let withoutAMatch = await model.alertForShownReply()
-        XCTAssertNil(withoutAMatch)
-        XCTAssertEqual(reads, 0)
-
-        tray.alerts = [try alert("shown", reply: "Done", at: Date())]
-        wire.generation = 9
-        model.suspendStreamForBackground()
-        await model.reconnectStreamIfNeeded()
-        let afterAnUndoneTurn = await model.alertForShownReply()
-        XCTAssertNil(afterAnUndoneTurn, "the host counts a turn that was undone since the read")
-        XCTAssertEqual(reads, 0)
-
-        wire.generation = 7
-        let (_, reopened) = await open(wire)
-        defer { reopened.suspendStreamForBackground() }
-        reads = 0
-        reopened.suspendStreamForBackground()
-        await reopened.reconnectStreamIfNeeded()
-        wire.rows.append(row(3, "assistant", ["content": .string("Not shown here")]))
-        let withAnUnshownRow = await reopened.alertForShownReply()
-        XCTAssertNil(withAnUnshownRow)
-        XCTAssertEqual(reads, 1)
-    }
-
-    func testAClippedPreviewMatchesOnlyTheReplyItBegins() {
-        let long = String(repeating: "word ", count: 100)
-        let clipped = PushPreview(subtitle: "Go", body: String(long.prefix(399)) + "…")
-        XCTAssertTrue(ShownReply(prompt: "Go", text: long).isPreviewed(by: clipped))
-        XCTAssertFalse(ShownReply(prompt: "Go", text: "Other " + long).isPreviewed(by: clipped))
-        XCTAssertFalse(ShownReply(prompt: "Go", text: "-5%").isPreviewed(by: PushPreview(subtitle: "Go", body: "5%")))
-    }
-
     func testAfterAReconnectAnOlderResultClearsItsAlertUnlessTheNewestHistoryReusedItsID() async throws {
         let wire = AlertChatWire()
         let filler = (5..<(5 + 2 * HermesREST.transcriptPageSize)).map { row($0, "user", ["content": .string("Later")]) }
@@ -237,14 +164,13 @@ import XCTest
     }
 
     private func alert(_ identifier: String, kind: String = "reply", session: String = "tip", profile: String? = "",
-                       source: String = "bot", sealed: Bool = true, prompt: String = "Go", reply: String? = nil, pairing: PushPairing? = nil,
+                       source: String = "bot", sealed: Bool = true, pairing: PushPairing? = nil,
                        eventID: String = "event", at date: Date) throws -> DeliveredPushAlert {
         let pairing = pairing ?? self.pairing
         let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
         var info: [AnyHashable: Any] = ["kind": kind, "session_id": session, "source": source, "event_id": eventID,
                                         "install_hash": keys.installHash]
-        let preview = PushPreview(title: "Hermes", subtitle: prompt, body: reply, profile: profile)
-        if sealed { info["sealed"] = try XCTUnwrap(PushPreview.seal(preview, keys: keys)) }
+        if sealed { info["sealed"] = try XCTUnwrap(PushPreview.seal(PushPreview(title: "Hermes", profile: profile), keys: keys)) }
         return DeliveredPushAlert(identifier: identifier, deliveredAt: date, userInfo: info)
     }
 
@@ -279,10 +205,6 @@ private final class AlertTray: DeliveredPushAlertStore {
 
     var onRemove: (() -> Void)?
 
-    func delivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> [DeliveredPushAlert.ID] {
-        alerts.filter(matches).map(\.id)
-    }
-
     func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool) {
         let before = alerts.count
         alerts.removeAll(where: isCovered)
@@ -292,7 +214,6 @@ private final class AlertTray: DeliveredPushAlertStore {
 
 @MainActor private final class AlertChatWire: BotTestWire {
     var rows: [BotJSON] = []
-    var generation = 7
     var beforeMessages: () -> Void = {}
     var unreadable: Result<[BotJSON]?, BotFailure>?
 
@@ -305,7 +226,6 @@ private final class AlertTray: DeliveredPushAlertStore {
         switch method {
         case "session.resume":
             return .object(["session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
-                            "execution_generation": .number(Double(generation)),
                             "open_requests": .array([])])
         case "session.events.since": return BotFixtureWire.replay()
         default: throw BotFailure.unsupported
