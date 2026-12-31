@@ -129,6 +129,7 @@ enum HermesCall: Equatable, Sendable {
     case subagentTail(sessionID: String, subagentID: String)
     case subagentInterrupt(sessionID: String, subagentID: String)
     case subagentSteer(sessionID: String, subagentID: String, text: String)
+    case botDeliveryList(profile: String)
     case processList(sessionID: String)
     case processKill(sessionID: String, processID: String)
 
@@ -400,6 +401,7 @@ enum HermesCall: Equatable, Sendable {
         case .subagentTail: return "subagent.tail"
         case .subagentInterrupt: return "subagent.interrupt"
         case .subagentSteer: return "subagent.steer"
+        case .botDeliveryList: return "bot_delivery.list"
         case .processList: return "process.list"
         case .processKill: return "process.kill"
         case .groupsCapabilities: return "groups.capabilities"
@@ -497,7 +499,7 @@ enum HermesCall: Equatable, Sendable {
             return ["profile": .string(profile), "hidden": .bool(true), "follow_profile_config": .bool(true),
                     "close_on_disconnect": .bool(true), "source": .string(Self.source)]
         case .sessionMostRecent(let profile), .displayStatus(let profile), .displayStart(let profile),
-             .subagentRoster(let profile), .setupStatus(let profile):
+             .subagentRoster(let profile), .botDeliveryList(let profile), .setupStatus(let profile):
             return ["profile": .string(profile)]
         case .inboxList(let profile, let limit):
             return ["profile": .string(profile), "limit": .number(Double(limit))]
@@ -754,7 +756,7 @@ enum HermesCall: Equatable, Sendable {
         case .profilesConfigure(let changes): valid = changes.isAdmissible
         case .profilesCreate(let profile): valid = profile.isAdmissible
         case .sessionCreate(let profile), .sessionMostRecent(let profile), .sessionDraft(let profile),
-             .subagentRoster(let profile), .setupStatus(let profile): valid = !profile.isEmpty
+             .subagentRoster(let profile), .botDeliveryList(let profile), .setupStatus(let profile): valid = !profile.isEmpty
         case .sessionNew(let profile, let cwd, let model):
             valid = !profile.isEmpty && cwd?.isEmpty != true && model?.isAdmissible != false
         case .inboxList(let profile, let limit): valid = !profile.isEmpty && (1...Self.inboxLimit).contains(limit)

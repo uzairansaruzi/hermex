@@ -106,10 +106,23 @@ enum BotDeepLinkOutcome: Equatable {
     }
 }
 
+struct TeammateVisit: Hashable {
+    let profile: BotProfile
+    let continuity = ChatContinuity()
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.continuity === rhs.continuity }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(continuity)) }
+
+    func chat(server: URL, connection: BotConnection) -> HermesSessionChat {
+        HermesSessionChat(server: server, connection: connection, target: .canonicalChat(profile: profile.id), bot: profile)
+    }
+}
+
 struct BotInboxSelection {
     var profile: BotProfile? {
         didSet {
             if profile != nil { room = nil }
+            teammates = []
             conversation = nil
             pick = UUID()
             chatContinuity = ChatContinuity()
@@ -118,6 +131,9 @@ struct BotInboxSelection {
     var room: BotRoomKey? {
         didSet { if room != nil { profile = nil; conversation = nil }; roomDraft = ""; pick = UUID() }
     }
+    private(set) var teammates: [TeammateVisit] = []
+    var visibleProfile: BotProfile? { teammates.last?.profile ?? profile }
+    var visibleContinuity: ChatContinuity { teammates.last?.continuity ?? chatContinuity }
     private(set) var roomDraft = ""
     var conversation: String? {
         didSet { chatContinuity = ChatContinuity() }
@@ -128,6 +144,20 @@ struct BotInboxSelection {
     mutating func open(room key: BotRoomKey, draft: String) {
         room = key
         roomDraft = draft
+    }
+
+    mutating func open(teammate opened: BotProfile) {
+        if opened.id == profile?.id {
+            teammates = []
+        } else if let visited = teammates.firstIndex(where: { $0.profile.id == opened.id }) {
+            returnFromTeammates(to: visited + 1)
+        } else {
+            teammates.append(TeammateVisit(profile: opened))
+        }
+    }
+
+    mutating func returnFromTeammates(to depth: Int) {
+        teammates = Array(teammates.prefix(depth))
     }
 
     mutating func clearRoomDraft() {

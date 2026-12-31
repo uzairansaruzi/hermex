@@ -128,6 +128,7 @@ import XCTest
         let client = try await connected(socket)
 
         let calls: [HermesCall] = [
+            .botDeliveryList(profile: "default"),
             .subagentList(sessionID: "runtime"), .subagentTail(sessionID: "runtime", subagentID: "worker"), .sessionActiveList(),
             .subagentRoster(profile: "default"), .processList(sessionID: "runtime"),
             .fileAttach(sessionID: "runtime", name: "a.txt", dataURL: "data:text/plain;base64,aGVsbG8=")

@@ -95,7 +95,7 @@ import SwiftUI
     @ViewBuilder private var navigationSurface: some View {
         if usesSplit {
             SessionSplitView(rootRevision: inbox.selection.pick.hashValue, offersHideSidebar: home?.isSidebar == true,
-                             search: inbox.selection.profile == nil ? nil : inbox.selection.chatContinuity.find,
+                             search: inbox.selection.profile == nil ? nil : inbox.selection.visibleContinuity.find,
                              onCompactBack: {
                 if home?.isSidebar == false { inbox.selection = BotInboxSelection() }
             }) {
@@ -418,7 +418,7 @@ import SwiftUI
 
     private func row(_ profile: BotProfile) -> some View {
         Button { inbox.selection.profile = profile } label: {
-            BotInboxChatLabel(chat: .bot(profile), inbox: inbox, selected: usesSplit && inbox.selection.profile?.id == profile.id)
+            BotInboxChatLabel(chat: .bot(profile), inbox: inbox, selected: usesSplit && inbox.selection.visibleProfile?.id == profile.id)
         }
         .buttonStyle(.plain)
         .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
@@ -454,16 +454,29 @@ import SwiftUI
 
     @ViewBuilder private func chat(_ profile: BotProfile, _ connection: BotConnection) -> some View {
         if let chat = inbox.selection.chat(server: server, connection: connection) {
-            ChatView(hermesSession: chat, onReturnToSessionSearch: {
-                if usesSplit || home == nil { inbox.selection.profile = nil }
-                home?.tab.wrappedValue = .sessions
-            }, continuity: inbox.selection.chatContinuity)
-            .modifier(HermesUpdateSignInModifier { inbox.noteRejectedSignIn(connection); inbox.selection.profile = nil; updateSignIn() })
-            .id(ChatIdentity(profile: profile.id, connection: connection.id, continuity: ObjectIdentifier(inbox.selection.chatContinuity)))
-            .onAppear { inbox.markSeen(profile); UsageReports.shared.record(.bots) }
-            .onDisappear { inbox.noteReturn(from: profile) }
-            .modifier(BotScreenOpenerModifier(isOffered: canOpenScreen) { takingOver in openScreen(profile, takingOver: takingOver) })
+            botChat(chat, profile, connection, continuity: inbox.selection.chatContinuity)
+                .modifier(TeammateVisitsModifier(inbox: inbox, depth: 0) { visit in
+                    AnyView(botChat(visit.chat(server: server, connection: connection), visit.profile, connection,
+                                    continuity: visit.continuity))
+                })
         }
+    }
+
+    private func botChat(_ chat: HermesSessionChat, _ profile: BotProfile, _ connection: BotConnection,
+                         continuity: ChatContinuity) -> some View {
+        ChatView(hermesSession: chat, onReturnToSessionSearch: {
+            if usesSplit || home == nil { inbox.selection.profile = nil }
+            home?.tab.wrappedValue = .sessions
+        }, continuity: continuity)
+        .modifier(HermesUpdateSignInModifier { inbox.noteRejectedSignIn(connection); inbox.selection.profile = nil; updateSignIn() })
+        .id(ChatIdentity(profile: profile.id, connection: connection.id, continuity: ObjectIdentifier(continuity)))
+        .onAppear { inbox.markSeen(profile); UsageReports.shared.record(.bots) }
+        .onDisappear { inbox.noteReturn(from: profile) }
+        .modifier(BotScreenOpenerModifier(isOffered: canOpenScreen) { takingOver in openScreen(profile, takingOver: takingOver) })
+        .modifier(TeammateChatOpenerModifier { teammate in
+            guard inbox.connection?.id == connection.id, inbox.selection.visibleContinuity === continuity else { return }
+            inbox.selection.open(teammate: inbox.profiles.first { $0.id == teammate.id } ?? teammate)
+        })
     }
 
     @ViewBuilder private func editProfile(_ selection: BotProfileEditSelection) -> some View {
@@ -525,7 +538,7 @@ import SwiftUI
                     open(chat)
                 }
             },
-            openScreen: inbox.selection.profile.flatMap { profile in
+            openScreen: inbox.selection.visibleProfile.flatMap { profile in
                 canOpenScreen ? { openScreen(profile) } : nil
             }
         )
@@ -566,7 +579,7 @@ import SwiftUI
     }
 
     private var selectedChatID: String? {
-        if let profile = inbox.selection.profile { return BotInbox.ChatRow.bot(profile).id }
+        if let profile = inbox.selection.visibleProfile { return BotInbox.ChatRow.bot(profile).id }
         guard let key = inbox.selection.room, let room = inbox.rooms.first(where: { $0.id == key.roomID }) else { return nil }
         return BotInbox.ChatRow.room(room).id
     }
@@ -1181,4 +1194,26 @@ private struct ChatIdentity: Hashable {
     let profile: String
     let connection: UUID
     let continuity: ObjectIdentifier
+}
+
+private struct TeammateVisitsModifier: ViewModifier {
+    let inbox: BotInbox
+    let depth: Int
+    let chat: (TeammateVisit) -> AnyView
+
+    private var visit: Binding<TeammateVisit?> {
+        Binding {
+            inbox.selection.teammates.indices.contains(depth) ? inbox.selection.teammates[depth] : nil
+        } set: { visit in
+            if visit == nil { inbox.selection.returnFromTeammates(to: depth) }
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.navigationDestination(item: visit) { visit in
+            chat(visit)
+                .modifier(TeammateVisitsModifier(inbox: inbox, depth: depth + 1, chat: chat))
+                .preserveNavigationOnResize()
+        }
+    }
 }

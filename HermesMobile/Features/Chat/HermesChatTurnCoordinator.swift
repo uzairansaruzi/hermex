@@ -130,6 +130,7 @@ struct HermesLostTurn: Equatable {
     let settings: HermesChatSettings
     let slashCommands: HermesSlashCommands
     let activity: HermesChatActivity
+    let teammateWaits: HermesTeammateWaits?
     private let deviceAccess: DeviceAccessResponder?
     let policy: HermesChatPolicy
 
@@ -211,6 +212,11 @@ struct HermesLostTurn: Equatable {
         settings = HermesChatSettings(engine: engine, loadsAvatars: policy == .botChat, openedBot: openedBot)
         slashCommands = HermesSlashCommands(engine: engine, policy: policy)
         activity = HermesChatActivity(wire: engine.wire)
+        if case .canonicalChat = engine.target {
+            teammateWaits = HermesTeammateWaits(engine: engine, settings: settings)
+        } else {
+            teammateWaits = nil
+        }
         deviceAccess = (engine.wire as? BotClient).map {
             DeviceAccessResponder(server: engine.server, profile: engine.target.profile, client: HermesDeviceAccessClient(http: $0.http))
         }
