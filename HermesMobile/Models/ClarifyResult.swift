@@ -143,7 +143,7 @@ struct ClarifyResult: Equatable {
         case .null?:
             return []
         case nil:
-            return entry["status"] == nil ? nil : []
+            return [.string("skipped"), .string("unanswered")].contains(entry["status"]) ? [] : nil
         case .string(let answer)?:
             return answer.nonEmpty.map { [$0] } ?? []
         case .array(let items)?:

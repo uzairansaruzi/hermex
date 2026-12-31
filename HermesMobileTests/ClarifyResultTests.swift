@@ -21,6 +21,7 @@ final class ClarifyResultTests: XCTestCase {
 
         let copy = ToolCallSummaryFormatter.copyText(for: toolCall)
         XCTAssertTrue(copy.contains("Lint, Unit tests"))
+        XCTAssertEqual(copy.components(separatedBy: "Which environment?").count, 2, "Copied text names each question once.")
         XCTAssertTrue(copy.contains("The phone went offline."))
         XCTAssertFalse(copy.contains("user_response"))
         XCTAssertFalse(copy.contains("?."), "A question's own mark ends it; no second period.")
@@ -100,6 +101,7 @@ final class ClarifyResultTests: XCTestCase {
             #"{"error":"No question provided."}"#,
             #"{"responses":[{"question":"Which?","user_response":3}]}"#,
             #"{"responses":[]}"#,
+            #"{"responses":[{"question":"Which?","status":"answered"}]}"#,
             #"{"output":"done","exit_code":0}"#
         ]
         for preview in previews {

@@ -103,7 +103,8 @@ enum ToolCallSummaryFormatter {
         let row = row(for: toolCall, isLive: false)
         var lines: [String] = []
         if let row {
-            lines.append([row.summary, row.detail].compactMap { $0 }.joined(separator: " "))
+            let detail = row.clarify == nil ? row.detail : nil
+            lines.append([row.summary, detail].compactMap { $0 }.joined(separator: " "))
         }
 
         if let clarify = row?.clarify {
