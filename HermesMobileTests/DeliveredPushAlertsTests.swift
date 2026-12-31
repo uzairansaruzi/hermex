@@ -121,20 +121,21 @@ import XCTest
         wire.rows = [call(1, "call-1"), result(2, "call-1"), call(3, "reused"), result(4, "reused")] + filler
         let (turn, model) = await open(wire)
         model.suspendStreamForBackground()
-        wire.rows.append(call(filler.count + 5, "reused"))
+        wire.rows += [call(filler.count + 5, "reused"), call(filler.count + 6, "unseen"), result(filler.count + 7, "unseen")]
         tray.alerts = [
             try alert("answered on Desktop", kind: "approval", eventID: eventID("approval", "call-1"), at: Date(timeIntervalSinceNow: -1)),
-            try alert("waiting in another process", kind: "approval", eventID: eventID("approval", "reused"), at: Date(timeIntervalSinceNow: -1))
+            try alert("waiting in another process", kind: "approval", eventID: eventID("approval", "reused"), at: Date(timeIntervalSinceNow: -1)),
+            try alert("finished while away", kind: "approval", eventID: eventID("approval", "unseen"), at: Date(timeIntervalSinceNow: -1))
         ]
         await model.reconnectStreamIfNeeded()
         defer { model.suspendStreamForBackground() }
-        XCTAssertEqual(tray.identifiers.count, 2)
+        XCTAssertEqual(tray.identifiers.count, 3)
 
         let cleared = expectation(description: "the older result was checked against the newest rows")
         tray.onRemove = { cleared.fulfill() }
         while await turn.loadOlderHistory() {}
         await fulfillment(of: [cleared], timeout: 5)
-        XCTAssertEqual(tray.identifiers, ["waiting in another process"])
+        XCTAssertEqual(tray.identifiers, ["waiting in another process", "finished while away"])
     }
 
     func testAChatWhoseHistoryFailedOrIsGoneIsNotRead() async {

@@ -192,8 +192,8 @@ struct HermesLostTurn: Equatable {
     private(set) var readMark: PushReadMark?
     @ObservationIgnored private let pushAlerts: DeliveredPushAlerts?
     @ObservationIgnored private var newestReadBeganAt: HistoryReadStart?
-    @ObservationIgnored private var unshownRows: (rows: [BotJSON], beganAt: HistoryReadStart)?
-    @ObservationIgnored private var unshownRowsRead: Task<Void, Never>?
+    @ObservationIgnored private var unshownCalls: (ids: Set<String>, beganAt: HistoryReadStart)?
+    @ObservationIgnored private var unshownCallsRead: Task<Void, Never>?
 
     init(engine: HermesConversation, botChatRoot: String? = nil, lineageRoot: String? = nil,
          openedBot: BotProfile? = nil,
@@ -1087,29 +1087,28 @@ struct HermesLostTurn: Equatable {
 
     private func settleAlertsFromHistory() {
         guard historyFailure == nil, !history.rows.isEmpty, let key = engine.storedKey,
-              let beganAt = newestReadBeganAt ?? unshownRows?.beganAt else { return }
+              let beganAt = newestReadBeganAt ?? unshownCalls?.beganAt else { return }
         let profile = engine.target.profile
         if newestReadBeganAt != nil {
             readMark = PushReadMark(server: engine.server, profile: profile, sessionID: key, through: beganAt)
         }
-        let unshown = newestReadBeganAt == nil ? unshownRows?.rows ?? [] : []
+        let unshown = newestReadBeganAt == nil ? unshownCalls?.ids ?? [] : []
         pushAlerts?.clearRequests(server: engine.server, profile: profile, sessionID: key,
-                                  finished: HermesTranscriptProjection.finishedCallIDs(history.rows + unshown),
+                                  finished: HermesTranscriptProjection.finishedCallIDs(history.rows).subtracting(unshown),
                                   by: beganAt, stillOpen: Set(requests.open.map(\.method)))
     }
 
     private func settleAlerts(afterPrepending page: [BotJSON]) {
         settleAlertsFromHistory()
-        guard newestReadBeganAt == nil, unshownRows == nil, unshownRowsRead == nil,
+        guard newestReadBeganAt == nil, unshownCallsRead == nil,
               pushAlerts?.isPaired(with: engine.server) == true,
               !HermesTranscriptProjection.finishedCallIDs(page).isEmpty else { return }
         let attempt = engine.generation, beganAt = HistoryReadStart.now
-        unshownRowsRead = Task { [weak self] in
+        unshownCallsRead = Task { [weak self] in
             let newest = try? await self?.page(at: 0, attempt: attempt)
-            guard let self, !Task.isCancelled, attempt == self.engine.generation else { return }
-            self.unshownRowsRead = nil
-            guard let newest, let unshown = self.history.rowsAfterNewest(in: newest) else { return }
-            self.unshownRows = (unshown, beganAt)
+            guard let self, !Task.isCancelled, attempt == self.engine.generation,
+                  let newest, let unshown = self.history.rowsAfterNewest(in: newest) else { return }
+            self.unshownCalls = (HermesTranscriptProjection.callIDs(unshown, since: -.infinity), beganAt)
             self.settleAlertsFromHistory()
         }
     }
@@ -2063,9 +2062,9 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
     func conversationDidReset() {
         readMark = nil
         newestReadBeganAt = nil
-        unshownRows = nil
-        unshownRowsRead?.cancel()
-        unshownRowsRead = nil
+        unshownCalls = nil
+        unshownCallsRead?.cancel()
+        unshownCallsRead = nil
         resetAttachmentTransfer()
         endCompaction()
         delegate?.hermesFinishSpeech()
