@@ -5590,11 +5590,18 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         replyChat(for: context).map { drafts.hasReplyDraft(for: Self.draftKey(of: $0)) } ?? false
     }
 
+    var canOpenReplyChat: Bool { !isOpeningReplyChat && hermesTurn?.engine.connectionState != .recovering }
+
+    func keepReplyChatFolder() {
+        guard let hermesTurn, let folder = hermesTurn.cwd else { return }
+        drafts.setReplyFolder(folder, for: hermesTurn.currentDraftKey)
+    }
+
     var replyChatOwner: String { hermesBotChat?.botProfile?.name ?? selectedProfileTitle }
 
     func openReplyChat(for context: MessageActionContext, quoting reply: String,
                        listedFolder: String? = nil) async -> HermesSessionChat? {
-        guard let hermesTurn, !isOpeningReplyChat, let chat = replyChat(for: context, listedFolder: listedFolder) else { return nil }
+        guard let hermesTurn, canOpenReplyChat, var chat = replyChat(for: context, listedFolder: listedFolder) else { return nil }
         isOpeningReplyChat = true
         defer { isOpeningReplyChat = false }
         let key = Self.draftKey(of: chat)
@@ -5602,10 +5609,13 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         let saved = await drafts.draft(for: key)
         guard !Task.isCancelled else { return nil }
         guard isAvailable else {
-            isReplyChatUnavailable = true
+            isReplyChatUnavailable = hermesTurn.engine.connectionState != .recovering
             return nil
         }
         if saved?.isEmpty != false { drafts.setQuotes([ComposerQuote(text: reply)], for: key) }
+        if let folder = saved?.replyFolder, case .new(let profile, _, let model, let reply) = chat.target {
+            chat.target = .new(profile: profile, cwd: folder, model: model, reply: reply)
+        }
         return chat
     }
 

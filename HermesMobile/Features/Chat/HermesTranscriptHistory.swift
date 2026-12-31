@@ -505,7 +505,9 @@ enum HermesTranscriptProjection {
         return result
     }
 
-    private static let unfinishedReasons: Set = ["interrupted", "incomplete", "length", "error", "tool_calls", "content_filter"]
+    private static let unfinishedReasons: Set = [
+        "interrupted", "incomplete", "length", "error", "agent_error", "tool_calls", "content_filter"
+    ]
 
     private static func replyID(_ row: BotJSON, rowID: Int) -> String {
         guard let uid = row["message_uid"].text, !uid.isEmpty else { return "row-\(rowID)" }
@@ -515,7 +517,8 @@ enum HermesTranscriptProjection {
     private static func isFinishedReply(_ row: BotJSON) -> Bool {
         row["role"].text == "assistant" && row["display_kind"].text == nil
             && row["tool_calls"].list?.isEmpty != false && row["display_metadata"]["interrupted"].flag != true
-            && row["finish_reason"].text.map(unfinishedReasons.contains) != true
+            && !unfinishedReasons.contains(
+                (row["finish_reason"].text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
     static func callIDs(_ rows: [BotJSON], since startedAt: Double) -> Set<String> {

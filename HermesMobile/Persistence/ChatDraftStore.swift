@@ -44,6 +44,7 @@ struct ChatDraft: Equatable, Sendable {
     var sharedImportIDs: Set<String> = []
     var textOrigin: ImportedTextOrigin?
     var waitingSend: WaitingSend?
+    var replyFolder: String?
 
     struct WaitingSend: Equatable, Sendable {
         var text: String
@@ -222,6 +223,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 context = "hermesReply"
                 sessionID = reply.sessionKey
                 replyID = reply.messageID
+                cwd = draft.replyFolder
                 self.connectionID = connectionID
                 self.profile = profile
             case .newChat:
@@ -310,7 +312,8 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 lastUsedAt: lastUsedAt,
                 sharedImportIDs: Set(sharedImportIDs ?? []),
                 textOrigin: textOrigin.flatMap(ImportedTextOrigin.init(rawValue:)),
-                waitingSend: waitingSendText.flatMap { $0.isEmpty ? nil : .init(text: $0, createdAt: waitingSendCreatedAt ?? .distantPast) }
+                waitingSend: waitingSendText.flatMap { $0.isEmpty ? nil : .init(text: $0, createdAt: waitingSendCreatedAt ?? .distantPast) },
+                replyFolder: context == "hermesReply" ? cwd : nil
             )
             guard !draft.isEmpty else { return nil }
             return (key, draft)
@@ -449,6 +452,11 @@ final class ChatDraftStore {
     func hasReplyDraft(for key: ChatDraftKey) -> Bool {
         _ = sessionDraftChanges.revision
         return drafts[key]?.isEmpty == false
+    }
+
+    func setReplyFolder(_ folder: String, for key: ChatDraftKey) {
+        guard key.replySourceKey != nil, drafts[key] != nil else { return }
+        updateDraft(for: key) { $0.replyFolder = folder }
     }
 
     func setDraft(_ text: String, for key: ChatDraftKey) {
@@ -641,7 +649,14 @@ final class ChatDraftStore {
         })
         deletedSessionKeys.formUnion(sources)
         await loadIfNeeded()
+        var leasedFiles: Set<String> = []
+        for lease in retentionLeases.compactMap(\.value) where lease.key?.replySourceKey.map(sources.contains) == true {
+            leasedFiles.formUnion(lease.files.union(lease.filesByAttachmentID.values))
+            lease.files = []
+            lease.filesByAttachmentID = [:]
+        }
         await discardDrafts { $0.replySourceKey.map(sources.contains) == true }
+        for file in leasedFiles { await deleteAttachmentIfUnreferenced(file) }
     }
 
     func discardDrafts(for server: URL) async {
@@ -846,6 +861,10 @@ final class ChatDraftStore {
         }
         try Task.checkCancellation()
         let file = try await attachmentStore.save(data: data, suggestedFilename: filename)
+        if let source = lease.key?.replySourceKey, deletedSessionKeys.contains(source) {
+            await attachmentStore.delete(named: file)
+            throw ChatDraftStorageError.unavailable
+        }
         lease.files.insert(file)
         uncommittedStagedFiles.insert(file)
         didStage = true

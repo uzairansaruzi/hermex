@@ -690,6 +690,23 @@ final class ChatDraftStoreTests: XCTestCase {
         XCTAssertEqual(relaunched[second], newer)
     }
 
+    func testDeletingASourceSessionRemovesAnOpenReplyDraftsFiles() async throws {
+        let files = RetentionTestFiles(bytes: ["saved": 1])
+        let server = try XCTUnwrap(URL(string: "https://example.com")), connection = UUID()
+        let key = ChatDraftKey.hermesReply(server: server, connectionID: connection, profile: "default",
+                                           reply: HermesReplySource(sessionKey: "source", messageID: "reply"))
+        let persistence = RetentionTestPersistence(drafts: [
+            key: ChatDraft(text: "Unsent", attachments: [Self.sampleAttachment(file: "saved")])
+        ])
+        let store = ChatDraftStore(persistence: persistence, attachmentStore: files, retainedByteLimit: 8)
+        let lease = store.makeAttachmentLease(key: key)
+        lease.files.insert("saved")
+        await store.discardReplyDrafts(quoting: SessionSummary(sessionId: "source"), server: server, connectionID: connection, profile: "default")
+        await assertRetentionThrows(try await store.stageAttachment(data: Data([1]), filename: "late", lease: lease))
+        let left = try await files.retainedFileBytes()
+        XCTAssertEqual(left, [:])
+    }
+
     func testRetentionExactBoundaryAndProtectedOverLimitRefusal() async throws {
         let files = RetentionTestFiles(bytes: ["live": 4])
         let key = ChatDraftKey(serverID: "server", context: .newChat)

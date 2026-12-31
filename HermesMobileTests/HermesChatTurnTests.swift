@@ -741,6 +741,10 @@ import SwiftUI
         drafts.setContent(ComposerDraftContent(text: "Why three?", quotes: []), for: firstKey)
         drafts.setAttachments([file], for: firstKey)
         let secondKey = try await open(second)
+        drafts.setReplyFolder("/work/other", for: firstKey)
+        let resumedChat = await chat.model.openReplyChat(for: first, quoting: reply)
+        guard case .new(_, let resumedFolder, _, _) = resumedChat?.target else { return XCTFail("The draft didn't resume") }
+        XCTAssertEqual(resumedFolder, "/work/other")
         let resumedKey = try await open(first)
         XCTAssertEqual(resumedKey, firstKey)
         XCTAssertTrue(chat.model.hasReplyChatDraft(for: first))
@@ -796,11 +800,12 @@ import SwiftUI
             reply(8, ["message_uid": .string("b"), "finish_reason": .string("interrupted"),
                       "display_metadata": .object(["interrupted": .bool(true)])]),
             reply(9, ["message_uid": .string("c"), "finish_reason": .string("length")]),
+            reply(13, ["message_uid": .string("g"), "finish_reason": .string("Agent_Error")]),
             reply(10, ["message_uid": .string("d"), "tool_calls": .array([.object(["id": .string("call")])])]),
             reply(11, ["message_uid": .string("e"), "display_kind": .string("failed_turn")]),
             reply(12, ["message_uid": .string("f"), "display_kind": .string("hidden")])
         ]
-        XCTAssertEqual(HermesTranscriptProjection.project(rows, root: "root").messages.map(\.replyID), ["a", "a", "row-5", nil, nil, nil, nil])
+        XCTAssertEqual(HermesTranscriptProjection.project(rows, root: "root").messages.map(\.replyID), ["a", "a", "row-5", nil, nil, nil, nil, nil])
     }
 
     func testANewSessionKeepsItsDraftUntilItsFirstPromptIsAccepted() async throws {

@@ -2611,7 +2611,7 @@ struct ChatView: View {
                 if let live { return live.actionContext(for: message, visibleIndex: visibleIndex) }
                 guard !message.isSteerMessage else { return nil }
                 return MessageActionContext(message: message, visibleIndex: visibleIndex, messagesOffset: nil,
-                                            offersHistoryActions: false, offersFork: false)
+                                            offersHistoryActions: false, offersFork: false, replyID: message.replyID)
             },
             shouldRenderMessageRow: ChatViewModel.hasTranscriptMessageRowContent,
             onLoadMessages: {
@@ -2642,7 +2642,7 @@ struct ChatView: View {
                 Task { await forkFromMessage(context) }
             },
             onCopy: copyTranscriptMessage,
-            newChatItem: { live == nil ? nil : newChatItem(for: $0) },
+            newChatItem: newChatItem,
             inlineCommitContext: live == nil ? nil : inlineCommitContext,
             onInlineCommit: {
                 Task { await performQuickCommit(push: true) }
@@ -3332,7 +3332,8 @@ struct ChatView: View {
             current: ComposerDraftContent(text: draftMessage, quotes: draftQuotes),
             didStart: didStart,
             draftWasEdited: draftRevision != submittedDraftRevision,
-            preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated,
+            preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated
+                || (isHermesSession && !submittedContent.quotes.isEmpty),
             for: draftKey
         )
         draftMessage = resolvedContent.text
@@ -3697,6 +3698,7 @@ struct ChatView: View {
     }
 
     private func flushDraftsBestEffort() {
+        viewModel.keepReplyChatFolder()
         Task {
             try? await draftStore.flush()
         }
@@ -3740,7 +3742,7 @@ struct ChatView: View {
             title: viewModel.hasReplyChatDraft(for: context)
                 ? String(localized: "Resume New Chat") : String(localized: "New Chat from Reply"),
             systemImage: "square.and.pencil",
-            isEnabled: !viewModel.isOpeningReplyChat,
+            isEnabled: viewModel.canOpenReplyChat,
             perform: {
                 guard replyChatOpening == nil else { return }
                 replyChatOpening = Task {
@@ -4043,6 +4045,8 @@ struct ChatView: View {
         case .background:
             reconnectAttempt?.cancel()
             reconnectAttempt = nil
+            replyChatOpening?.cancel()
+            replyChatOpening = nil
             dropSessionReferenceOpen()
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
