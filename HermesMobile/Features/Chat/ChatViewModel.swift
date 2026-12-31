@@ -646,9 +646,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     var pushReadMark: PushReadMark? { isViewingCachedData ? nil : hermesTurn?.readMark }
     var showsConnectedHermesChat: Bool { !isViewingCachedData && hermesTurn?.engine.connectionState == .connected }
 
-    func readMarkForLateReplyAlert() async -> PushReadMark? {
-        let mark = await hermesTurn?.readMarkForLateReplyAlert()
-        return isViewingCachedData ? nil : mark
+    func alertForShownReply() async -> ShownReplyAlert? {
+        let alert = await hermesTurn?.alertForShownReply()
+        return isViewingCachedData ? nil : alert
     }
     let client: APIClient
     private let streamCoordinator: ChatStreamCoordinator

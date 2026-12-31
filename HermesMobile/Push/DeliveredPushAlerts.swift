@@ -22,14 +22,60 @@ struct PushReadMark: Equatable {
 }
 
 struct DeliveredPushAlert {
+    struct ID: Equatable, Sendable {
+        let identifier: String
+        let deliveredAt: Date
+        let eventID: String?
+    }
+
     let identifier: String
     let deliveredAt: Date
     let userInfo: [AnyHashable: Any]
+
+    var id: ID { ID(identifier: identifier, deliveredAt: deliveredAt, eventID: userInfo["event_id"] as? String) }
+}
+
+struct ShownReplyAlert {
+    let server: URL
+    let keys: PushPreviewKeys
+    let alert: DeliveredPushAlert.ID
+}
+
+struct ShownReply: Equatable {
+    let prompt: String
+    let text: String
+
+    func isPreviewed(by preview: PushPreview) -> Bool {
+        guard let subtitle = preview.subtitle, let body = preview.body else { return false }
+        return Self.isPreview(subtitle, clippedTo: 120, of: prompt) && Self.isPreview(body, clippedTo: 400, of: text)
+    }
+
+    private static func isPreview(_ preview: String, clippedTo limit: Int, of markdown: String) -> Bool {
+        let isClipped = preview.unicodeScalars.count == limit && preview.hasSuffix("…")
+        let words = String(markdown.unicodeScalars.prefix(8000))
+            .replacing(/(?m)^[ \t]*(?:`{3,}|~{3,})[^`\n]*$/, with: "")
+            .replacing(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/) { $0.1 }
+            .unicodeScalars.filter { !$0.properties.isWhitespace }
+        var expected = (isClipped ? preview.dropLast() : preview[...]).unicodeScalars
+            .filter { !$0.properties.isWhitespace }[...]
+        guard !expected.isEmpty else { return false }
+        for scalar in words {
+            if scalar == expected.first {
+                expected.removeFirst()
+            } else if expected.isEmpty, isClipped {
+                return true
+            } else if !"*_~`#>+-".unicodeScalars.contains(scalar) {
+                return false
+            }
+        }
+        return expected.isEmpty
+    }
 }
 
 struct PushAlertMatch {
     enum Evidence {
         case repliesRead(through: HistoryReadStart)
+        case replyShown(ShownReply, unreadSince: HistoryReadStart?)
         case callsFinished(Set<String>, by: HistoryReadStart, stillOpen: Set<String>)
     }
 
@@ -44,8 +90,9 @@ struct PushAlertMatch {
         let payload = PushPayload(userInfo: alert.userInfo)
         guard payload.sessionID == sessionID, payload.source != "webui", let kind = payload.kind,
               payload.installHash == keys.installHash, isSettled(alert, kind: kind),
-              let sealed = payload.sealed,
-              let sealedProfile = PushPreview.open(sealed: sealed, keys: keys)?.profile else { return false }
+              let sealed = payload.sealed, let preview = PushPreview.open(sealed: sealed, keys: keys),
+              let sealedProfile = preview.profile else { return false }
+        if case .replyShown(let reply, _) = evidence, !reply.isPreviewed(by: preview) { return false }
         return (sealedProfile.isEmpty ? "default" : sealedProfile) == profile
     }
 
@@ -53,6 +100,8 @@ struct PushAlertMatch {
         switch evidence {
         case .repliesRead(let through):
             return kind == "reply" && through.isAfter(alert.deliveredAt)
+        case .replyShown(_, let read):
+            return kind == "reply" && read?.isAfter(alert.deliveredAt) != true
         case .callsFinished(let calls, let finishedBy, let stillOpen):
             guard Self.requestKinds.contains(kind), !stillOpen.contains(kind), finishedBy.isAfter(alert.deliveredAt),
                   let eventID = alert.userInfo["event_id"] as? String else { return false }
@@ -70,7 +119,7 @@ extension PushPreviewKeys {
 }
 
 protocol DeliveredPushAlertStore {
-    func holdsDelivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> Bool
+    func delivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> [DeliveredPushAlert.ID]
     func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool)
 }
 
@@ -82,10 +131,10 @@ private extension DeliveredPushAlert {
 }
 
 extension UNUserNotificationCenter: DeliveredPushAlertStore {
-    func holdsDelivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> Bool {
+    func delivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> [DeliveredPushAlert.ID] {
         await withCheckedContinuation { continuation in
             getDeliveredNotifications { notifications in
-                continuation.resume(returning: notifications.contains { matches(DeliveredPushAlert($0)) })
+                continuation.resume(returning: notifications.map(DeliveredPushAlert.init).filter(matches).map(\.id))
             }
         }
     }
@@ -114,10 +163,18 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
 
     func isPaired(with server: URL) -> Bool { pairing(server) != nil }
 
-    func holdsReply(server: URL, profile: String, sessionID: String, unreadSince read: HistoryReadStart?) async -> Bool {
-        guard let match = match(server: server, profile: profile, sessionID: sessionID, evidence: { .repliesRead(through: .now) })
-        else { return false }
-        return await store.holdsDelivered { match.covers($0) && read?.isAfter($0.deliveredAt) != true }
+    func alert(for reply: ShownReply, server: URL, profile: String, sessionID: String,
+               unreadSince read: HistoryReadStart?) async -> ShownReplyAlert? {
+        guard let match = match(server: server, profile: profile, sessionID: sessionID,
+                                evidence: { .replyShown(reply, unreadSince: read) }) else { return nil }
+        let matches = await store.delivered(where: match.covers)
+        guard let alert = matches.first, matches.count == 1 else { return nil }
+        return ShownReplyAlert(server: server, keys: match.keys, alert: alert)
+    }
+
+    func clear(_ shown: ShownReplyAlert) {
+        guard keys(for: shown.server) == shown.keys else { return }
+        store.removeDelivered { $0.id == shown.alert }
     }
 
     func clearReplies(_ mark: PushReadMark) {
@@ -138,8 +195,11 @@ extension UNUserNotificationCenter: DeliveredPushAlertStore {
     }
 
     private func match(server: URL, profile: String, sessionID: String, evidence: () -> PushAlertMatch.Evidence) -> PushAlertMatch? {
-        guard let pairing = pairing(server) else { return nil }
-        let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
+        guard let keys = keys(for: server) else { return nil }
         return PushAlertMatch(keys: keys, profile: profile, sessionID: sessionID, evidence: evidence())
+    }
+
+    private func keys(for server: URL) -> PushPreviewKeys? {
+        pairing(server).map { PushPreviewKeys(installKey: $0.installKey, previewKey: $0.previewKey) }
     }
 }

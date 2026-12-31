@@ -115,24 +115,33 @@ import XCTest
         XCTAssertNil(turn.readMark, "a replay can't show what another process wrote")
     }
 
-    func testAReplyAlertThatLandedAfterItsReplyWasReadClearsOnReturnAndANewerOneStays() async throws {
+    func testAReplyAlertThatLandedAfterItsReplyWasReadClearsOnReturnAndItsReplacementStays() async throws {
         let wire = AlertChatWire()
-        wire.rows = [row(1, "user", ["content": .string("Go")]), row(2, "assistant", ["content": .string("Done")])]
+        wire.rows = [row(1, "user", ["content": .string("Go")]),
+                     row(2, "assistant", ["content": .string("## Done\n- **Built** `a_b` with [the guide](https://hermes.example)")])]
         let (_, model) = await open(wire)
         model.suspendStreamForBackground()
-        tray.alerts = [try alert("late", at: Date())]
         await model.reconnectStreamIfNeeded()
         defer { model.suspendStreamForBackground() }
-        XCTAssertEqual(tray.identifiers, ["late"])
+        let late = try alert("tip", reply: "Done Built a_b with the guide", eventID: "late", at: Date())
+        let replacement = try alert("tip", reply: "Done Built a_b with the guide", eventID: "newer", at: late.deliveredAt)
 
-        let newer = try alert("arrived during the check", at: Date(timeIntervalSinceNow: 60))
-        wire.beforeMessages = { [tray] in tray.alerts.append(newer) }
-        let mark = await model.readMarkForLateReplyAlert()
-        alerts().clearReplies(try XCTUnwrap(mark))
-        XCTAssertEqual(tray.identifiers, ["arrived during the check"])
+        tray.alerts = [late]
+        let replaced = await model.alertForShownReply()
+        tray.alerts = [replacement]
+        alerts().clear(try XCTUnwrap(replaced))
+        XCTAssertEqual(tray.alerts.map(\.id), [replacement.id])
+
+        tray.alerts = [late]
+        let found = await model.alertForShownReply()
+        let shown = try XCTUnwrap(found)
+        DeliveredPushAlerts(store: tray) { _ in nil }.clear(shown)
+        XCTAssertEqual(tray.alerts.map(\.id), [late.id], "the server was unpaired during the check")
+        alerts().clear(shown)
+        XCTAssertEqual(tray.identifiers, [])
     }
 
-    func testReturningReadsHistoryOnlyForAMatchingReplyAlertAndTrustsOnlyWhatTheChatShows() async throws {
+    func testReturningReadsHistoryOnlyForAnAlertAboutTheShownReplyAndTrustsOnlyWhatTheChatShows() async throws {
         let wire = AlertChatWire()
         wire.rows = [row(1, "user", ["content": .string("Go")]), row(2, "assistant", ["content": .string("Done")])]
         let (_, model) = await open(wire)
@@ -141,16 +150,29 @@ import XCTest
         defer { model.suspendStreamForBackground() }
         var reads = 0
         wire.beforeMessages = { reads += 1 }
-        tray.alerts = [try alert("other Profile", profile: "work", at: Date()), try alert("previews off", sealed: false, at: Date())]
-        let withoutAMatch = await model.readMarkForLateReplyAlert()
+        tray.alerts = [
+            try alert("other Profile", profile: "work", reply: "Done", at: Date()),
+            try alert("previews off", sealed: false, at: Date()),
+            try alert("undone on Desktop", reply: "Done, and deployed", at: Date()),
+            try alert("same words to an undone prompt", prompt: "Deploy", reply: "Done", at: Date())
+        ]
+        let withoutAMatch = await model.alertForShownReply()
         XCTAssertNil(withoutAMatch)
         XCTAssertEqual(reads, 0)
 
-        tray.alerts.append(try alert("written on Desktop", at: Date()))
+        tray.alerts = [try alert("shown", reply: "Done", at: Date())]
         wire.rows.append(row(3, "assistant", ["content": .string("Not shown here")]))
-        let withAnUnshownRow = await model.readMarkForLateReplyAlert()
+        let withAnUnshownRow = await model.alertForShownReply()
         XCTAssertNil(withAnUnshownRow)
         XCTAssertEqual(reads, 1)
+    }
+
+    func testAClippedPreviewMatchesOnlyTheReplyItBegins() {
+        let long = String(repeating: "word ", count: 100)
+        let clipped = PushPreview(subtitle: "Go", body: String(long.prefix(399)) + "…")
+        XCTAssertTrue(ShownReply(prompt: "Go", text: long).isPreviewed(by: clipped))
+        XCTAssertFalse(ShownReply(prompt: "Go", text: "Other " + long).isPreviewed(by: clipped))
+        XCTAssertFalse(ShownReply(prompt: "Go", text: "Done, and deployed").isPreviewed(by: PushPreview(subtitle: "Go", body: "Done")))
     }
 
     func testAfterAReconnectAnOlderResultClearsItsAlertUnlessTheNewestHistoryReusedItsID() async throws {
@@ -202,13 +224,14 @@ import XCTest
     }
 
     private func alert(_ identifier: String, kind: String = "reply", session: String = "tip", profile: String? = "",
-                       source: String = "bot", sealed: Bool = true, pairing: PushPairing? = nil,
+                       source: String = "bot", sealed: Bool = true, prompt: String = "Go", reply: String? = nil, pairing: PushPairing? = nil,
                        eventID: String = "event", at date: Date) throws -> DeliveredPushAlert {
         let pairing = pairing ?? self.pairing
         let keys = PushPreviewKeys(installKey: pairing.installKey, previewKey: pairing.previewKey)
         var info: [AnyHashable: Any] = ["kind": kind, "session_id": session, "source": source, "event_id": eventID,
                                         "install_hash": keys.installHash]
-        if sealed { info["sealed"] = try XCTUnwrap(PushPreview.seal(PushPreview(title: "Hermes", profile: profile), keys: keys)) }
+        let preview = PushPreview(title: "Hermes", subtitle: prompt, body: reply, profile: profile)
+        if sealed { info["sealed"] = try XCTUnwrap(PushPreview.seal(preview, keys: keys)) }
         return DeliveredPushAlert(identifier: identifier, deliveredAt: date, userInfo: info)
     }
 
@@ -243,7 +266,9 @@ private final class AlertTray: DeliveredPushAlertStore {
 
     var onRemove: (() -> Void)?
 
-    func holdsDelivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> Bool { alerts.contains(where: matches) }
+    func delivered(where matches: @escaping (DeliveredPushAlert) -> Bool) async -> [DeliveredPushAlert.ID] {
+        alerts.filter(matches).map(\.id)
+    }
 
     func removeDelivered(where isCovered: @escaping (DeliveredPushAlert) -> Bool) {
         let before = alerts.count

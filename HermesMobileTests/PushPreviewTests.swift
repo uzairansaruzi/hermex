@@ -363,6 +363,19 @@ import XCTest
         XCTAssertNil(presence.viewer)
     }
 
+    func testAChatCoveredByAnotherIsShownAgainOnceUncovered() {
+        let presence = PushPresence(appLock: AppLock(defaults: UserDefaults(suiteName: "PushPreviewTests.presence")!))
+        let (covered, sheet) = (UUID(), UUID())
+        presence.enter(.init(server: server, sessionID: "s1"), owner: covered)
+        presence.enter(.init(server: server, sessionID: "s2"), owner: sheet)
+        presence.enter(.init(server: server, sessionID: "s1-continued"), owner: covered)
+        XCTAssertFalse(presence.isShowing(covered))
+        XCTAssertEqual(presence.viewer?.sessionID, "s2")
+        presence.leave(owner: sheet)
+        XCTAssertTrue(presence.isShowing(covered))
+        XCTAssertEqual(presence.viewer?.sessionID, "s1-continued")
+    }
+
     func testOnlyThePairingThatOpensThePreviewCanSupplyAnAvatarAcrossKeyRotation() throws {
         func record(_ host: String, previewKey: String, relay: String = "https://relay.example") throws -> PushPreviewKeys {
             var pairing = PushPairing(relayURL: try XCTUnwrap(URL(string: relay)), installKey: keys.installKey, previewKey: previewKey)

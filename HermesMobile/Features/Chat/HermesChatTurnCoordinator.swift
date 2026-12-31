@@ -1113,7 +1113,7 @@ struct HermesLostTurn: Equatable {
         }
     }
 
-    func readMarkForLateReplyAlert() async -> PushReadMark? {
+    func alertForShownReply() async -> ShownReplyAlert? {
         let attempt = engine.generation, turns = turnsStarted
         await historyRefresh?.value
         guard let pushAlerts, let key = engine.storedKey else { return nil }
@@ -1122,12 +1122,12 @@ struct HermesLostTurn: Equatable {
             !Task.isCancelled && attempt == engine.generation && engine.connectionState == .connected && key == engine.storedKey
                 && turns == turnsStarted && isIdle && historyFailure == nil && !needsRebuild && !compactionPending
         }
-        guard isUnchanged(), await pushAlerts.holdsReply(server: server, profile: profile, sessionID: key, unreadSince: newestReadBeganAt),
-              isUnchanged() else { return nil }
-        let beganAt = HistoryReadStart.now
-        guard let newest = try? await page(at: 0, limit: HermesREST.firstTranscriptLimit, attempt: attempt),
-              isUnchanged(), history.ends(with: newest) else { return nil }
-        return PushReadMark(server: server, profile: profile, sessionID: key, through: beganAt)
+        guard isUnchanged(), let reply = history.newestReply,
+              let alert = await pushAlerts.alert(for: reply, server: server, profile: profile, sessionID: key,
+                                                 unreadSince: newestReadBeganAt),
+              isUnchanged(), let newest = try? await page(at: 0, limit: HermesREST.firstTranscriptLimit, attempt: attempt),
+              isUnchanged(), history.ends(with: newest), reply == history.newestReply else { return nil }
+        return alert
     }
 
     private func ensureTurn() {

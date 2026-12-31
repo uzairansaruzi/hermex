@@ -143,7 +143,7 @@ struct WebuiPushDestination: Hashable {
     }
 }
 
-@MainActor final class PushPresence {
+@MainActor @Observable final class PushPresence {
     static let shared = PushPresence(appLock: .shared)
 
     private let appLock: AppLock
@@ -159,14 +159,18 @@ struct WebuiPushDestination: Hashable {
 
     static let attentionKinds: Set<String> = ["approval", "clarify", "input", "turn_error"]
 
-    private var entry: (owner: UUID, viewer: Viewer)?
-    var viewer: Viewer? { appLock.isLocked ? nil : entry?.viewer }
+    private var entries: [(owner: UUID, viewer: Viewer)] = []
+    private var shown: (owner: UUID, viewer: Viewer)? { appLock.isLocked ? nil : entries.last }
+    var viewer: Viewer? { shown?.viewer }
 
-    func enter(_ viewer: Viewer, owner: UUID) { entry = (owner, viewer) }
+    func isShowing(_ owner: UUID) -> Bool { shown?.owner == owner }
 
-    func leave(owner: UUID) {
-        if entry?.owner == owner { entry = nil }
+    func enter(_ viewer: Viewer, owner: UUID) {
+        if let index = entries.firstIndex(where: { $0.owner == owner }) { entries[index].viewer = viewer }
+        else { entries.append((owner, viewer)) }
     }
+
+    func leave(owner: UUID) { entries.removeAll { $0.owner == owner } }
 
     static func presentation(
         userInfo: [AnyHashable: Any], viewer: Viewer?, pairings: [URL: PushPairing]
@@ -188,8 +192,9 @@ struct WebuiPushDestination: Hashable {
 
 extension View {
     func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?, isConnected: Bool,
-                      readLateReply: @escaping () async -> PushReadMark?) -> some View {
-        modifier(PushPresenceModifier(viewer: viewer, read: read, isConnected: isConnected, readLateReply: readLateReply))
+                      alertForShownReply: @escaping () async -> ShownReplyAlert?) -> some View {
+        modifier(PushPresenceModifier(viewer: viewer, read: read, isConnected: isConnected,
+                                      alertForShownReply: alertForShownReply))
     }
 }
 
@@ -197,14 +202,14 @@ private struct PushPresenceModifier: ViewModifier {
     let viewer: PushPresence.Viewer?
     let read: PushReadMark?
     let isConnected: Bool
-    let readLateReply: () async -> PushReadMark?
+    let alertForShownReply: () async -> ShownReplyAlert?
     @Environment(\.scenePhase) private var scenePhase
     @State private var owner = UUID()
     @State private var isVisible = false
     @State private var backgroundings = 0
     @State private var checkedBackgroundings = 0
 
-    private var isSeen: Bool { isVisible && scenePhase == .active && !AppLock.shared.isLocked }
+    private var isSeen: Bool { scenePhase == .active && PushPresence.shared.isShowing(owner) }
     private var seen: PushReadMark? { isSeen ? read : nil }
     private var returnToCheck: Int? { isSeen && isConnected ? backgroundings : nil }
 
@@ -230,8 +235,9 @@ private struct PushPresenceModifier: ViewModifier {
             .task(id: returnToCheck) {
                 guard let returnToCheck, returnToCheck != checkedBackgroundings else { return }
                 checkedBackgroundings = returnToCheck
-                guard let mark = await readLateReply(), !Task.isCancelled, !AppLock.shared.isLocked else { return }
-                DeliveredPushAlerts.shared.clearReplies(mark)
+                guard let alert = await alertForShownReply(), !Task.isCancelled, PushPresence.shared.isShowing(owner)
+                else { return }
+                DeliveredPushAlerts.shared.clear(alert)
             }
     }
 

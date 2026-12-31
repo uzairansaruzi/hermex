@@ -1073,7 +1073,7 @@ struct ChatView: View {
         .modifier(ChatNavigationBackground())
         .accessibilityIdentifier("chat-detail:\(viewModel.displayTitle)")
         .pushPresence(viewModel.pushPresence, read: viewModel.pushReadMark, isConnected: viewModel.showsConnectedHermesChat,
-                      readLateReply: viewModel.readMarkForLateReplyAlert)
+                      alertForShownReply: viewModel.alertForShownReply)
     }
 
     private var chatLifecycle: some View {
