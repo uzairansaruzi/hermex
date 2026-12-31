@@ -213,6 +213,12 @@ import Foundation
     }
 
     func sessionRow(key: String, profile: String) async throws -> BotJSON? {
+        guard let row = try await found(.sessionRow(key: key, profile: profile)) else { return nil }
+        guard row.fields != nil else { throw BotFailure.unsupported }
+        return row
+    }
+
+    func sessionRowProvingAbsence(key: String, profile: String) async throws -> BotJSON? {
         let (data, status) = try await reply(.sessionRow(key: key, profile: profile))
         let body = try? JSONDecoder().decode(BotJSON.self, from: data)
         if status == 404 && body?.isMissingSession(in: profile) == true || status == 503 && body?.isUninitializedSessionStore == true { return nil }

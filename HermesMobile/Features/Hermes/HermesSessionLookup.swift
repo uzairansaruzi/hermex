@@ -227,7 +227,7 @@ enum HermesSessionLinkOutcome: Equatable {
     }
 
     private static func isAbsent(_ key: String, from profile: String, on wire: any BotTransport) async throws -> Bool {
-        guard let row = try await wire.sessionRow(key: key, profile: profile) else { return true }
+        guard let row = try await wire.sessionRowProvingAbsence(key: key, profile: profile) else { return true }
         guard let id = row["id"].text, row["profile"].text == profile else { return false }
         return id != key && id.hasPrefix(key)
     }

@@ -217,13 +217,6 @@ final class APIClientSessionMutationTests: APIClientTestCase {
             switch request.url?.path {
             case "/api/sessions/tip": return .json(200, row)
             case "/api/sessions/gone": return .json(404, .object(["detail": .string("Session not found")]))
-            case "/api/sessions/unused":
-                return .json(503, .object(["detail": .string("Session store is not initialized. Start this profile's gateway to initialize it.")]))
-            case "/api/sessions/unrouted": return .json(404, .object(["detail": .string("No such API endpoint: /api/sessions/unrouted")]))
-            case "/api/sessions/deleted": return .json(404, .object(["detail": .string("Profile 'research' does not exist.")]))
-            case "/api/sessions/crossed": return .json(404, .object(["detail": .string("Profile 'other' does not exist.")]))
-            case "/api/sessions/proxied": return .json(404, .object(["detail": .string("Not Found")]))
-            case "/api/sessions/corrupt": return .json(503, .object(["detail": .string("Session store is not initialized: disk I/O error")]))
             default: return nil
             }
         }
@@ -231,21 +224,39 @@ final class APIClientSessionMutationTests: APIClientTestCase {
         let read = try await client.sessionRow(key: "tip", profile: "research")
         let gone = try await client.sessionRow(key: "gone", profile: "research")
 
-        let unused = try await client.sessionRow(key: "unused", profile: "research")
-        let deleted = try await client.sessionRow(key: "deleted", profile: "Research")
-
         XCTAssertEqual(read, row)
         XCTAssertNil(gone)
-        XCTAssertNil(unused, "a Profile never used has no sessions")
-        XCTAssertNil(deleted, "the host names Profiles in lowercase")
-        for (key, status) in [("corrupt", 503), ("unrouted", 404), ("proxied", 404), ("crossed", 404)] {
+    }
+
+    @MainActor
+    func testAnOwnerCheckTrustsOnlyTheHostsOwnWordThatASessionIsMissing() async throws {
+        let answers: [String: (Int, String)] = [
+            "gone": (404, "Session not found"),
+            "unused": (503, "Session store is not initialized. Start this profile's gateway to initialize it."),
+            "deleted": (404, "Profile 'research' does not exist."),
+            "crossed": (404, "Profile 'other' does not exist."),
+            "unrouted": (404, "No such API endpoint: /api/sessions/unrouted"),
+            "corrupt": (503, "Session store is not initialized: disk I/O error")
+        ]
+        let client = try await hermesClient { request in
+            guard let (status, detail) = answers[request.url?.lastPathComponent ?? ""] else { return nil }
+            return .json(status, .object(["detail": .string(detail)]))
+        }
+
+        for key in ["gone", "unused", "deleted"] {
+            let row = try await client.sessionRowProvingAbsence(key: key, profile: "Research")
+            XCTAssertNil(row, key)
+        }
+        for (key, status) in [("crossed", 404), ("unrouted", 404), ("corrupt", 503)] {
             do {
-                _ = try await client.sessionRow(key: key, profile: "research")
-                XCTFail("The host couldn't say")
+                _ = try await client.sessionRowProvingAbsence(key: key, profile: "research")
+                XCTFail("The host couldn't say: \(key)")
             } catch {
                 XCTAssertEqual(error as? BotFailure, .rejected(status))
             }
         }
+        let ordinary = try await client.sessionRow(key: "unrouted", profile: "research")
+        XCTAssertNil(ordinary, "an ordinary read takes any 404 as missing")
     }
 
     @MainActor

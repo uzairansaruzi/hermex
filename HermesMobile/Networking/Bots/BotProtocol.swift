@@ -250,6 +250,7 @@ extension HermesAttemptRecord.Outcome {
     func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String?
     func exportSession(key: String, profile: String) async throws -> Data
     func sessionRow(key: String, profile: String) async throws -> BotJSON?
+    func sessionRowProvingAbsence(key: String, profile: String) async throws -> BotJSON?
     func importSessions(body: Data) async throws -> BotJSON
     func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult]
     var attachedRuntimes: Set<String> { get }
@@ -258,6 +259,10 @@ extension HermesAttemptRecord.Outcome {
 }
 
 extension BotTransport {
+    func sessionRowProvingAbsence(key: String, profile: String) async throws -> BotJSON? {
+        try await sessionRow(key: key, profile: profile)
+    }
+
     func sessionMessages(_ key: String, profile: String, offset: Int? = nil) async throws -> [BotJSON]? {
         try await sessionMessages(key, profile: profile, offset: offset, limit: HermesREST.transcriptPageSize)
     }
