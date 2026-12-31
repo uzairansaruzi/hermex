@@ -40,7 +40,9 @@ struct ApprovalDiff: Equatable {
         var next: (old: Int, new: Int)?
         var isPreamble = true
         var foundGap = false
-        for row in Self.split(text) {
+        var rows = Self.split(text)
+        if rows.last == "" { rows.removeLast() }
+        for row in rows {
             if isPartial, row == Self.hostGapRow {
                 append(.gap, "")
                 foundGap = true

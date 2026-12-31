@@ -25,6 +25,13 @@ extension ApprovalReview {
     var replacesCommand: Bool { change != nil || effect?.hasDetails == true }
 }
 
+extension ApprovalReview.FileChange {
+    var warning: String? {
+        if isPartial { return String(localized: "Partial diff") }
+        return isExcerpt ? String(localized: "Excerpt only") : nil
+    }
+}
+
 extension ApprovalReview.Effect {
     var title: String {
         switch action {
@@ -116,7 +123,7 @@ struct ApprovalReviewDetails: View {
     private func changeRow(_ change: ApprovalReview.FileChange) -> some View {
         ApprovalReviewRow(
             systemImage: "doc.text", title: change.name, subtitle: change.location,
-            warning: change.isPartial ? String(localized: "Partial diff") : nil, isExpanded: isExpanded(.change)
+            warning: change.warning, isExpanded: isExpanded(.change)
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 if let note = review.changeNote(in: command) {

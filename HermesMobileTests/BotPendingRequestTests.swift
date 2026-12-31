@@ -498,7 +498,7 @@ extension BotPendingRequestParsingTests {
     func testAPartialHostDiffMarksItsGapAndStopsCountingLinesThere() throws {
         let review = try XCTUnwrap(review(["file_diff": .object([
             "path": .string("/workspace/AGENTS.md"), "partial": .bool(true),
-            "diff": .string("@@ -7,3 +7,3 @@\n keep\n-old\n+ne\n ⋯\n+⋯w\n--- flag\n@@ -90 +90 @@\n+last")
+            "diff": .string("@@ -7,3 +7,3 @@\n keep\n-old\n+ne\n ⋯\n+⋯w\n--- flag\n@@ -90 +90 @@\n+last\n")
         ])]))
         XCTAssertEqual(diff(review), ["= Lines 7-9", "7   keep", "8 - old", "8 + ne", "~ ", "+ ⋯w", "- -- flag", "= Line 90", "90 + last"])
     }
@@ -520,6 +520,7 @@ extension BotPendingRequestParsingTests {
 
         let excerpt = try XCTUnwrap(review(["edit": proposal(old: .string("a\nb"), new: "a\nc", arguments: ["old_string": .string("a\nb")])]))
         XCTAssertEqual(diff(excerpt), ["  a", "- b", "+ c"])
+        XCTAssertEqual(excerpt.change?.isExcerpt, true)
 
         let patch = try XCTUnwrap(review(["edit": proposal(old: .string(old), new: "*** Update File: /a\n@@\n-line 8\n+line eight", paths: ["/a"])]))
         XCTAssertEqual(diff(patch), ["= *** Update File: /a", "= @@", "- line 8", "+ line eight"])
@@ -535,6 +536,18 @@ extension BotPendingRequestParsingTests {
         XCTAssertEqual(approval?.command, "ls")
         XCTAssertEqual(approval?.choices, [.once, .deny])
         XCTAssertNil(approval?.review)
+    }
+
+    func testAnUnreadableListEntryNeverMakesDetailsLookComplete() {
+        let effect = review(["effect": .object([
+            "action": .string("send"), "recipients": .array([.string("maya@trailclub.example"), .null])
+        ])])
+        XCTAssertNil(effect)
+
+        let mounts = review(["runs_on": .string("docker"), "boundary": .object([
+            "mounts": .object(["scope": .string("listed"), "paths": .array([.null])])
+        ])])
+        XCTAssertEqual(mounts?.machine?.isolation?.files, .unknown)
     }
 
     private func review(_ fields: [String: BotJSON]) -> ApprovalReview? {
