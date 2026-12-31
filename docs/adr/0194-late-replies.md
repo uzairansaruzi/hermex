@@ -31,39 +31,42 @@ Lives in: `HermesMobile/Models/ClarifyResult.swift`, `HermesMobile/Features/Bots
 
 ## Retire a missed question by reading the conversation
 
-`MissedQuestions.open` derives what is left from the prompts after the batch, including
-queued ones. The first question a line repeats is the one it answers: the prepared message
-starts with it, so a response that mentions another question leaves that one open, and
-"Which Region?" does not answer "Region?". Lines are read apart because the host joins
-queued prompts and steers into one message. A batch that asks the same text twice numbers the copies,
-“Region? (2)”, because the plain text could not say which one was answered. A result that ends
-the saved history has no message to anchor to, so the prompts after it are found by row ID. A live
-batch sits under its turn's reply, so prompts already sent when it was asked are left out. A prompt that repeats no question means the user
-moved on, which retires the batch, and so does rewriting the question out of the message. No
-record is kept on the phone, so a relaunch, a reconnect and another device all agree.
+`MissedQuestions.open` derives what is left from the prompts after the batch, including queued
+ones. The first question a line repeats is the one it answers: the prepared message starts with
+it, so a response that mentions another question leaves that one open, and "Which Region?" does
+not answer "Region?". Lines are read apart because the host joins queued prompts and steers into
+one message. A batch that asks the same text twice numbers the copies, “Region? (2)”, because the
+plain text could not say which one was answered. A result that ends the saved history has no
+message to anchor to, so the prompts after it are found by row ID. A live batch sits under its
+turn's reply, so prompts already sent when it was asked are left out. A prompt that repeats no
+question means the user moved on, which retires the batch, and so does rewriting the question out
+of the message. No record is kept on the phone, so a relaunch, a reconnect and another device all
+agree.
 
 Lives in: `HermesMobile/Models/ClarifyResult.swift`
 
 ## Check the follow-up again just before it is written
 
 Each tap carries the ID of the follow-up it was made on (none for an ordinary draft), and
-`sendDraftMessage` drops it when the composer has moved on. Otherwise a second tap would send
-the draft that came back after the first. A second tap can also land on the button drawn for that draft,
-which is live again within one frame, so Send and Stop ignore taps for 600 ms after a follow-up
-closes (`mayBeSecondTapOnFollowUp`). `sendFollowUp` then checks that the request is still
-open, on the tap and again at the moment of the write, because attaching can bring in an
-answer from another device. A refused follow-up stays in the composer with its text until the user cancels it.
+`sendDraftMessage` drops it when the composer has moved on. Otherwise a second tap would send the
+draft that came back after the first. A second tap can also land on the button drawn for that
+draft, which is live again within one frame, so Send and Stop ignore taps for 600 ms after a
+follow-up closes (`mayBeSecondTapOnFollowUp`). `sendFollowUp` then checks that the request is
+still open, on the tap and again at the moment of the write, because attaching can bring in an
+answer from another device. A refused follow-up stays in the composer with its text until the user
+cancels it.
 
 Equal text proves nothing: two batches can both ask "Which region?", and the same prompt can be
 sent twice. A prepared answer belongs to one `clarify` call. For a saved call that is its row
 (`ToolCall.id`). For one still live it is the host's call ID, which the saved row repeats as
 `tool_call_id` (`ToolCall.savedCallID`), so the answer survives the turn being saved. Hermes keeps
-call IDs unique among the messages it holds in memory, but an ID can return after a compaction,
-so a live call's answer is refused when two loaded calls share its ID, and moves to the saved row
-as soon as that row loads. The prompts seen when it was prepared (`liveCallMark`) must still match,
-so a later batch that reuses the ID after a compaction is not mistaken for it. A follow-up is refused once Hermes has replaced its Bot Chat. Ask Again stays open while
-no newer approval arrived and the prompts above the highest row ID known when it was prepared,
-saved or not, are the same list.
+call IDs unique among the messages it holds in memory, but an ID can return after a compaction, so
+a live call's answer is refused when two loaded calls share its ID, and moves to the saved row as
+soon as that row loads. The prompts seen when it was prepared (`liveCallMark`) must still match,
+so a later batch that reuses the ID after a compaction is not mistaken for it. A follow-up is
+refused once Hermes has replaced its Bot Chat. Ask Again stays open while no newer approval
+arrived and the prompts above the highest row ID known when it was prepared, saved or not, are the
+same list.
 
 When the acknowledgement is lost, Send waits for the reattach, as for any prompt. The
 follow-up closes when the host then shows the same text in a row above the highest row ID
@@ -72,9 +75,19 @@ loaded history would mistake an older page for a delivery. The connection can re
 history read fails, which leaves the old rows on screen and the question looking open. So no
 follow-up is sent while the last read failed, and the next one after a lost acknowledgement
 (`lostFollowUpSend`) first reads the newest rows. It closes if they hold its exact text; edited text
-stays, and the retired question refuses it. Hermes keeps an accepted steer in memory until the
-current tool batch ends, so missing rows prove nothing while the turn runs: the resend waits for the
-turn to end. The lost send belongs to the chat, so cancelling and answering again waits too.
+stays, and the retired question refuses it. While a turn runs, missing rows are not taken as proof:
+the resend waits for the turn to end. The lost send belongs to the chat, so cancelling and answering
+again waits too, but it remembers which follow-up it was (`LostSend.followUpID`), so its delivery
+never closes a later one with the same words.
+
+## Queue a late reply while a response is running, never steer
+
+A follow-up ignores the Steer/Queue/Interrupt setting and offers no other choice
+(`ChatComposerSendButton.onlyQueues`). At 1.0.0 Hermes keeps an accepted steer in memory until the
+current tool batch ends, and turns a leftover one into the next prompt only after the turn reads as
+finished. A reconnect in between shows an unanswered question for an answer Hermes already has.
+A queued prompt is recorded when it is accepted (`tui_gateway/session_auto_continue.py`), and the
+snapshot lists it until it runs. Stop and Send becomes a steer while a tool runs, so it is out too.
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`
 
@@ -123,12 +136,13 @@ Lives in: `HermesMobile/Models/ClarifyResult.swift`
 
 `tools/clarify_tool.py` redacts the live card's question and choices, but its saved result holds
 the raw text. `ChatFollowUp.showsCredential` checks that text for the shapes Hermes masks: vendor
-key prefixes, long mixed tokens, secret assignments and flags, URL logins, signed URLs, private
-keys and phone numbers. Vendor prefixes, secret flags and quoted secret fields match with or without a digit, as they do
-there. A matching choice is left out, and a matching question gets no Answer,
-because the message has to quote it. It leans toward leaving things out, and is not a copy of
-Hermes's redactor: a secret with no recognisable shape, or one known only to the host's vault,
-passes. The history row keeps showing what it did before.
+key prefixes, long mixed tokens, secret assignments, headers and flags (in a shell line or an
+argument list), URL logins, signed URLs, password hashes, private keys and phone numbers. Vendor
+prefixes, secret flags and quoted secret fields match with or without a digit, as they do there. A
+matching choice is left out, and a matching question gets no Answer, because the message has to
+quote it. It leans toward leaving things out, and is not a copy of Hermes's redactor: a secret
+with no recognisable shape, or one known only to the host's vault, passes. The history row keeps
+showing what it did before.
 
 Lives in: `HermesMobile/Models/ClarifyResult.swift`
 

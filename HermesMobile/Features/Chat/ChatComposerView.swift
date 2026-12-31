@@ -1805,6 +1805,7 @@ struct MessageComposerView: View {
             hasQuotes: !quotes.isEmpty,
             defaultBehavior: streamingSendBehavior,
             stagedFilesDropSteer: uploadsAttachmentsOnSend && !pendingAttachments.isEmpty,
+            onlyQueues: followUp != nil,
             waitsForConnection: access.isOffline && sendBlock == nil
         )
     }

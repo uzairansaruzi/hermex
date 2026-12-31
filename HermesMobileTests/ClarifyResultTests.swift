@@ -133,7 +133,9 @@ final class ClarifyResultTests: XCTestCase {
         let secrets = ["Use sk-proj-abc123DEF456ghi789", "https://ada:hunter2@example.com/x", "postgres://:hunter2@db/app",
                        "API_KEY=abcdef", "password: hunter2", "curl -H 'Authorization: Bearer abcdef1234567890'",
                        "deploy --token abc123def", "ghp_abcdefghijKLMNOPQRSTuvwxyzABCDEFGHIJ",
-                       #"{"password":"correcthorsebatterystaple"}"#, "deploy --password correcthorsebatterystaple", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4"]
+                       #"{"password":"correcthorsebatterystaple"}"#, "deploy --password correcthorsebatterystaple", "sk-pr\u{200B}oj-abc123DEF456ghi789", "https://x.test/cb?sig=a1b2c3d4",
+                       "docker login -u me -p hunter2", #"["--password", "hunter2"]"#, #"{"api_key": 918273645546372819}"#,
+                       "Authorization: Bearer abc.def-ghi_jkl", "API Key = 9f8e7d6c"]
         func offered(_ question: String, _ choices: [String]) -> [MissedQuestions.Question] {
             let result = JSONValue.object(["outcome": .string("timed_out"), "responses": .array([.object([
                 "question": .string(question), "choices_offered": .array(choices.map(JSONValue.string)),

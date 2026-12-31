@@ -368,8 +368,8 @@ import UIKit
         let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
         chat.model.beginFollowUp(followUp)
         XCTAssertEqual(chat.writes("prompt.submit"), [], "preparing sends nothing")
-        async let first = chat.model.sendFollowUp(followUp.id, behavior: .steer)
-        async let second = chat.model.sendFollowUp(followUp.id, behavior: .steer)
+        async let first = chat.model.sendFollowUp(followUp.id)
+        async let second = chat.model.sendFollowUp(followUp.id)
         let accepted = await [first, second]
         XCTAssertEqual(accepted.filter { $0 }.count, 1)
 
@@ -384,8 +384,8 @@ import UIKit
 
         chat.model.beginFollowUp(ChatFollowUp(answering: region, choice: "Oregon"))
         let stale = try XCTUnwrap(chat.model.followUp)
-        let late = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
-        let answered = await chat.model.sendFollowUp(stale.id, behavior: .steer)
+        let late = await chat.model.sendFollowUp(followUp.id)
+        let answered = await chat.model.sendFollowUp(stale.id)
         XCTAssertFalse(late)
         XCTAssertFalse(answered, "the question already has an answer")
         XCTAssertEqual(chat.model.followUp?.text, stale.text)
@@ -399,7 +399,7 @@ import UIKit
             let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
             let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
             chat.model.beginFollowUp(followUp)
-            let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+            let accepted = await chat.model.sendFollowUp(followUp.id)
             XCTAssertFalse(accepted)
             XCTAssertEqual(chat.model.followUp?.text, followUp.text)
             XCTAssertNil(chat.model.deliveredFollowUpID)
@@ -411,14 +411,14 @@ import UIKit
             chat.turn.engine.suspend()
             await chat.turn.activate()
             XCTAssertEqual(chat.model.openMissedQuestions.count, 2, "the old history still shows the question as open")
-            let resent = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+            let resent = await chat.model.sendFollowUp(followUp.id)
             XCTAssertFalse(resent)
             XCTAssertEqual(chat.model.followUp?.text, followUp.text)
             XCTAssertEqual(chat.writes("prompt.submit").count, 1)
 
             serveHistory(missedQuestions + [historyRow(5, "user", followUp.text)])
             if isEdited { chat.model.editFollowUp(followUp.id, text: "\(followUp.text) Thanks") }
-            let retried = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+            let retried = await chat.model.sendFollowUp(followUp.id)
             XCTAssertFalse(retried)
             XCTAssertEqual(chat.model.followUp?.text, isEdited ? "\(followUp.text) Thanks" : nil, "the host already has the first text")
             XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
@@ -426,31 +426,42 @@ import UIKit
         }
     }
 
-    func testAnUnconfirmedSteerIsNotSentAgainWhileItsTurnRuns() async throws {
+    func testAnUnconfirmedAnswerQueuesOnceWhileATurnRuns() async throws {
         let chat = await openChat(history: missedQuestions)
         chat.receive(event(1, "message.start"))
-        chat.host.always("session.steer", .init(result: .object(["status": .string("something new")])))
-        chat.host.always("session.resume", .init(result: .object([
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
+        let running: [String: BotJSON] = [
             "session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(true),
             "turn_started_at": .number(1_790_000_100), "messages": .array([]),
             "info": .object(["profile_name": .string("default")])
-        ])))
+        ]
+        chat.host.always("session.resume", .init(result: .object(running)))
         let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
         let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
         chat.model.beginFollowUp(followUp)
-        _ = await chat.model.sendFollowUp(followUp.id, behavior: .steer)
+        _ = await chat.model.sendFollowUp(followUp.id)
         await chat.turn.activate()
         XCTAssertNotNil(chat.model.activeStreamID)
-        let steers = chat.writes("session.steer").count
-        XCTAssertEqual(steers, 1)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+        XCTAssertEqual(chat.writes("session.steer"), [], "a steer leaves no record until its tools finish")
 
         chat.model.endFollowUp(followUp.id)
-        let again = ChatFollowUp(answering: region, choice: "Oregon")
+        let again = ChatFollowUp(answering: region, choice: "Frankfurt")
         chat.model.beginFollowUp(again)
-        let accepted = await chat.model.sendFollowUp(again.id, behavior: .steer)
+        let accepted = await chat.model.sendFollowUp(again.id)
         XCTAssertFalse(accepted)
-        XCTAssertEqual(chat.writes("session.steer").count, steers)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+
+        chat.host.always("session.resume", .init(result: .object(running.merging(
+            ["queued": .object(["user": .string(followUp.text)])]) { $1 })))
+        chat.turn.engine.suspend()
+        await chat.turn.activate()
+        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
+        XCTAssertNil(chat.model.deliveredFollowUpID, "the first answer arrived, not this one")
+        let late = await chat.model.sendFollowUp(again.id)
+        XCTAssertFalse(late)
         XCTAssertEqual(chat.model.followUp?.text, again.text)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
     }
 
     func testASteerBeforeALiveQuestionDoesNotAnswerIt() async throws {
@@ -486,7 +497,7 @@ import UIKit
             chat.turn.engine.suspend()
             await chat.turn.activate()
             XCTAssertEqual(chat.model.openMissedQuestions.first?.text, region.text)
-            let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .queue)
+            let accepted = await chat.model.sendFollowUp(followUp.id)
             XCTAssertEqual(accepted, isSent, "\(savedCallIDs) from row \(firstRow)")
             XCTAssertEqual(chat.writes("prompt.submit").count, isSent ? 1 : 0)
             XCTAssertEqual(chat.model.followUp?.text, isSent ? nil : followUp.text)
@@ -506,7 +517,7 @@ import UIKit
         serveHistory(first + [historyRow(3, "user", "Deploy it"), historyRow(4, "assistant", "Deployed.")])
         chat.turn.engine.suspend()
         await chat.turn.activate()
-        let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .queue)
+        let accepted = await chat.model.sendFollowUp(followUp.id)
         XCTAssertFalse(accepted)
         XCTAssertEqual(chat.writes("prompt.submit"), [])
         XCTAssertEqual(chat.model.followUp?.text, followUp.text)
@@ -522,7 +533,7 @@ import UIKit
         serveHistory(missedQuestions)
         chat.turn.engine.suspend()
         await chat.turn.activate()
-        let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .queue)
+        let accepted = await chat.model.sendFollowUp(followUp.id)
         XCTAssertFalse(accepted)
         XCTAssertEqual(chat.writes("prompt.submit"), [])
         XCTAssertEqual(chat.model.followUp?.text, followUp.text)
@@ -534,7 +545,7 @@ import UIKit
         let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
         let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
         chat.model.beginFollowUp(followUp)
-        let accepted = await chat.model.sendFollowUp(followUp.id, behavior: .queue)
+        let accepted = await chat.model.sendFollowUp(followUp.id)
         XCTAssertTrue(accepted)
         XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
     }
@@ -630,6 +641,10 @@ import UIKit
         let interrupt = ChatComposerSendButton(isWaitingForStream: true, hasText: true, hasQuotes: false,
                                                defaultBehavior: .interrupt, stagedFilesDropSteer: true)
         XCTAssertEqual(interrupt.runningBehavior, .interrupt)
+        let lateReply = ChatComposerSendButton(isWaitingForStream: true, hasText: true, hasQuotes: false,
+                                               defaultBehavior: .steer, onlyQueues: true)
+        XCTAssertEqual(lateReply.runningBehavior, .queue)
+        XCTAssertEqual(lateReply.choices, [])
         let webui = ChatComposerSendButton(isWaitingForStream: true, hasText: true, hasQuotes: false, defaultBehavior: .steer)
         XCTAssertEqual(webui.choices, [.steer, .queue, .interrupt], "webui steers carry their files (#856)")
 

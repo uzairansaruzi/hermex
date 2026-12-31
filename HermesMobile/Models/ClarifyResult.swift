@@ -294,6 +294,7 @@ struct ChatFollowUp: Equatable, Identifiable {
     }
 
     struct LostSend: Equatable {
+        let followUpID: UUID
         let text: String
         let lastRowID: Int
         let unsavedCopies: Int
@@ -342,17 +343,21 @@ struct ChatFollowUp: Equatable, Identifiable {
         #"(?<![A-Za-z0-9])(?:(?:AIza|ya29\.|1//0|gAAAA|am_|xai-|fw[-_]|fpk_|SG\.|AQ\.|eyJ)[A-Za-z0-9_.-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16})"#,
         #"(?<![A-Za-z0-9])(?:(?:ctx7)?sk-|[srg]s?k_|gh[pousr]_|github_pat_|xapp-|xox[baprs]-|AIza|GOCSPX-|ya29\.|AQ\.|1//0|AKIA|ASIA|SG\.|hf_|r8_|npm_|pypi-|do[op]_v1_|gl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|soat|ffct|wt)-|gl(?:sa|c)_|pplx-|fal_|fc-|bb_live_|gAAAA|am_|tvly-|exa_|syt_|retaindb_|hsk-|mem0_|brv_|xai-|ntn_|fw[-_]|fpk_|pk-lf-|eyJ)(?=[A-Za-z0-9_.-]*[0-9])[A-Za-z0-9_.-]{10,}"#,
         #"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,}"#,
-        #"(?i)(?:api[_-]?key|access[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|passphrase|pwd|_pass|_pw|credential|auth)["']?\s*=\s*["']?[^\s"'$<{]"#,
-        #"(?i)(?:--[a-z-]*(?:key|token|secret|password)\s+|(?:(?:api|access|secret|private|auth)[ _-]?key|token|secret|credential)["']?\s*:\s*|_key\s*=\s*)["']?(?=[^\s"']*[0-9])(?=[^\s"']*[A-Za-z])[^\s"'$<{]{6,}"#,
-        #"(?i)(?<![\w-])--?(?:password|passwd|passphrase|pass|token|api[-_]?key|client[-_]?secret|access[-_]?key|account[-_]?key|auth[-_]?token|session[-_]?token|secret|bearer|credential)s?(?:\s*=|\s+)["']?[^\s"'$<{]"#,
-        #"(?i)["'][\w.-]*(?:passw(?:or)?d|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential|bearer|authorization)["']\s*:\s*["'][^"'$<{]"#,
-        #"(?im)^[ \t]*[\w.-]*(?:passw(?:or)?d|passphrase|pwd|secret|token|api[_-]?key)["']?:[ \t]*["']?[^\s"'$<{]"#,
-        #"(?i)(?:passw(?:or)?d|passphrase|pwd)["']?\s*:\s*["']?(?=[^\s"']*[0-9])[^\s"'$<{]{4,}"#,
-        #"(?i)[?&#](?:key|sig|signature|x-(?:amz|goog)-signature|code|jwt|session|ticket)=[^\s&$<{]{6,}"#,
+        #"(?i)(?:(?:api|access|account|private|signing|encryption)[ _-]?key|key[_-]?material|token|secret|passw(?:or)?d|passphrase|pwd|_pass|_pw|sshpass|credential|credential_process|auth|cookie)["']?\s*=\s*["']?[^\s"'${]"#,
+        #"(?i)(?:--[a-z-]*(?:key|token|secret|password)\s+|(?:(?:api|access|secret|private|auth)[ _-]?key|token|secret|credential)["']?\s*:\s*|_key\s*=\s*)["']?(?=[^\s"']*[0-9])(?=[^\s"']*[A-Za-z])[^\s"'${]{6,}"#,
+        #"(?i)(?<![\w-])--?(?:password|passwd|passphrase|pass|token|api[-_]?key|client[-_]?secret|access[-_]?key|account[-_]?key|auth[-_]?token|session[-_]?token|secret|bearer|credential)s?(?:["']?\s*=|["']?\s+|["']\s*,)\s*["']?[^\s"'${]"#,
+        #"(?i)["'][\w.-]*(?:passw(?:or)?d|passphrase|secret|token|(?:api|access|account|private|signing|encryption)[_-]?key|key[_-]?material|credential|bearer|authorization|cookie)["']\s*:\s*(?:["'][^"'${]|[0-9])"#,
+        #"(?im)^[ \t]*(?:[0-9]+[ \t]*[:|\t-][ \t]*)?[\w.-]*(?:passw(?:or)?d|passphrase|pwd|secrets?|token|(?:api|private|signing|encryption)[_-]?key|credential_process)["']?:[ \t]*["']?[^\s"'${]"#,
+        #"(?i)(?:passw(?:or)?d|passphrase|pwd)["']?\s*:\s*["']?(?=[^\s"']*[0-9])[^\s"'${]{4,}"#,
+        #"(?i)[?&#](?:key|sig|signature|x-(?:amz|goog)-signature|code|jwt|session|ticket)=[^\s&${]{6,}"#,
         #"(?i)//[^/\s?#@"]*:[^/\s?#@"]+@|://[^/\s?#@":]{8,}@"#,
         #"(?i)\b(?:bearer|basic)\s+(?=[^\s]*[0-9=])[A-Za-z0-9._~+/=-]{12,}"#,
         #"(?i)hooks\.slack(?:-gov)?\.com/(?:services|workflows|triggers)/\S|discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/\S|(?:webhook|outlook)\.office\.com/webhook\S"#,
-        #"-----BEGIN [A-Z ]*PRIVATE KEY"#,
+        #"(?i)\blogin\b[\s\S]{0,300}["'\s]-p"#,
+        #"(?i)\b(?:(?:proxy-)?authorization|(?:set-)?cookie|x-[a-z-]*(?:key|token))["']?\s*:\s*["'`]?[^\s"'`${]"#,
+        #"(?i)\b(?:pwd|password)\s*=\s*\{[^}\s]"#,
+        #"\$(?:argon2[a-z]*|2[abxy]|[156]|scrypt|pbkdf2[\w-]*)\$"#,
+        #"-----BEGIN [A-Z ]*PRIVATE KEY|AGE-SECRET-KEY-1"#,
         #"[0-9]{8,}:[A-Za-z0-9_-]{30,}"#,
         #"(?<![0-9A-Za-z_.])\+[1-9][0-9]{6,14}(?![A-Za-z0-9])"#
     ]
