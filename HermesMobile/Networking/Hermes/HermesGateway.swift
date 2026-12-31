@@ -574,6 +574,19 @@ struct NativeBotSocket: BotSocket {
     }
 }
 
+func firstPingAnswer(from sendPing: (@escaping @Sendable (Error?) -> Void) -> Void) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        let unanswered = OSAllocatedUnfairLock<CheckedContinuation<Void, Error>?>(initialState: continuation)
+        sendPing { error in
+            let first = unanswered.withLock { waiting in
+                defer { waiting = nil }
+                return waiting
+            }
+            if let error { first?.resume(throwing: error) } else { first?.resume() }
+        }
+    }
+}
+
 extension BotFailure {
     private static let transientRelayRefusals: Set<String> = [
         "dial_failed", "dial_refused", "ticket_unavailable", "gateway_starting", "gateway_draining"
