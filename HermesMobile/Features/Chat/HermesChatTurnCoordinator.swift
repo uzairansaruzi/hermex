@@ -2066,7 +2066,7 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
 
     func conversationDidReplay(_ reply: BotJSON, frames: [BotJSON]) {
         let lostFrames = engine.replayWasReset || needsRebuild
-        requests.didReplay(reply, frames: frames, lostFrames: lostFrames)
+        requests.didReplay(reply, frames: frames, appliesFrames: !lostFrames)
         defer { requests.willReadSnapshot() }
         sideTasks.didReplay(frames, lostFrames: lostFrames)
         if lostFrames { activity.dropNotice() }
@@ -2127,12 +2127,16 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
             sideTasks.receive(frame)
             hostNotices.receive(frame, live: true)
             endDeferredPick(on: frame)
+            requests.didLoseFrames()
             return rebuildAfterGap()
         }
         apply(frame, live: true)
     }
 
-    func conversationDidLoseFrames() { rebuildAfterGap() }
+    func conversationDidLoseFrames() {
+        requests.didLoseFrames()
+        rebuildAfterGap()
+    }
 
     private func endDeferredPick(on frame: BotJSON) {
         switch frame["type"].text {

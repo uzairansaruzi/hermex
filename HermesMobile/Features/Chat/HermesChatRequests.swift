@@ -461,11 +461,18 @@ import Observation
         for row in open where row.id == id && row.method == method {
             if case .approval(let approval)? = row.pending { retireSummary(approval.requestID) }
         }
-        if method == "approval", envelope != withdrawnEnvelope, !open.contains(where: { $0.id == id }) { approvalsSeen += 1 }
+        countIfUnseen(envelope)
         open.removeAll { $0.id == id && $0.method == method }
         if shown { withdrawnEnvelope = envelope }
         if shown { withdrawal = onScreen == nil ? note(envelope, reason: payload["reason"].text) : nil }
     }
+
+    private func countIfUnseen(_ envelope: BotRequestWithdrawal.Envelope) {
+        guard envelope.method == "approval", envelope != withdrawnEnvelope, !open.contains(where: { $0.id == envelope.id }) else { return }
+        approvalsSeen += 1
+    }
+
+    func didLoseFrames() { approvalsSeen += 1 }
 
     func receiveConnection(_ payload: BotJSON, opens: Bool) {
         guard let frame = BotConnectionOperation(payload) else {
@@ -526,15 +533,21 @@ import Observation
 
     func willReplay() { replayRevision = revision }
 
-    func didReplay(_ reply: BotJSON, frames: [BotJSON], lostFrames: Bool) {
-        if lostFrames { approvalsSeen += 1 }
+    func didReplay(_ reply: BotJSON, frames: [BotJSON], appliesFrames: Bool) {
+        if let left = envelopeShownWhenLeft { withdrawnEnvelope = left }
+        if engine.replayWasReset {
+            didLoseFrames()
+        } else if !appliesFrames {
+            for frame in frames where frame["type"].text == "request.cancel" {
+                countIfUnseen(.init(id: frame["payload"]["id"].text ?? "", method: frame["payload"]["method"].text ?? ""))
+            }
+        }
         if replayRevision == revision { restore(reply["open_requests"]) }
         if let left = envelopeShownWhenLeft {
             envelopeShownWhenLeft = nil
             let cancel = frames.last { $0["type"].text == "request.cancel" }?["payload"]
             if !engine.replayWasReset, let cancel, onScreen == nil,
                BotRequestWithdrawal.Envelope(id: cancel["id"].text ?? "", method: cancel["method"].text ?? "") == left {
-                withdrawnEnvelope = left
                 withdrawal = note(left, reason: cancel["reason"].text)
             }
         }
