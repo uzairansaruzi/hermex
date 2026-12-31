@@ -624,4 +624,5 @@ struct BotRequestWithdrawal: Equatable {
     }
 
     var systemImage: String { reason == .timeout ? "clock" : "stop.circle" }
+    var allowsAskingAgain: Bool { family == .approval && reason == .timeout }
 }

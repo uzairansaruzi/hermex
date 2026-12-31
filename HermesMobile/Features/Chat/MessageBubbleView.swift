@@ -15,6 +15,7 @@ struct MessageBubbleView: View {
     @Environment(\.composerChipCatalog) private var composerChipCatalog
     @Environment(\.chatWorkspaceRoot) private var chatWorkspaceRoot
     @Environment(\.resolvesBareMediaPaths) private var resolvesBareMediaPaths
+    @Environment(\.composerTakesQuotes) private var composerTakesQuotes
     @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     @AppStorage(ChatTranscriptDisplaySettings.showsResponseSpeedKey) private var showsResponseSpeed = false
 
@@ -180,7 +181,7 @@ struct MessageBubbleView: View {
                         cacheNamespace: transcriptMediaCacheNamespace
                     ),
                     reach: responseReach,
-                    onAskHermex: onAskHermex
+                    onAskHermex: composerTakesQuotes ? onAskHermex : nil
                 ) {
                     assistantContent(segments: segments)
                 }

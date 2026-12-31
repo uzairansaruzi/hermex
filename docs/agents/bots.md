@@ -538,6 +538,9 @@ only) on screen when it left. It must be the replay's last `request.cancel`:
 request frames are not sequenced, so a later cancel is the only trace of a
 card that took the slot after it. A truncated replay stays silent. The note clears on the next accepted
 prompt, a new request, or leaving the connection, and is never cached.
+A withdrawn approval whose reason is `timeout` also offers Ask Again, which only
+prepares a message (ADR 0194). A host that relays chats to the gateway settles
+with `approval.settled`, which has no reason, so it never offers it.
 
 Connection operations (`manage_connections`) are an event plus an RPC, not a
 server request: nothing reaches `open_requests` and `request.answer` does not

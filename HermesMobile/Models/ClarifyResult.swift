@@ -15,6 +15,8 @@ struct ClarifyResult: Equatable {
     struct Exchange: Equatable {
         let question: String
         let answer: Answer
+        var choices: [String] = []
+        var wasMissed = false
 
         var isAnswered: Bool {
             if case .submitted = answer { true } else { false }
@@ -51,12 +53,12 @@ struct ClarifyResult: Equatable {
         + "Use your best judgement to make the choice and proceed."
 
     init?(toolCall: ToolCall) {
-        guard toolCall.name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "clarify",
-              let preview = toolCall.preview
-        else {
-            return nil
-        }
+        guard Self.isClarify(toolCall), let preview = toolCall.preview else { return nil }
         self.init(preview: preview)
+    }
+
+    static func isClarify(_ toolCall: ToolCall) -> Bool {
+        toolCall.name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "clarify"
     }
 
     init?(preview: String) {
@@ -89,15 +91,19 @@ struct ClarifyResult: Equatable {
                 return nil
             }
             let answer: Answer
+            var wasMissed = answers.isEmpty && (entry["status"] == .string("unanswered")
+                || entry["status"] == nil && object["timed_out"] == .bool(true))
             if entry["status"] == nil, answers == [Self.legacyTimeoutResponse] {
                 hasLegacyTimeout = true
+                wasMissed = true
                 answer = .unanswered
             } else if !answers.isEmpty {
                 answer = .submitted(answers)
             } else {
                 answer = entry["status"] == .string("skipped") ? .skipped : .unanswered
             }
-            exchanges.append(Exchange(question: question, answer: answer))
+            exchanges.append(Exchange(question: question, answer: answer, choices: Self.choices(in: entry),
+                                      wasMissed: wasMissed))
         }
         guard !exchanges.isEmpty else { return nil }
 
@@ -139,6 +145,14 @@ struct ClarifyResult: Equatable {
         }
     }
 
+    private static func choices(in entry: [String: JSONValue]) -> [String] {
+        guard case .array(let items)? = entry["choices_offered"] else { return [] }
+        return items.enumerated().compactMap { index, item in
+            guard case .string(let choice) = item else { return nil }
+            return BotQuestionRequest.Choice(id: index, wireLabel: choice).label.nonEmpty
+        }
+    }
+
     private static func answers(in entry: [String: JSONValue]) -> [String]? {
         switch entry["user_response"] {
         case .null?:
@@ -158,4 +172,158 @@ struct ClarifyResult: Equatable {
             return nil
         }
     }
+}
+
+struct MissedQuestions: Equatable {
+    struct Question: Identifiable, Equatable {
+        let id: String
+        let batch: Batch
+        let text: String
+        let choices: [String]
+    }
+
+    struct Batch: Equatable {
+        let id: String
+        let callID: String
+    }
+
+    private struct Prompt: Equatable {
+        let messageID: String?
+        let text: String
+    }
+
+    private let questions: [Question]
+    private let isOnlyBatchWithItsCallID: Bool
+    private let laterPrompts: [Prompt]
+
+    init?(completed: [ToolCallGroup], live: ToolCallGroup, messages: [ChatMessage], messageOffset: Int?) {
+        guard let group = (completed + [live]).last(where: { $0.toolCalls.contains(where: ClarifyResult.isClarify) }),
+              let call = group.toolCalls.last(where: ClarifyResult.isClarify),
+              let result = ClarifyResult(toolCall: call), result.outcome == .timedOut else { return nil }
+        let batch = Batch(id: call.id, callID: call.callID)
+        questions = result.lines(toolCallID: call.presentationID).compactMap { line in
+            guard line.exchange.wasMissed, !ChatFollowUp.showsCredential(line.exchange.question) else { return nil }
+            return Question(id: line.id, batch: batch, text: line.exchange.question,
+                            choices: line.exchange.choices.filter { !ChatFollowUp.showsCredential($0) })
+        }
+        guard !questions.isEmpty else { return nil }
+        isOnlyBatchWithItsCallID = (completed + [live]).flatMap(\.toolCalls)
+            .count { $0.callID == call.callID && ClarifyResult.isClarify($0) } == 1
+        guard let anchor = group.anchorMessageID else {
+            laterPrompts = []
+            return
+        }
+        guard let start = messages.indices.last(where: {
+            TranscriptTurnClassifier.anchorID(for: messages[$0], at: $0, messageOffset: messageOffset) == anchor
+        }) else { return nil }
+        laterPrompts = messages[start...].compactMap { message in
+            message.sentPromptText.map { Prompt(messageID: message.messageId, text: $0) }
+        }
+    }
+
+    func open(queued: [String], excluding messageID: String? = nil) -> [Question] {
+        var open = questions
+        for prompt in laterPrompts.filter({ messageID == nil || $0.messageID != messageID }).map(\.text) + queued {
+            let answered = answeredQuestions(in: prompt)
+            guard !answered.isEmpty else { return [] }
+            open.removeAll { answered.contains($0.text) }
+        }
+        return open
+    }
+
+    func isOpen(_ question: Question, queued: [String], excluding messageID: String?) -> Bool {
+        open(queued: queued, excluding: messageID).contains { $0.text == question.text && isSameBatch($0.batch, as: question.batch) }
+    }
+
+    private func isSameBatch(_ current: Batch, as prepared: Batch) -> Bool {
+        let wasSaved = prepared.id != prepared.callID
+        return wasSaved ? current.id == prepared.id : current.callID == prepared.callID && isOnlyBatchWithItsCallID
+    }
+
+    private func answeredQuestions(in prompt: String) -> Set<String> {
+        var answered: Set<String> = []
+        var rest = prompt[...]
+        while let first = firstQuestion(in: rest) {
+            answered.insert(first.text)
+            guard let lineEnd = rest[first.range.upperBound...].firstIndex(where: \.isNewline) else { break }
+            rest = rest[lineEnd...]
+        }
+        return answered
+    }
+
+    private func firstQuestion(in prompt: Substring) -> (text: String, range: Range<Substring.Index>)? {
+        questions.compactMap { question in
+            prompt.range(of: ChatFollowUp.quotable(question.text)).map { (question.text, $0) }
+        }
+        .min { ($0.1.lowerBound, $1.1.upperBound) < ($1.1.lowerBound, $0.1.upperBound) }
+        .map { (text: $0.0, range: $0.1) }
+    }
+}
+
+struct ChatFollowUp: Equatable, Identifiable {
+    enum Target: Equatable {
+        case question(MissedQuestions.Question)
+        case approval(requestsSeen: Int, after: PromptMark)
+    }
+
+    struct PromptMark: Equatable {
+        let lastRowID: Int
+        let laterPrompts: [String]
+    }
+
+    struct LostSend: Equatable {
+        let text: String
+        let lastRowID: Int
+        let unsavedCopies: Int
+        let queuedIDs: Set<String>
+    }
+
+    let id = UUID()
+    let target: Target
+    let title: String
+    var text: String
+    var isSending = false
+    var lostSend: LostSend?
+
+    init(answering question: MissedQuestions.Question, choice: String) {
+        self.init(answering: question, response: Self.quotable(choice))
+    }
+
+    init(answering question: MissedQuestions.Question, response: String) {
+        target = .question(question)
+        title = question.text
+        text = String(localized: "For “\(Self.quotable(question.text))”, use \(response).")
+    }
+
+    init(newApprovalAfter mark: PromptMark, requestsSeen: Int) {
+        target = .approval(requestsSeen: requestsSeen, after: mark)
+        title = String(localized: "Expired approval")
+        text = String(localized: "Please send a new approval request for the action whose approval timed out, only if it is still needed. Do not run it before I approve.")
+    }
+
+    static func quotable(_ hostText: String) -> String {
+        hostText.replacingOccurrences(of: "(?<![A-Za-z0-9_/])@(?=\\S)", with: "@ ", options: .regularExpression)
+    }
+
+    static func showsCredential(_ hostText: String) -> Bool {
+        let visible = String(String.UnicodeScalarView(hostText.unicodeScalars.filter {
+            $0.properties.generalCategory != .format && ($0.properties.generalCategory != .control || $0.properties.isWhitespace)
+        }))
+        return credentialShapes.contains { visible.range(of: $0, options: .regularExpression) != nil }
+    }
+
+    private static let credentialShapes = [
+        #"(?<![A-Za-z0-9])(?:(?:ctx7)?sk-|[srg]s?k_|gh[pousr]_|github_pat_|xapp-|xox[baprs]-|AIza|GOCSPX-|ya29\.|AQ\.|1//0|AKIA|ASIA|SG\.|hf_|r8_|npm_|pypi-|do[op]_v1_|gl(?:pat|oas|dt|rt|rtr|cbt|ptt|ft|imt|agent|soat|ffct|wt)-|gl(?:sa|c)_|pplx-|fal_|fc-|bb_live_|gAAAA|am_|tvly-|exa_|syt_|retaindb_|hsk-|mem0_|brv_|xai-|ntn_|fw[-_]|fpk_|pk-lf-|eyJ)(?=[A-Za-z0-9_.-]*[0-9])[A-Za-z0-9_.-]{10,}"#,
+        #"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,}"#,
+        #"(?i)(?:api[_-]?key|access[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|passphrase|pwd|_pass|_pw|credential|auth)["']?\s*=\s*["']?[^\s"'$<{]"#,
+        #"(?i)(?:--[a-z-]*(?:key|token|secret|password)\s+|(?:(?:api|access|secret|private|auth)[ _-]?key|token|secret|credential)["']?\s*:\s*|_key\s*=\s*)["']?(?=[^\s"']*[0-9])(?=[^\s"']*[A-Za-z])[^\s"'$<{]{6,}"#,
+        #"(?i)(?:passw(?:or)?d|passphrase|pwd)["']?\s*:\s*["']?(?=[^\s"']*[0-9])[^\s"'$<{]{4,}"#,
+        #"(?i)[?&#](?:key|sig|signature|x-(?:amz|goog)-signature|code|jwt|session|ticket)=[^\s&$<{]{6,}"#,
+        #"(?i)//[^/\s?#@"]*:[^/\s?#@"]+@|://[^/\s?#@":]{8,}@"#,
+        #"(?i)\b(?:bearer|basic)\s+(?=[^\s]*[0-9=])[A-Za-z0-9._~+/=-]{12,}"#,
+        #"(?i)hooks\.slack(?:-gov)?\.com/(?:services|workflows|triggers)/\S|discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/\S|(?:webhook|outlook)\.office\.com/webhook\S"#,
+        #"-----BEGIN [A-Z ]*PRIVATE KEY"#,
+        #"[0-9]{8,}:[A-Za-z0-9_-]{30,}"#,
+        #"(?<![0-9A-Za-z_.])\+[1-9][0-9]{6,14}(?![A-Za-z0-9])"#
+    ]
 }

@@ -994,12 +994,17 @@ import XCTest
         chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
         XCTAssertNil(chat.requests.onScreen)
         XCTAssertEqual(chat.requests.withdrawal?.message, "Approval timed out, so it didn't run.")
+        XCTAssertEqual(chat.requests.withdrawal?.allowsAskingAgain, true)
 
         chat.receive(request("sudo", id: "srq-s1"))
         XCTAssertNil(chat.requests.withdrawal, "a new request takes the note's slot")
         chat.receive(event(2, "request.cancel", ["id": .string("srq-s1"), "method": .string("sudo"), "reason": .string("resolved")]))
         XCTAssertNil(chat.requests.onScreen)
         XCTAssertNil(chat.requests.withdrawal)
+
+        chat.receive(request("secret", id: "srq-k1"))
+        chat.receive(event(3, "request.cancel", ["id": .string("srq-k1"), "method": .string("secret"), "reason": .string("timeout")]))
+        XCTAssertEqual(chat.requests.withdrawal?.allowsAskingAgain, false)
     }
 
     func testThisPhonesStopWithdrawsTheCardSilently() async {
