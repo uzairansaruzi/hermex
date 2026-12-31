@@ -256,6 +256,9 @@
 		A048C0DE0000000000000001 /* SessionRenameSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A048C0DE0000000000000002 /* SessionRenameSheet.swift */; };
 		A04200000000000000000001 /* Approval.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04200000000000000000002 /* Approval.swift */; };
 		A04200000000000000000003 /* ApprovalRequestInset.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04200000000000000000004 /* ApprovalRequestInset.swift */; };
+		A04200000000000000214705 /* ApprovalReviewDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04200000000000000214706 /* ApprovalReviewDetails.swift */; };
+		A04200000000000000214703 /* ApprovalDiff.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04200000000000000214704 /* ApprovalDiff.swift */; };
+		A04200000000000000214701 /* ApprovalReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04200000000000000214702 /* ApprovalReview.swift */; };
 		C1A042000000000000000001 /* Clarification.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A042000000000000000002 /* Clarification.swift */; };
 		C1A042000000000000000003 /* ClarificationRequestCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A042000000000000000004 /* ClarificationRequestCard.swift */; };
 		C1A0420000000000000000A3 /* PendingRequestSurfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0420000000000000000A4 /* PendingRequestSurfaces.swift */; };
@@ -1071,6 +1074,9 @@
 		A048C0DE0000000000000002 /* SessionRenameSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRenameSheet.swift; sourceTree = "<group>"; };
 		A04200000000000000000002 /* Approval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Approval.swift; sourceTree = "<group>"; };
 		A04200000000000000000004 /* ApprovalRequestInset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalRequestInset.swift; sourceTree = "<group>"; };
+		A04200000000000000214706 /* ApprovalReviewDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalReviewDetails.swift; sourceTree = "<group>"; };
+		A04200000000000000214704 /* ApprovalDiff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalDiff.swift; sourceTree = "<group>"; };
+		A04200000000000000214702 /* ApprovalReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalReview.swift; sourceTree = "<group>"; };
 		C1A042000000000000000002 /* Clarification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Clarification.swift; sourceTree = "<group>"; };
 		C1A042000000000000000004 /* ClarificationRequestCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarificationRequestCard.swift; sourceTree = "<group>"; };
 		C1A0420000000000000000A4 /* PendingRequestSurfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingRequestSurfaces.swift; sourceTree = "<group>"; };
@@ -2317,6 +2323,9 @@
 				105050000000000000000002 /* ComposerModelPickerSectionExpansionState.swift */,
 				A1022B000000000000000002 /* ApprovalSummary.swift */,
 				A04200000000000000000004 /* ApprovalRequestInset.swift */,
+				A04200000000000000214706 /* ApprovalReviewDetails.swift */,
+				A04200000000000000214704 /* ApprovalDiff.swift */,
+				A04200000000000000214702 /* ApprovalReview.swift */,
 				C1A042000000000000000004 /* ClarificationRequestCard.swift */,
 				C1A0420000000000000000A4 /* PendingRequestSurfaces.swift */,
 				1A2B3C4D5E6F7000000000D9 /* MessageBubbleView.swift */,
@@ -3375,6 +3384,9 @@
 				A04200000000000000000001 /* Approval.swift in Sources */,
 				A1022B000000000000000001 /* ApprovalSummary.swift in Sources */,
 				A04200000000000000000003 /* ApprovalRequestInset.swift in Sources */,
+				A04200000000000000214705 /* ApprovalReviewDetails.swift in Sources */,
+				A04200000000000000214703 /* ApprovalDiff.swift in Sources */,
+				A04200000000000000214701 /* ApprovalReview.swift in Sources */,
 				C1A042000000000000000001 /* Clarification.swift in Sources */,
 				C1A042000000000000000003 /* ClarificationRequestCard.swift in Sources */,
 				C1A0420000000000000000A3 /* PendingRequestSurfaces.swift in Sources */,

@@ -10,9 +10,12 @@ struct ApprovalRequestContent: Equatable {
     var target: BotApprovalRequest.Target? = nil
     var risk: String? = nil
     var schedule: BotScheduleSelection? = nil
+    var review: ApprovalReview? = nil
 
     var barSummary: String {
         if schedule != nil { return String(localized: "Schedule Tasks?") }
+        if let change = review?.change { return "\(ApprovalReview.changeTitle) · \(change.name)" }
+        if let effect = review?.effect { return effect.title }
         return [target?.name, command, description]
             .map { ClarificationRequestBar.summary(for: $0 ?? "") }
             .first { !$0.isEmpty } ?? ""
@@ -31,7 +34,7 @@ extension BotApprovalRequest {
         ApprovalRequestContent(description: consequence, command: command, scopeLine: scopeLine,
                                pendingCount: max(pendingCount, 1),
                                choices: choices.compactMap { ApprovalChoice(rawValue: $0.rawValue) },
-                               target: target, risk: risk, schedule: schedule)
+                               target: target, risk: risk, schedule: schedule, review: review)
     }
 }
 
@@ -122,6 +125,7 @@ struct ApprovalRequestCard: View {
     var onSkipAll: (() -> Void)? = nil
     var summary: ApprovalSummaryPresentation? = nil
     var onToggleJob: (Int) -> Void = { _ in }
+    var pinsReviewActions = false
     @Environment(\.pendingRequestExpansion) private var expansion
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
 
@@ -129,7 +133,7 @@ struct ApprovalRequestCard: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             details
-            if content.schedule == nil {
+            if !pinsActions {
                 ApprovalActions(content: content, isResponding: isResponding, onChoice: onChoice, onSkipAll: onSkipAll)
             }
         }
@@ -139,6 +143,8 @@ struct ApprovalRequestCard: View {
         .onAppear(perform: announceRequest)
     }
 
+    private var pinsActions: Bool { content.schedule != nil || (pinsReviewActions && content.review != nil) }
+
     private func announceRequest() {
         guard UIAccessibility.isVoiceOverRunning else { return }
         let announcement = String(localized: "Approval needed: \(content.barSummary)")
@@ -147,12 +153,12 @@ struct ApprovalRequestCard: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: content.target?.systemImage ?? "exclamationmark.triangle.fill")
+            Image(systemName: content.target?.systemImage ?? content.review?.systemImage ?? "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(content.target?.title ?? String(localized: "Approval required"))
+                Text(content.target?.title ?? content.review?.title ?? String(localized: "Approval required"))
                     .font(AppFont.headline())
                 if let identity {
                     Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -190,7 +196,7 @@ struct ApprovalRequestCard: View {
                     .foregroundStyle(.appSecondary)
             }
 
-            if content.schedule == nil, let errorMessage = errorMessage?.nonEmpty {
+            if !pinsActions, let errorMessage = errorMessage?.nonEmpty {
                 ApprovalErrorText(message: errorMessage)
             }
         }
@@ -204,8 +210,19 @@ struct ApprovalRequestCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if let command = content.command?.nonEmpty {
+        if let reason = content.review?.reason {
+            Text(verbatim: reason)
+                .font(AppFont.footnote())
+                .foregroundStyle(.appSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let command = content.command?.nonEmpty, content.review?.replacesCommand != true {
             ApprovalCommandText(command: command)
+        }
+
+        if let review = content.review {
+            ApprovalReviewDetails(review: review, command: content.command)
         }
 
         if explainsApprovals, let summary {
@@ -309,11 +326,35 @@ struct ApprovalScheduleFooter: View {
             .fixedSize(horizontal: false, vertical: true)
             ApprovalActions(content: content, isResponding: isResponding, onChoice: onChoice)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
-        .overlay(alignment: .top) { Divider() }
-        .accessibilityElement(children: .contain)
+        .approvalFooterSurface()
+    }
+}
+
+struct ApprovalReviewFooter: View {
+    let content: ApprovalRequestContent
+    let isResponding: Bool
+    let errorMessage: String?
+    let onChoice: (ApprovalChoice) -> Void
+    let onSkipAll: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let errorMessage = errorMessage?.nonEmpty {
+                ApprovalErrorText(message: errorMessage)
+            }
+            ApprovalActions(content: content, isResponding: isResponding, onChoice: onChoice, onSkipAll: onSkipAll)
+        }
+        .approvalFooterSurface()
+    }
+}
+
+private extension View {
+    func approvalFooterSurface() -> some View {
+        padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .overlay(alignment: .top) { Divider() }
+            .accessibilityElement(children: .contain)
     }
 }
 
