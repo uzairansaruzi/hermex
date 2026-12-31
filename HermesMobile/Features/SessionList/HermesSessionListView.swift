@@ -379,6 +379,7 @@ struct HermesSessionListView: View {
             deleteSession: { session in Task { await delete(session) } },
             deleteProject: { project in Task { _ = await viewModel.delete(project) } }
         ))
+        .onChange(of: showsCronSessions, initial: true) { viewModel.showScheduled(showsCronSessions) }
         .task {
             guard !Task.isCancelled else { return }
             await viewModel.listReaders.enter(listOwner) { [viewModel, modelContext] in
@@ -433,7 +434,9 @@ struct HermesSessionListView: View {
             }
         }
         .onChange(of: covers.chat) { old, new in
-            if case .session(_, let key)? = old?.target, new?.id != old?.id { viewModel.noteHermesReturn(from: key) }
+            if case .session(let profile, let key)? = old?.target, new?.id != old?.id {
+                viewModel.noteHermesReturn(from: key, profile: profile)
+            }
             if let new, new.id != old?.id { SessionOpenSignpost.begin(sessionID: new.id.uuidString) }
             if let old, new?.id != old.id { shortcutReview.end(old.id) }
             ratingRequestID = nil
@@ -544,7 +547,7 @@ struct HermesSessionListView: View {
                 }
                 searchText = opened.query
                 if !opened.query.isEmpty && home != nil { isSearchExpanded = true }
-            }, onDraftKeyChange: identifyChat(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
+            }, onDraftKeyChange: identifyChat(chat), onOpened: noteOpened(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
             continuity: covers.chatContinuity)
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
@@ -585,6 +588,11 @@ struct HermesSessionListView: View {
         }
     }
 
+    private func noteOpened(_ chat: HermesSessionChat) -> (() -> Void)? {
+        guard case .session(let profile, let key) = chat.target else { return nil }
+        return { [viewModel] in viewModel.noteHermesOpened(profile: profile, key: key) }
+    }
+
     private func identifyChat(_ chat: HermesSessionChat) -> (ChatDraftKey) -> Void {
         { [weak navigation, viewModel, id = chat.id] draftKey in
             navigation?.covers.identifyChat(id, draftKey: draftKey)
@@ -603,7 +611,7 @@ struct HermesSessionListView: View {
                 }
                 searchText = opened.query
                 if !opened.query.isEmpty { isSearchExpanded = true }
-            }, onDraftKeyChange: identifyChat(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
+            }, onDraftKeyChange: identifyChat(chat), onOpened: noteOpened(chat), waitingShortcut: shortcutReview.waiting(in: chat.id),
             onReturnToSessionSearch: openSearch, continuity: covers.chatContinuity)
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
@@ -625,6 +633,7 @@ struct HermesSessionListView: View {
                 .id(profile)
         } else if covers.showingScheduled {
             scheduledSessions
+                .task { await viewModel.refreshReports() }
         } else if covers.showingArchived, let profile {
             ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
         } else {
@@ -644,7 +653,7 @@ struct HermesSessionListView: View {
         ScheduledSessionsView(viewModel: viewModel, showsCronSessions: showsCronSessions,
                               showsMessageCount: showsMessageCount, showsWorkspace: showsWorkspace,
                               selectedSessionID: nil, actions: actions, actionToast: usesSplit ? nil : actionToast,
-                              selectedProjectID: selectedProjectID, statusFilter: statusFilter, draftRows: draftRows)
+                              selectedProjectID: selectedProjectID, statusFilter: statusFilter, draftRows: draftRows, filter: $navigation.scheduledFilter)
             .refreshable { await viewModel.refreshHermes(modelContext: modelContext) }
     }
 
@@ -937,7 +946,7 @@ struct HermesSessionListView: View {
                 covers.chat = opened
                 if let excerpt { covers.chatContinuity.find.open(excerpt) }
             },
-            toggleUnread: { viewModel.toggleUnread($0) },
+            toggleUnread: toggleUnread,
             togglePinned: { session in Task { await togglePinned(session) } },
             archive: { session in Task { await archive(session) } },
             delete: { covers.deleting = $0 },
@@ -963,7 +972,8 @@ struct HermesSessionListView: View {
                 }
             },
             addServer: home?.avatar.addServer,
-            hasDraft: { viewModel.hasDraft(for: $0, in: draftRows) }
+            hasDraft: { viewModel.hasDraft(for: $0, in: draftRows) },
+            markReport: markReport
         )
     }
 
@@ -1148,6 +1158,18 @@ struct HermesSessionListView: View {
     }
 
     private var mutationAnimation: Animation? { SessionListMotion.sessionMutationAnimation(reduceMotion: reduceMotion) }
+
+    private func toggleUnread(_ session: SessionSummary) {
+        guard viewModel.isReport(session) else { return viewModel.toggleUnread(session) }
+        markReport(session, unread: !viewModel.isUnread(session))
+    }
+
+    private func markReport(_ session: SessionSummary, unread: Bool) {
+        Task {
+            guard await !viewModel.setReportUnread(unread, session) else { return }
+            actionToast.show(.failure(unread ? String(localized: "Couldn't mark as unread") : String(localized: "Couldn't mark as read")))
+        }
+    }
 
     private func togglePinned(_ session: SessionSummary) async {
         if await viewModel.setPinned(session.pinned != true, for: session, animation: mutationAnimation) {
@@ -1474,6 +1496,7 @@ enum HermesSessionStatusFilter: Equatable, CaseIterable {
     var selectedProjectID: String?
     var projectList = SessionProjectList()
     var statusFilter = HermesSessionStatusFilter.all
+    var scheduledFilter = ScheduledFilter.all
     var searchText: String
     var isSearchExpanded = false
 

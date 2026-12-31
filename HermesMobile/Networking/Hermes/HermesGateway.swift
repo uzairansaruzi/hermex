@@ -485,6 +485,7 @@ private extension HermesCall {
              .projectsTree,
              .commitMessage, .approvalSummary, .displayStatus, .displayObserve, .pluginsList, .mcpServersStatus,
              .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
+        case .inboxList: return true
         default: return false
         }
     }
@@ -498,6 +499,7 @@ private extension HermesCall {
              .displayStart, .displayStop, .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate,
              .pluginsSettings, .mcpServersStatus, .mcpServerTest, .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
         case .completePath(_, _, _, let timesOutLocally): return timesOutLocally
+        case .inboxList, .inboxRead: return true
         default: return false
         }
     }

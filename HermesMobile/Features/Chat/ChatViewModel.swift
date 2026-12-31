@@ -2964,6 +2964,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     var hermesDraftKey: ChatDraftKey? { hermesTurn?.currentDraftKey }
     @ObservationIgnored var onHermesDraftKeyChange: ((ChatDraftKey) -> Void)?
+    @ObservationIgnored var onHermesOpened: (() -> Void)?
     private(set) var adoptedHermesDraftCount = 0
 
     var stopNeedsConfirmation: Bool { hermesTurn?.stopNeedsConfirmation == true }
@@ -7757,6 +7758,7 @@ extension ChatViewModel {
         if !messages.isEmpty { transcriptRelayoutScrollToken += 1 }
         cacheHermesHistory(transcript)
         deliverWaitingSendIfReady()
+        reportHermesOpened()
     }
 
     func hermesPrependHistory(_ transcript: HermesChatTranscript) {
@@ -7983,6 +7985,7 @@ extension ChatViewModel {
             releaseSubmissionMark()
             deliverWaitingSendIfReady()
             if needsHermesForkCheck { Task { [weak self] in await self?.resolveHermesForkOrigin() } }
+            reportHermesOpened()
             return
         }
         if messages.isEmpty {
@@ -7994,6 +7997,13 @@ extension ChatViewModel {
             sendErrorIsFromStreamRecovery = true
             errorUnserved = unserved
         }
+    }
+
+    private func reportHermesOpened() {
+        guard let onHermesOpened, let hermesTurn, hermesTurn.engine.connectionState == .connected,
+              !hermesTurn.hasHistoryFailure else { return }
+        self.onHermesOpened = nil
+        onHermesOpened()
     }
 
     func hermesDraftKeyDidChange(from: ChatDraftKey, to: ChatDraftKey) {

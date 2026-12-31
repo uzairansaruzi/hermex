@@ -233,47 +233,7 @@ struct TasksView: View {
     }
 
     private var filterPicker: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) {
-                ForEach(TaskFilter.allCases) { filter in
-                    let selected = filter == viewModel.filter
-                    Button {
-                        viewModel.filter = filter
-                    } label: {
-                        Text(filter.title(count: viewModel.count(for: filter)))
-                            .font(AppFont.subheadline(weight: selected ? .semibold : .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(selected ? .appPrimary : .appSecondary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 7)
-                            .background(selected ? Color(.appFillSecondary) : .clear, in: Capsule())
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            Menu {
-                Picker("Filter", selection: $viewModel.filter) {
-                    ForEach(TaskFilter.allCases) { filter in
-                        Text(filter.title(count: viewModel.count(for: filter))).tag(filter)
-                    }
-                }
-            } label: {
-                Label(viewModel.filter.title(count: viewModel.count(for: viewModel.filter)),
-                      systemImage: "line.3.horizontal.decrease.circle")
-                    .font(AppFont.body(weight: .medium))
-                    .foregroundStyle(.appPrimary)
-                    .frame(minHeight: 44)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Filter"))
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity)
-        .background(.appMaterial(.bar))
+        AppFilterBar(options: TaskFilter.allCases, selection: $viewModel.filter) { $0.title(count: viewModel.count(for: $0)) }
     }
 
     @ViewBuilder

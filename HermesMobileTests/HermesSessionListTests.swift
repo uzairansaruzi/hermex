@@ -116,6 +116,228 @@ import Observation
         XCTAssertFalse(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false))
     }
 
+    func testDeliveredReportsCoverRunsTheScheduledPageLeftOutAndKeepProfilesApart() async {
+        let wire = HermesSessionListWire()
+        wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "local-only", source: "cron")], total: 207)]
+        wire.inbox = ["default": [.init(key: "same", deliveredAt: 1)], "research": [.init(key: "same", deliveredAt: 2, unread: false)]]
+        wire.inboxUnread["default"] = 9
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        list.reports.isShowing = true
+        await list.showAllHermesProfiles()
+        await list.refreshReports()
+
+        XCTAssertEqual(list.reports.reports.map(\.id), [.init(profile: "research", key: "same"), .init(profile: "default", key: "same")])
+        XCTAssertEqual(list.reports.reports.map { list.isUnread($0) }, [false, true])
+        XCTAssertEqual(list.unreadReportCount, 9)
+        XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).scheduled.map(\.sessionId), ["local-only"])
+
+        wire.failingInboxes = ["default"]
+        wire.inbox["research"] = [.init(key: "newer", deliveredAt: 3)]
+        await list.refreshReports()
+        XCTAssertEqual(list.reports.failedProfiles, ["default"])
+        XCTAssertEqual(list.reports.reports.map(\.id.key), ["newer", "same"])
+    }
+
+    func testReturningFromARunLeavesAnotherProfilesSessionWithTheSameKeyUnread() async throws {
+        let wire = HermesSessionListWire()
+        for profile in ["default", "research"] {
+            wire.scheduledPages[profile] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "same", unread: true, source: "cron")], total: 1)]
+        }
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        list.beginViewing(try XCTUnwrap(list.sessions.first { $0.profile == "research" }))
+        list.noteHermesOpened(profile: "research", key: "same")
+        await waitUntil("marked read") { wire.unreadWrites.count == 1 }
+        list.noteHermesReturn(from: "same", profile: "research")
+        await list.refreshHermes()
+
+        XCTAssertEqual(Set(wire.unreadWrites.map(\.profile)), ["research"])
+        XCTAssertEqual(list.sessions.filter { list.isUnread($0) }.map(\.profile), ["default"])
+    }
+
+    func testReturningFromARunKeepsDesktopsUnreadMarkButReadsItsNewContent() async throws {
+        let wire = HermesSessionListWire()
+        func show(marked: Double, replied: Double) {
+            wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [
+                HermesSessionRow(id: "marked", unread: true, source: "local", createdSource: "cron", lastReadAt: marked),
+                HermesSessionRow(id: "replied", unread: true, source: "cron", lastReadAt: replied),
+            ], total: 2)]
+        }
+        show(marked: 0, replied: 0)
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        for row in list.sessions {
+            list.beginViewing(row)
+            list.noteHermesOpened(profile: "default", key: try XCTUnwrap(row.sessionId))
+        }
+        await waitUntil("both marked read") { wire.unreadWrites.count == 2 }
+
+        show(marked: 0, replied: 5)
+        list.noteHermesReturn(from: "marked")
+        list.noteHermesReturn(from: "replied")
+        await list.refreshHermes()
+        await waitUntil("new content read") { wire.unreadWrites.count == 3 }
+
+        XCTAssertEqual(wire.unreadWrites.last, .init(key: "replied", profile: "default", unread: false))
+        XCTAssertEqual(list.sessions.filter { list.isUnread($0) }.compactMap(\.sessionId), ["marked"])
+    }
+
+    func testAListReadAlreadyOnItsWayCannotAnswerAReturn() async {
+        let wire = HermesSessionListWire()
+        func show(lastReadAt: Double) {
+            wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [
+                HermesSessionRow(id: "run", unread: true, source: "cron", lastReadAt: lastReadAt),
+            ], total: 1)]
+        }
+        show(lastReadAt: 5)
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        wire.holdsPages = true
+        wire.emit("sessions.changed")
+        await waitUntil("the refresh holds the older row") { wire.pageReads.count == 2 && wire.scheduledReads.count == 2 }
+
+        show(lastReadAt: 0)
+        list.noteHermesReturn(from: "run")
+        wire.holdsPages = false
+        wire.release()
+        await waitUntil("the read after the return applied") { wire.requested.filter { $0.method == "projects.tree" }.count == 3 }
+
+        XCTAssertTrue(wire.unreadWrites.isEmpty)
+        XCTAssertTrue(list.sessions.allSatisfy(list.isUnread))
+    }
+
+    func testRepliedToRunKeepsScheduledReachable() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "run", source: "local", createdSource: "cron")])]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+
+        XCTAssertTrue(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false))
+    }
+
+    func testALookupThatFindsNoInboxDropsTheReportsAndFiltersAlreadyShown() async {
+        let wire = HermesSessionListWire()
+        for profile in ["default", "research"] {
+            wire.pages[profile] = [0: HermesSessionPage(rows: (0..<100).map { HermesSessionRow(id: "\(profile)-\($0)") })]
+        }
+        wire.inbox["default"] = [.init(key: "run", deliveredAt: 1)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        list.reports.isShowing = true
+        await list.refreshReports()
+        XCTAssertTrue(list.reports.isOffered)
+
+        list.reports.isShowing = false
+        wire.lacksInbox = true
+        await list.selectHermesProfile("research")
+
+        await waitUntil("the lookup withdrew the reports") { !list.reports.isOffered }
+        XCTAssertTrue(list.reports.reports.isEmpty)
+    }
+
+    func testReportsPastTheLoadedPagesKeepScheduledReachableWithoutRepeatedLookups() async {
+        let wire = HermesSessionListWire()
+        for profile in ["default", "research"] {
+            wire.pages[profile] = [0: HermesSessionPage(rows: (0..<100).map { HermesSessionRow(id: "\(profile)-\($0)") })]
+        }
+        wire.inbox["default"] = [.init(key: "replied", deliveredAt: 1)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        let showsScheduled = {
+            list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false)
+        }
+        let lookups = { wire.requested.filter { $0.method == "inbox.list" }.map(\.profile) }
+
+        await list.openHermes()
+        await waitUntil("the report was found") { showsScheduled() }
+        XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).totalScheduledCount, 0)
+
+        await list.selectHermesProfile("research")
+        await waitUntil("the empty Inbox was asked") { lookups().count == 2 }
+        await list.openHermes()
+        XCTAssertFalse(showsScheduled())
+
+        await list.selectHermesProfile("default")
+        await list.openHermes()
+        XCTAssertTrue(showsScheduled())
+        XCTAssertEqual(lookups(), ["default", "research"])
+
+        wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "new", source: "cron")], total: 1)]
+        await list.openHermes()
+        await list.selectHermesProfile("research")
+        await list.openHermes()
+        XCTAssertEqual(lookups().count, 2, "a run in one Profile leaves the other's answer alone")
+
+        wire.failingInboxes = ["research"]
+        await list.refreshHermes()
+        await waitUntil("the refresh asked again") { lookups().count == 3 }
+        await list.openHermes()
+        XCTAssertEqual(lookups().count, 3, "a failed lookup waits for a reconnect or a refresh")
+
+        wire.failingInboxes = []
+        wire.inbox["research"] = [.init(key: "later", deliveredAt: 2)]
+        list.closeHermes()
+        await list.openHermes()
+        await waitUntil("the reconnect asked again") { showsScheduled() }
+    }
+
+    func testAReportIsReadOnlyOnceItsChatOpensAndARefusedMarkRollsBack() async throws {
+        let wire = HermesSessionListWire()
+        wire.inbox["default"] = [.init(key: "run", deliveredAt: 1)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        list.reports.isShowing = true
+        await list.refreshReports()
+        let report = try XCTUnwrap(list.reports.reports.first)
+        let session = list.session(for: report)
+
+        list.beginViewing(session)
+        list.noteHermesReturn(from: "run", profile: "default")
+        await list.refreshHermes()
+        XCTAssertTrue(list.isUnread(report), "the chat never opened")
+
+        wire.refusesReportWrites = true
+        list.beginViewing(session)
+        list.noteHermesOpened(profile: "default", key: "run")
+        await waitUntil("refused mark rolled back") { wire.reportWrites.count == 1 && list.isUnread(report) }
+        XCTAssertEqual(list.unreadReportCount, 1)
+
+        wire.refusesReportWrites = false
+        let retried = await list.setReportUnread(false, session)
+        XCTAssertTrue(retried)
+        XCTAssertEqual(list.unreadReportCount, 0)
+        let marked = await list.setReportUnread(true, session)
+        XCTAssertTrue(marked)
+        XCTAssertEqual(list.unreadReportCount, 1)
+
+        wire.inbox["default"] = [.init(key: "run", deliveredAt: 1, unread: false)]
+        await list.refreshReports()
+        XCTAssertEqual(list.unreadReportCount, 0, "Desktop read it after the saved mark")
+    }
+
+    func testAHostWithoutTheInboxStillListsScheduledRuns() async {
+        let wire = HermesSessionListWire()
+        wire.lacksInbox = true
+        wire.scheduledPages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "job", source: "cron")], total: 1)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        list.reports.isShowing = true
+        await list.openHermes()
+        await list.refreshHermes()
+
+        XCTAssertFalse(list.reports.isOffered)
+        XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).scheduled.map(\.sessionId), ["job"])
+    }
+
     func testScheduledContentSearchIsSeparateFromOrdinaryMatches() async throws {
         let wire = HermesSessionListWire()
         wire.scheduledPages = ["default": [0: HermesSessionPage(rows: [HermesSessionRow(id: "loaded-job", title: "Other", source: "cron")], total: 1)]]
@@ -1705,6 +1927,7 @@ import Observation
 
 @MainActor @Observable final class HermesSessionListWire: BotTestWire {
     struct UnreadWrite: Hashable { let key: String; let profile: String; let unread: Bool }
+    struct Report { let key: String; let deliveredAt: Double; var unread = true }
 
     var pages: [String: [Int: HermesSessionPage]] = [:]
     var active: [BotJSON] = []
@@ -1716,6 +1939,12 @@ import Observation
     var lacksSetup = false
     var holdsSetup: Set<String> = []
     private(set) var answeredSetups = 0
+    var inbox: [String: [Report]] = [:]
+    var inboxUnread: [String: Int] = [:]
+    var failingInboxes: Set<String> = []
+    var lacksInbox = false
+    var refusesReportWrites = false
+    private(set) var reportWrites: [UnreadWrite] = []
     var holdsActive = false
     var holdsApprovals = false
     var holdsArchivedCount = false
@@ -1799,6 +2028,25 @@ import Observation
             defer { answeredSetups += 1 }
             if lacksSetup { throw BotFailure.rejected(-32601) }
             return setup[profile] ?? .object([:])
+        case "inbox.list":
+            let profile = params["profile"]?.text ?? ""
+            if lacksInbox { throw BotFailure.rejected(-32601) }
+            if failingInboxes.contains(profile) { throw BotFailure.rejected(500) }
+            let reports = inbox[profile] ?? []
+            return .object([
+                "items": .array(reports.map {
+                    .object(["session_id": .string($0.key), "job_name": .string("Digest"), "preview": .string("Two updates"),
+                             "delivered_at": .number($0.deliveredAt), "unread": .bool($0.unread), "running": .bool(false)])
+                }),
+                "unread_count": .number(Double(inboxUnread[profile] ?? reports.count(where: \.unread))),
+            ])
+        case "inbox.read":
+            let profile = params["profile"]?.text ?? "", key = params["session_id"]?.text ?? ""
+            let unread = params["read"]?.flag == false
+            reportWrites.append(UnreadWrite(key: key, profile: profile, unread: unread))
+            if refusesReportWrites { throw BotFailure.rejected(500) }
+            if let index = inbox[profile]?.firstIndex(where: { $0.key == key }) { inbox[profile]?[index].unread = unread }
+            return .object(["session_id": .string(key), "unread": .bool(unread)])
         case "profiles.list": return .object(["profiles": .array(profiles.map { .object(["name": .string($0)]) })])
         case "session.delete": return .object([:])
         case "projects.tree":
