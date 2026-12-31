@@ -187,15 +187,21 @@ struct WebuiPushDestination: Hashable {
 }
 
 extension View {
-    func pushPresence(_ viewer: PushPresence.Viewer?) -> some View {
-        modifier(PushPresenceModifier(viewer: viewer))
+    func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?) -> some View {
+        modifier(PushPresenceModifier(viewer: viewer, read: read))
     }
 }
 
 private struct PushPresenceModifier: ViewModifier {
     let viewer: PushPresence.Viewer?
+    let read: PushReadMark?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var owner = UUID()
     @State private var isVisible = false
+
+    private var seen: PushReadMark? {
+        isVisible && scenePhase == .active && !AppLock.shared.isLocked ? read : nil
+    }
 
     func body(content: Content) -> some View {
         content
@@ -209,6 +215,9 @@ private struct PushPresenceModifier: ViewModifier {
             }
             .onChange(of: viewer) {
                 if isVisible { record(viewer) }
+            }
+            .onChange(of: seen) {
+                if let seen { DeliveredPushAlerts.shared.clearReplies(seen) }
             }
     }
 

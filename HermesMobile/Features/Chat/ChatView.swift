@@ -1072,7 +1072,7 @@ struct ChatView: View {
         .toolbar(removing: viewModel.hermesBotChat == nil ? nil : .title)
         .modifier(ChatNavigationBackground())
         .accessibilityIdentifier("chat-detail:\(viewModel.displayTitle)")
-        .pushPresence(viewModel.pushPresence)
+        .pushPresence(viewModel.pushPresence, read: viewModel.pushReadMark)
     }
 
     private var chatLifecycle: some View {

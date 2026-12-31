@@ -515,6 +515,21 @@ enum HermesTranscriptProjection {
         return ids
     }
 
+    static func noteFinishedCalls(_ rows: [BotJSON], by date: Date, in finished: inout [String: Date]) {
+        for row in rows {
+            switch row["role"].text {
+            case "assistant":
+                for call in row["tool_calls"].list ?? [] {
+                    if let id = call["id"].text ?? call["call_id"].text { finished[id] = nil }
+                }
+            case "tool":
+                if let id = row["tool_call_id"].text, !id.isEmpty { finished[id] = date }
+            default:
+                continue
+            }
+        }
+    }
+
     static func unansweredCalls(_ rows: [BotJSON], since startedAt: Double?) -> [ToolCall] {
         var open: [ToolCall] = []
         for row in rows where HermesTranscriptHistory.id(row) != nil {

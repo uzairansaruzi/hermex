@@ -486,6 +486,7 @@
 		1F34ACB698972D916EFE78A8 /* ToolCallImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */; };
 		C0AA13760000000000000B02 /* ToolCallGroupSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */; };
 		C0AA13780000000000000B02 /* ClarifyResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA13780000000000000F02 /* ClarifyResultTests.swift */; };
+		216200000000000000000003 /* DeliveredPushAlertsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216200000000000000000004 /* DeliveredPushAlertsTests.swift */; };
 		C08640000000000000000003 /* ToolCallDiffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08640000000000000000004 /* ToolCallDiffTests.swift */; };
 		C0AA03000000000000000B02 /* TranscriptTurnFoldingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA03000000000000000F02 /* TranscriptTurnFoldingTests.swift */; };
 		C0AA07000000000000000B07 /* ChatTranscriptRowEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA07000000000000000F07 /* ChatTranscriptRowEntryTests.swift */; };
@@ -776,6 +777,7 @@
 		957000000000000000000001 /* PushSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000010 /* PushSender.swift */; };
 		957000000000000000000002 /* PushSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000010 /* PushSender.swift */; };
 		957000000000000000000003 /* PushAvatarPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000011 /* PushAvatarPublisher.swift */; };
+		216200000000000000000001 /* DeliveredPushAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216200000000000000000002 /* DeliveredPushAlerts.swift */; };
 		559000000000000000000003 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000011 /* NotificationService.swift */; };
 		559000000000000000000004 /* HermesNotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 559000000000000000000014 /* HermesNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		559000000000000000000005 /* PushNotificationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000015 /* PushNotificationRouter.swift */; };
@@ -1309,6 +1311,7 @@
 		942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallImageTests.swift; sourceTree = "<group>"; };
 		C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallGroupSummaryTests.swift; sourceTree = "<group>"; };
 		C0AA13780000000000000F02 /* ClarifyResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarifyResultTests.swift; sourceTree = "<group>"; };
+		216200000000000000000004 /* DeliveredPushAlertsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveredPushAlertsTests.swift; sourceTree = "<group>"; };
 		C08640000000000000000004 /* ToolCallDiffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallDiffTests.swift; sourceTree = "<group>"; };
 		C0AA03000000000000000F02 /* TranscriptTurnFoldingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptTurnFoldingTests.swift; sourceTree = "<group>"; };
 		C0AA07000000000000000F07 /* ChatTranscriptRowEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTranscriptRowEntryTests.swift; sourceTree = "<group>"; };
@@ -1609,6 +1612,7 @@
 		559000000000000000000010 /* PushPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushPreview.swift; sourceTree = "<group>"; };
 		957000000000000000000010 /* PushSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSender.swift; sourceTree = "<group>"; };
 		957000000000000000000011 /* PushAvatarPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushAvatarPublisher.swift; sourceTree = "<group>"; };
+		216200000000000000000002 /* DeliveredPushAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveredPushAlerts.swift; sourceTree = "<group>"; };
 		559000000000000000000011 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		559000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		559000000000000000000013 /* HermesNotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HermesNotificationService.entitlements; sourceTree = "<group>"; };
@@ -1948,6 +1952,7 @@
 				942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */,
 				C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */,
 				C0AA13780000000000000F02 /* ClarifyResultTests.swift */,
+				216200000000000000000004 /* DeliveredPushAlertsTests.swift */,
 				C08640000000000000000004 /* ToolCallDiffTests.swift */,
 				C0AA020000000000000000F12 /* ReasoningSummaryFormatterTests.swift */,
 				C0AA020000000000000000F13 /* TranscriptLogRowBodyWindowTests.swift */,
@@ -2014,6 +2019,7 @@
 				559000000000000000000010 /* PushPreview.swift */,
 				957000000000000000000010 /* PushSender.swift */,
 				957000000000000000000011 /* PushAvatarPublisher.swift */,
+				216200000000000000000002 /* DeliveredPushAlerts.swift */,
 				559000000000000000000015 /* PushNotificationRouter.swift */,
 				A4790000000000000000F003 /* PushRelayClient.swift */,
 				A4790000000000000000F004 /* PushRegistrar.swift */,
@@ -2973,6 +2979,7 @@
 				559000000000000000000001 /* PushPreview.swift in Sources */,
 				957000000000000000000001 /* PushSender.swift in Sources */,
 				957000000000000000000003 /* PushAvatarPublisher.swift in Sources */,
+				216200000000000000000001 /* DeliveredPushAlerts.swift in Sources */,
 				559000000000000000000005 /* PushNotificationRouter.swift in Sources */,
 				A4790000000000000000E003 /* PushRelayClient.swift in Sources */,
 				A4790000000000000000E004 /* PushRegistrar.swift in Sources */,
@@ -3662,6 +3669,7 @@
 				1F34ACB698972D916EFE78A8 /* ToolCallImageTests.swift in Sources */,
 				C0AA13760000000000000B02 /* ToolCallGroupSummaryTests.swift in Sources */,
 				C0AA13780000000000000B02 /* ClarifyResultTests.swift in Sources */,
+				216200000000000000000003 /* DeliveredPushAlertsTests.swift in Sources */,
 				C08640000000000000000003 /* ToolCallDiffTests.swift in Sources */,
 				C0AA020000000000000000B12 /* ReasoningSummaryFormatterTests.swift in Sources */,
 				C0AA020000000000000000B13 /* TranscriptLogRowBodyWindowTests.swift in Sources */,
