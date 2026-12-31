@@ -552,7 +552,7 @@ struct HermesSessionListView: View {
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
             .overlay(alignment: .top) {
-                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou, open: actions.open)
+                SessionNeedsYouBanner(sessionNeedingYou: { viewModel.sessionNeedingYou }, open: actions.open)
             }
         }
         .navigationDestination(isPresented: $navigation.covers.showingScheduled) {
@@ -616,7 +616,7 @@ struct HermesSessionListView: View {
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
             .overlay(alignment: .top) {
-                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys), open: actions.open)
+                SessionNeedsYouBanner(sessionNeedingYou: { viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys) }, open: actions.open)
             }
         } else if let entry = covers.tasks {
             TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
@@ -1694,12 +1694,13 @@ struct HermesProjectMove: Identifiable {
 }
 
 private struct SessionNeedsYouBanner: View {
-    let session: SessionSummary?
+    let sessionNeedingYou: () -> SessionSummary?
     let open: (SessionSummary) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let session = sessionNeedingYou()
         ZStack {
             if let session {
                 let message = String(localized: "\(SessionRowView.displayTitle(for: session)) needs you")
@@ -1720,7 +1721,7 @@ private struct SessionNeedsYouBanner: View {
                 .onAppear { AccessibilityNotification.Announcement(message).post() }
             }
         }
-        .animation(ActionToastState.animation(reduceMotion: reduceMotion), value: session?.id)
+        .animation(ActionToastState.animation(reduceMotion: reduceMotion), value: session?.rowIdentity)
     }
 }
 

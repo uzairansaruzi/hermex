@@ -36,6 +36,8 @@ A dashboard with in-process sessions ignores `profile` and lists every Profile's
 
 States are kept by Profile and stored id together, because stored ids can repeat across Profiles. The list's rows are told apart the same way (`SessionSummary.rowIdentity`). A kept state is dropped before each read once its row is gone or its id turned ambiguous, so a failed read can't hold it.
 
+The in-chat banner looks up the waiting session in its own body. Read in the navigation destination's closure, the lookup ran before the list was covered and nothing redrew it, so the banner showed only when something else did.
+
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/Bots/BotInbox.swift`
 
 ## Show the newest sessions before the rest of the first page

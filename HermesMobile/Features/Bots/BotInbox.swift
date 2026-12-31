@@ -588,8 +588,7 @@ import UIKit
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
             let previous = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
             profiles = Self.roster(rows)
-            let roots = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0.canonicalID) })
-            clearLiveStatuses(of: Set(liveStatuses.keys.filter { roots[$0] != previous[$0]?.canonicalID }))
+            dropStatusesTheRosterOutdates(replacing: previous, on: client)
             avatarRefreshPending = avatarRefreshPending || previous.count != profiles.count || profiles.contains { profile in
                 guard let prior = previous[profile.id] else { return true }
                 return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision
@@ -644,6 +643,16 @@ import UIKit
         }
     }
 
+    private func dropStatusesTheRosterOutdates(replacing previous: [String: BotProfile], on client: any BotTransport) {
+        let roots = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0.canonicalID) })
+        var outdated = Set(liveStatuses.keys.filter { roots[$0] != previous[$0]?.canonicalID })
+        if !client.speaksCanonicalProtocol {
+            let shared = BotLiveStatus.botsSharingAChat(in: Array(previous.values))
+            for (key, bots) in BotLiveStatus.botsSharingAChat(in: profiles) where shared[key] == nil { outdated.formUnion(bots) }
+        }
+        clearLiveStatuses(of: outdated)
+    }
+
     private func startLiveStatusRead(_ client: any BotTransport, after delay: Duration? = nil) {
         statusPollTask?.cancel(); statusPollTask = nil
         guard readsLiveStatus else { return }
@@ -666,23 +675,24 @@ import UIKit
             await withTaskGroup(of: Void.self) { group in
                 for chat in chats {
                     group.addTask { @MainActor in
-                        await self.readLiveStatuses(of: [chat], naming: chat.id, on: client, while: current)
+                        await self.readLiveStatuses(naming: chat.id, on: client, while: current)
                     }
                 }
             }
         } else {
-            await readLiveStatuses(of: profiles, naming: nil, on: client, while: current)
+            await readLiveStatuses(naming: nil, on: client, while: current)
         }
         guard current() else { return }
         if liveStatuses.isEmpty { statusPollTask = nil }
         else { startLiveStatusRead(client, after: statusPollInterval) }
     }
 
-    private func readLiveStatuses(of bots: [BotProfile], naming profile: String?, on client: any BotTransport,
+    private func readLiveStatuses(naming profile: String?, on client: any BotTransport,
                                   while current: @MainActor () -> Bool) async {
         do {
             let reply = try await client.call(.sessionActiveList(profile: profile))
             guard current() else { return }
+            let bots = profiles.filter { profile == nil || $0.id == profile }
             setLiveStatuses(BotLiveStatus.statuses(reply["sessions"].list ?? [], profiles: bots), of: profile.map { [$0] })
         } catch {
             guard current() else { return }
@@ -690,7 +700,7 @@ import UIKit
                 readsLiveStatus = false
                 clearLiveStatuses()
             } else {
-                markLiveStatusesStale(of: Set(bots.map(\.id)))
+                markLiveStatusesStale(of: profile.map { [$0] })
             }
         }
     }

@@ -1044,6 +1044,12 @@ import SwiftUI
         XCTAssertEqual(inbox.liveStatuses, ["a": .waiting, "b": .working, "c": .working, "twin1": .working])
         XCTAssertEqual(wire.calls.filter { $0.0 == "session.active_list" }.map(\.1), [[:]], "read-only, no parameters")
         XCTAssertEqual(inbox.link, .live)
+
+        wire.roster.append(row("copy", root: "a-root"))
+        wire.failsActive = .max
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.last?.id == "copy" }
+        XCTAssertEqual(inbox.liveStatuses, ["b": .working, "c": .working, "twin1": .working], "two bots now own a's chat")
     }
 
     func testAGatewaysWaitingBotIsTheProfileThatOwnsTheChat() async throws {

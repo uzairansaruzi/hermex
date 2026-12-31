@@ -205,13 +205,22 @@ enum BotLiveStatus: Int, Comparable {
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
-    static func statuses(_ items: [BotJSON], profiles: [BotProfile]) -> [String: BotLiveStatus] {
+    static func botsSharingAChat(in profiles: [BotProfile]) -> [String: Set<String>] {
+        owners(in: profiles).filter { $0.value.count > 1 }
+    }
+
+    private static func owners(in profiles: [BotProfile]) -> [String: Set<String>] {
         var owners: [String: Set<String>] = [:]
         for profile in profiles {
             for key in Set([profile.canonicalID, profile.canonicalTipID].compactMap { $0 }) {
                 owners[key, default: []].insert(profile.id)
             }
         }
+        return owners
+    }
+
+    static func statuses(_ items: [BotJSON], profiles: [BotProfile]) -> [String: BotLiveStatus] {
+        let owners = owners(in: profiles)
         var result: [String: BotLiveStatus] = [:]
         for item in items {
             guard let status = BotLiveStatus(wire: item["status"].text), let key = item["session_key"].text,
