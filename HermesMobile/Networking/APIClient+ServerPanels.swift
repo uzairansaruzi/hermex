@@ -61,7 +61,9 @@ extension APIClient {
     }
 
     func switchProfile(name: String) async throws -> ProfileSwitchResponse {
-        try await send(
+        Self.profileSwitches.record(on: baseURL)
+        defer { Self.profileSwitches.record(on: baseURL) }
+        return try await send(
             endpoint: .switchProfile,
             method: "POST",
             body: ProfileSwitchRequest(name: name)

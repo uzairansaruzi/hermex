@@ -25,7 +25,6 @@ struct ComposerVoiceRecording {
     let transcribe: ComposerTranscriber
     let providerPreference: ComposerSTTProviderPreference
     var duration: TimeInterval = 0
-    var allowsRetry = true
 }
 
 struct ComposerFailedTake {
@@ -270,11 +269,6 @@ final class ComposerVoiceInputController {
         } else if failedTake?.isRetrying == true {
             interruptRetry()
         }
-    }
-
-    func profileDidSwitch() {
-        discardFailedTake()
-        recording?.allowsRetry = false
     }
 
     func leaveComposer() {
@@ -689,7 +683,7 @@ final class ComposerVoiceInputController {
         denied: ComposerVoicePermission? = nil,
         retryReason: String?
     ) {
-        guard let retryReason, self.recording?.allowsRetry != false else {
+        guard let retryReason else {
             finishTranscription(deleting: recording)
             fail(message, denied: denied)
             return

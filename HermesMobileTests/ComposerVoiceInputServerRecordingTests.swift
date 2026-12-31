@@ -327,17 +327,29 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 
-    func testAProfileSwitchDuringTheFirstAttemptOffersNoRetry() async {
+    func testARetryNeverUploadsAfterAWebuiProfileSwitch() async throws {
         let recorder = DictationTestRecorder()
         let controller = makeController(recorder)
-        controller.transcribe = { [weak controller] _, _ in
-            controller?.profileDidSwitch()
-            return TranscribeResponse(ok: false, transcript: nil, error: "Offline")
+        var uploads = 0
+        let client = makeClient { request in
+            guard request.url?.path == "/api/transcribe" else {
+                return apiTestJSONResponse(#"{"active":"work"}"#, for: request)
+            }
+            uploads += 1
+            return apiTestJSONResponse(#"{"ok":false,"error":"Offline"}"#, for: request)
         }
-        await controller.toggle(draft: DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") })
+        controller.transcribe = client.dictationTranscriber
+        let draft = DictationTestDraft("Draft") { _ in XCTFail("Nothing transcribed") }
+        await controller.toggle(draft: draft)
         await finishRecording(controller)
-        XCTAssertNil(controller.failedTake)
-        XCTAssertEqual(controller.errorMessage, "Offline")
+        XCTAssertEqual(controller.failedTake?.reason, "Offline")
+
+        _ = try await client.switchProfile(name: "work")
+        controller.retryFailedTake(draft: draft)
+        await waitUntil("Retry refused") { controller.failedTake == nil }
+
+        XCTAssertEqual(uploads, 1)
+        XCTAssertNotNil(controller.errorMessage)
         XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
     }
 

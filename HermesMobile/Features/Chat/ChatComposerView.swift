@@ -766,9 +766,6 @@ struct MessageComposerView: View {
                 to: position?.selection ?? NSRange(location: (draftMessage as NSString).length, length: 0)
             )
         }
-        .onChange(of: selectedProfileName) { previous, _ in
-            if hermesTranscriber == nil, previous != nil { voiceInput.profileDidSwitch() }
-        }
         .onChange(of: isDictating) { _, isDictating in
             if !isDictating { restoreFocusAfterDictation() }
         }
