@@ -296,6 +296,7 @@ struct GitPullRequest: Equatable, Sendable {
     let number: Int
     let url: URL
     let state: State?
+    var title: String?
 }
 
 struct GitShipInfo: Equatable, Sendable {

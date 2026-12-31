@@ -1831,6 +1831,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         hermesTurn?.workspaceGit { [weak self] in self?.isViewingCachedData ?? true }
     }
 
+    func checkoutGit(_ checkout: HermesWorkerCheckout) -> HermesGitClient? {
+        hermesTurn?.checkoutGit(checkout)
+    }
+
     func attachmentRawData(path: String) async -> Data? {
         guard let hermesTurn else { return await attachmentCoordinator.attachmentRawData(path: path) }
         return try? await hermesTurn.attachmentData(path: path)

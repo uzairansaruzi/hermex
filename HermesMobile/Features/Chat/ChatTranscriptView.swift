@@ -148,6 +148,7 @@ struct ChatTranscriptView: View {
 
     var delegatedWork: HermesDelegatedWork? = nil
     var onOpenDelegatedWork: () -> Void = {}
+    var workerCheckoutCount = 0
     var turnHeadings: [String: TranscriptTurnSpeaker] = [:]
     var outputNavigation: ChatOutputNavigation? = nil
     var agentName = ""
@@ -186,7 +187,7 @@ struct ChatTranscriptView: View {
         switch Placeholder(isLoading: isLoading, errorMessage: loadFailure?.message, isEmpty: messages.isEmpty,
                            showsTurnOutcome: turnOutcome != nil,
                            showsQueuedPrompt: !queuedPrompts.isEmpty || lostTurn != nil || queuePause != nil || waitingSend != nil,
-                           showsDelegatedWork: (delegatedWork?.activeCount ?? 0) > 0, showsFind: find?.isPresented == true) {
+                           showsDelegatedWork: (delegatedWork?.activeCount ?? 0) > 0 || workerCheckoutCount > 0, showsFind: find?.isPresented == true) {
         case .loading?:
             ChatTranscriptLoadingSkeletonView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -338,7 +339,7 @@ struct ChatTranscriptView: View {
                 .onChange(of: queuedPrompts.map(\.content) + [lostTurn.map { _ in "lost" }, queuePause.map { _ in "paused" }, waitingSend?.content]) {
                     followLiveEndChange(proxy: proxy)
                 }
-                .onChange(of: delegatedWork?.activeCount) {
+                .onChange(of: [delegatedWork?.activeCount ?? 0, workerCheckoutCount]) {
                     followLiveEndChange(proxy: proxy)
                 }
                 .onChange(of: clarificationPromptID) {
@@ -585,6 +586,8 @@ struct ChatTranscriptView: View {
             if let delegatedWork, delegatedWork.activeCount > 0 {
                 HermesDelegatedWorkInlineView(work: delegatedWork, onOpen: onOpenDelegatedWork)
                     .equatable()
+            } else if workerCheckoutCount > 0 {
+                HermesWorkerCheckoutsRow(count: workerCheckoutCount, onOpen: onOpenDelegatedWork)
             }
             screenCard
             workingRow

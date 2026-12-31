@@ -18,8 +18,9 @@ import Foundation
     static let selectedDiffCharacters = 120_000
 
     init(context: HermesWorkspaceContext, http: HermesConnection, writeMessage: MessageWriter? = nil,
-         writeOwner: WriteOwner? = nil) {
+         writeOwner: WriteOwner? = nil, root: String? = nil) {
         self.context = context
+        self.root = root
         reviewScope = "\(context.server.absoluteString)|hermes|\(context.profile)|\(context.storedKey)|\(context.cwd)"
         self.http = http
         self.writeMessage = writeMessage
@@ -399,6 +400,21 @@ import Foundation
         return GitShipInfo(ghReady: info["ghReady"].flag == true, pullRequest: Self.pullRequest(info["pr"]))
     }
 
+    func checkoutHead() async throws -> HermesCheckoutHead {
+        let found = try Self.json(try await send(.gitRoot(path: context.cwd)))["root"].text
+        guard found == context.cwd else { throw HermesCheckoutFailure.removed }
+        let summary = try Self.json(try await send(.gitStatus(repository: context.cwd)))
+        if let branch = Self.text(summary["branch"]) { return .branch(branch) }
+        guard summary["detached"].flag == true, let sha = try await headSHA() else { throw HermesGitUnavailable() }
+        return .detached(sha: sha)
+    }
+
+    func pullRequest(on branch: String) async throws -> GitPullRequest? {
+        let reply = try Self.json(try await send(.gitPullRequests(repository: context.cwd, branch: branch)))
+        guard let row = reply["prs"].list?.first(where: { $0["branch"].text == branch }) else { return nil }
+        return Self.pullRequest(row)
+    }
+
     func createPullRequest(expectedBranch: String? = nil) async throws -> GitPullRequest? {
         let dispatch = try beginWrite()
         let root = try await writableRoot()
@@ -430,7 +446,8 @@ import Foundation
         guard let number = pr["number"].integer, number > 0,
               let url = Self.text(pr["url"]).flatMap(URL.init(string:)).flatMap(webLink)
         else { return nil }
-        return GitPullRequest(number: number, url: url, state: Self.text(pr["state"]).flatMap(GitPullRequest.State.init))
+        return GitPullRequest(number: number, url: url, state: Self.text(pr["state"]).flatMap { GitPullRequest.State(rawValue: $0.uppercased()) },
+                              title: Self.text(pr["title"]))
     }
 
     private nonisolated static func openPullRequest(at url: URL) -> GitPullRequest? {
@@ -528,6 +545,92 @@ import Foundation
 
     private nonisolated static func json(_ body: Data) throws -> BotJSON {
         try HermesConnection.decode(BotJSON.self, body)
+    }
+}
+
+enum HermesCheckoutHead: Equatable, Sendable {
+    case branch(String)
+    case detached(sha: String)
+}
+
+enum HermesCheckoutFailure: LocalizedError, Equatable {
+    case removed
+    case branchChanged
+
+    var errorDescription: String? {
+        switch self {
+        case .removed: String(localized: "Checkout removed on the host")
+        case .branchChanged: String(localized: "Checkout switched to another branch")
+        }
+    }
+}
+
+@MainActor final class HermesCheckoutReader: GitDataClient {
+    let head: HermesCheckoutHead
+    nonisolated let reviewScope: String
+    private let git: HermesGitClient
+
+    init(git: HermesGitClient) async throws {
+        self.git = git
+        reviewScope = git.reviewScope
+        head = try await git.checkoutHead()
+    }
+
+    nonisolated var isHermes: Bool { true }
+
+    private func confirmed<Value>(_ read: () async throws -> Value) async throws -> Value {
+        let value: Value
+        do { value = try await read() } catch {
+            try await confirmHead()
+            throw error
+        }
+        try await confirmHead()
+        return value
+    }
+
+    private func confirmHead() async throws {
+        guard try await git.checkoutHead() == head else { throw HermesCheckoutFailure.branchChanged }
+    }
+
+    func changes() async throws -> (status: GitStatus?, branch: GitBranchReview?) {
+        try await confirmed { (try await git.status(), try await git.branchReview()) }
+    }
+
+    func pullRequest() async throws -> GitPullRequest? {
+        guard case .branch(let branch) = head else { return nil }
+        return try await confirmed { try await git.pullRequest(on: branch) }
+    }
+
+    func info() async throws -> GitInfo? { try await confirmed { try await git.info() } }
+    func status() async throws -> GitStatus? { try await confirmed { try await git.status() } }
+    func branchReview() async throws -> GitBranchReview? { try await confirmed { try await git.branchReview() } }
+    func diff(for file: GitFile) async throws -> GitDiff? { try await diff(for: file, in: .uncommitted) }
+    func diff(for file: GitFile, in scope: GitReviewScope) async throws -> GitDiff? {
+        let file = scope == .uncommitted ? Self.comparedWithHead(file) : file
+        return try await confirmed { try await git.diff(for: file, in: scope) }
+    }
+
+    private static func comparedWithHead(_ file: GitFile) -> GitFile {
+        guard file.staged == true, file.unstaged == true, file.conflict != true, let path = file.path else { return file }
+        return GitFile(path: path, status: file.status, staged: true, unstaged: nil, untracked: file.untracked,
+                       conflict: file.conflict, additions: file.additions, deletions: file.deletions)
+    }
+
+    func branches() async throws -> GitBranches? { nil }
+    func supportsSync() async -> Bool { false }
+
+    func stage(_ files: [GitFile]) async throws -> GitStatus? { throw HermesGitRefusal.failed }
+    func unstage(_ files: [GitFile]) async throws -> GitStatus? { throw HermesGitRefusal.failed }
+    func discard(_ files: [GitFile], deleteUntracked: Bool) async throws -> GitStatus? { throw HermesGitRefusal.failed }
+    func commit(message: String, only files: [GitFile]?) async throws -> GitCommitResponse { throw HermesGitRefusal.failed }
+    func push() async throws -> GitRemoteActionResponse { throw HermesGitRefusal.failed }
+    func fetch() async throws -> GitRemoteActionResponse { throw HermesGitRefusal.failed }
+    func pull() async throws -> GitRemoteActionResponse { throw HermesGitRefusal.failed }
+    func suggestMessage(for files: [GitFile]?, avoiding previous: String?) async throws -> GitCommitMessageResponse {
+        throw HermesGitRefusal.failed
+    }
+    func checkout(_ target: GitCheckoutTarget, stashingChanges: Bool) async throws -> GitCheckoutResponse {
+        throw HermesGitRefusal.failed
     }
 }
 

@@ -1343,11 +1343,11 @@ struct ChatView: View {
                 if isClosed { showsBtwFullScreen = false }
             }
             .sheet(isPresented: $showsDelegatedWork) {
-                if let work = viewModel.hermesActivity?.delegatedWork {
-                    HermesDelegatedWorkView(work: work)
-                        .themedPageBackground()
-                        .presentationDetents([.medium, .large])
-                        .presentationDragIndicator(.visible)
+                if let work = viewModel.hermesActivity?.delegatedWork, let checkouts = viewModel.hermesActivity?.checkouts {
+                    HermesDelegatedWorkView(work: work, checkouts: checkouts, progress: reviewProgress) { [weak viewModel] in
+                        viewModel?.checkoutGit($0)
+                    }
+                    .themedPageBackground()
                 }
             }
             .sheet(isPresented: $showsProcesses) {
@@ -2154,6 +2154,12 @@ struct ChatView: View {
         viewModel.isViewingCachedData ? nil : viewModel.hermesActivity?.delegatedWork
     }
 
+    private var workerCheckoutCount: Int {
+        guard !viewModel.isViewingCachedData, let activity = viewModel.hermesActivity,
+              activity.delegatedWork.activeCount == 0 else { return 0 }
+        return activity.checkouts.checkouts.count
+    }
+
     private var visibleProcesses: HermesBackgroundProcesses? {
         guard !viewModel.isViewingCachedData, let processes = viewModel.hermesActivity?.processes,
               processes.showsButton else { return nil }
@@ -2386,9 +2392,10 @@ struct ChatView: View {
     }
 
     private func openDelegatedWork() {
-        guard let work = delegatedWork else { return }
+        guard let work = delegatedWork, let checkouts = viewModel.hermesActivity?.checkouts else { return }
         showsDelegatedWork = true
         Task { await work.refresh() }
+        Task { await checkouts.refresh() }
     }
 
     private var pinnedPlan: HermesPlan? {
@@ -2600,6 +2607,7 @@ struct ChatView: View {
             promptPage: history,
             delegatedWork: live == nil ? nil : delegatedWork,
             onOpenDelegatedWork: openDelegatedWork,
+            workerCheckoutCount: live == nil ? 0 : workerCheckoutCount,
             turnHeadings: structure.turnHeadings,
             outputNavigation: outputNavigation,
             agentName: agentName
@@ -4111,7 +4119,7 @@ struct ChatView: View {
     private func scrollToLatestContent(_ proxy: ScrollViewProxy, isUserInitiated: Bool = false) {
         guard !viewModel.messages.isEmpty || !viewModel.queuedPromptMessages.isEmpty || viewModel.lostTurn != nil
             || viewModel.queuePause != nil
-            || viewModel.waitingSendMessage != nil || (delegatedWork?.activeCount ?? 0) > 0 else { return }
+            || viewModel.waitingSendMessage != nil || (delegatedWork?.activeCount ?? 0) > 0 || workerCheckoutCount > 0 else { return }
 
         if isUserInitiated {
             handleFollowEvent(.reset)
