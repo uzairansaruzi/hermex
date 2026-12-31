@@ -55,6 +55,7 @@ struct FileReference: Hashable, Identifiable {
         if normalized.hasPrefix("<"), normalized.hasSuffix(">"), normalized.count >= 2 {
             normalized = String(normalized.dropFirst().dropLast())
         }
+        guard !normalized.hasPrefix("//") else { return nil }
         let bare = resolvesBarePaths && !normalized.contains(":") && !normalized.hasPrefix("#")
         guard let target = fileTarget(of: normalized) ?? (bare ? fileTarget(of: "./" + normalized) : nil) else { return nil }
 

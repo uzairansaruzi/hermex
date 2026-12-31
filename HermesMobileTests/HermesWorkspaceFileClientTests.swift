@@ -51,9 +51,10 @@ import XCTest
             case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string("local")])]))
             case "/api/fs/stat" where !hostHasStat:
                 return .json(404, .object(["detail": .string("No such API endpoint: /api/fs/stat")]))
-            case "/api/fs/stat" where Self.queryPath(request) == context.cwd + "/reports/ridge.html":
+            case "/api/fs/stat" where Self.queryPath(request) == context.cwd + "/reports/ridge.html",
+                 "/api/fs/read-text" where Self.queryPath(request) == context.cwd + "/reports/ridge.html":
                 return .json(200, .object(["size": .number(12)]))
-            case "/api/fs/stat": return .json(404, .object(["detail": .string("File not found")]))
+            case "/api/fs/stat", "/api/fs/read-text": return .json(404, .object(["detail": .string("File not found")]))
             case "/api/fs/list" where Self.queryPath(request) == context.cwd + "/reports":
                 return Self.listing(context.cwd + "/reports", [("ridge.html", false), ("broken-link.html", false), ("drafts", true)])
             case "/api/fs/list": return .json(200, .object(["entries": .array([]), "error": .string("ENOENT")]))
@@ -70,6 +71,8 @@ import XCTest
 
         hostHasStat = false
         try await client.confirmMention(report)
+        let brokenLink = try XCTUnwrap(WorkspaceFileMention(path: "reports/broken-link.html"))
+        await XCTAssertThrowsErrorAsync(try await client.confirmMention(brokenLink), BotArtifactFailure.unavailable)
 
         let reopened = Self.client(context: context) { request in
             switch request.url?.path {

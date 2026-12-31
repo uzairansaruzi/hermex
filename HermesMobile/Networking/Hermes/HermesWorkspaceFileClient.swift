@@ -60,8 +60,12 @@ struct HermesWorkspaceContext: Hashable, Sendable {
             throw BotArtifactFailure.unavailable
         }
         let path = try Self.hostPath(mention.path, in: context.cwd)
-        let reply = try await answer(.fsStat(path: path, profile: context.profile))
-        if reply.status == 404, (try? Self.json(reply.body))?.isMissingRoute == true { return }
+        var reply = try await answer(.fsStat(path: path, profile: context.profile))
+        if reply.status == 404, (try? Self.json(reply.body))?.isMissingRoute == true {
+            reply = try await answer(.fsReadText(path: path, profile: context.profile))
+            let isTooLargeToRead = reply.status == 413
+            if isTooLargeToRead { return }
+        }
         do { _ = try HermesConnection.accepted(reply) } catch is HermesRefusal { throw BotArtifactFailure.unavailable }
     }
 

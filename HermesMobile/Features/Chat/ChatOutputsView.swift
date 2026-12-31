@@ -296,9 +296,11 @@ struct ChatOutputsView: View {
     private func confirmsMention(on surface: FileMentionRequest.Surface) -> FileMentionConfirmation {
         FileMentionConfirmation(request: $mentionRequest, surface: surface) { request in
             guard let onMention, let mention = request.item.mention, isCurrent else { throw CancellationError() }
-            try await files.confirmMention(mention)
+            let confirmation: Result<Void, Error>
+            do { confirmation = .success(try await files.confirmMention(mention)) } catch { confirmation = .failure(error) }
             guard !Task.isCancelled, mentionRequest == request, isCurrent,
                   chat.attachmentLoadKey == request.generation else { throw CancellationError() }
+            try confirmation.get()
             onMention(mention)
         }
     }
