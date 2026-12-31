@@ -107,7 +107,7 @@ import XCTest
                 socket?.enqueue(#"{"type":"final","transcript":"streamed words","provider":"openai"}"#)
             }
         }
-        let factory = HermesTranscription.liveTranscriber(for: chat, connections: connections) { request, _ in
+        let factory = HermesTranscription.liveTranscriber(on: connections.connection(for: record, server: server), profile: "research") { request, _ in
             upgrades.append(request)
             return socket
         }
@@ -133,7 +133,7 @@ import XCTest
         let replayed = expectation(description: "Take reached the preview")
         preview.onSend = { if case .data(Data([7, 8])) = $0 { replayed.fulfill() } }
         var upgrades: [URLRequest] = []
-        let factory = HermesTranscription.liveTranscriber(for: chat, connections: connections) { request, _ in
+        let factory = HermesTranscription.liveTranscriber(on: connections.connection(for: record, server: server), profile: "research") { request, _ in
             upgrades.append(request)
             return upgrades.count == 1 ? live : preview
         }
@@ -158,7 +158,7 @@ import XCTest
         let socket = DictationTestSocket()
         let opened = expectation(description: "Dictation socket opened")
         var host: HermesConnection?
-        let factory = HermesTranscription.liveTranscriber(for: chat, connections: connections) { _, http in
+        let factory = HermesTranscription.liveTranscriber(on: connections.connection(for: record, server: server), profile: "research") { _, http in
             host = http
             opened.fulfill()
             return socket
@@ -176,14 +176,10 @@ import XCTest
         XCTAssertFalse(socket.sent.contains(.text(#"{"eos":true}"#)))
     }
 
-    private var chat: HermesSessionChat {
-        HermesSessionChat(server: server, connection: record,
-                          target: .session(profile: "research", key: "20261006_120000_abc123"))
-    }
-
     private func transcriber(_ script: @escaping (URLRequest) -> HermesHostFixture.Reply?) -> (ComposerTranscriber, HermesConnections) {
         let connections = HermesConnections(configuration: { HermesHostFixture.configuration(script) })
-        return (HermesTranscription.transcriber(for: chat, connections: connections), connections)
+        return (HermesTranscription.transcriber(on: connections.connection(for: record, server: server),
+                                                profile: "research"), connections)
     }
 }
 

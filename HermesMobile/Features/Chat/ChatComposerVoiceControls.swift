@@ -106,9 +106,11 @@ struct ComposerFailedTakeStrip: View {
         VStack(spacing: 6) {
             Divider()
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    status
-                    HStack(spacing: 2) { actions }.fixedSize()
+                if !dynamicTypeSize.isAccessibilitySize {
+                    HStack(spacing: 4) {
+                        status
+                        HStack(spacing: 2) { actions }.fixedSize()
+                    }
                 }
                 VStack(alignment: .trailing, spacing: 4) {
                     status
