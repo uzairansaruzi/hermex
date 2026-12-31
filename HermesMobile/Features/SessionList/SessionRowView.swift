@@ -16,13 +16,14 @@ struct SessionRowView: View {
     var attentionState: SessionRowAttentionState?
     var isAttentionStale = false
     var searchExcerpt: SessionSearchExcerpt?
+    var isReport = false
     var reportPreview: String?
     var labelsArchived = false
     var profileTag: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            if isUnread && effectiveAttentionState == nil {
+            if isUnread && (isReport || effectiveAttentionState == nil) {
                 Circle()
                     .fill(Color.accentColor)
                     .frame(width: 10, height: 10)
@@ -91,19 +92,23 @@ struct SessionRowView: View {
         attentionState: SessionRowAttentionState? = nil,
         isAttentionStale: Bool = false,
         isUnread: Bool = false,
+        isReport: Bool = false,
         labelsArchived: Bool = false
     ) -> [String] {
         var labels: [String] = []
-
-        if let state = effectiveAttentionState(
+        let state = effectiveAttentionState(
             for: session,
             attentionState: attentionState,
             isViewingCachedData: isViewingCachedData
-        ) {
+        )
+
+        if let state {
             labels.append(isAttentionStale && attentionState != nil
                 ? String(localized: "Last known: \(state.accessibilityLabel)")
                 : state.accessibilityLabel)
-        } else if isUnread {
+        }
+
+        if isUnread && (isReport || state == nil) {
             labels.append(String(localized: "Unread"))
         }
 
@@ -186,7 +191,7 @@ struct SessionRowView: View {
 
     @ViewBuilder
     private var titleArea: some View {
-        if dynamicTypeSize.isAccessibilitySize || (effectiveAttentionState != nil && dynamicTypeSize >= .xxLarge) {
+        if dynamicTypeSize.isAccessibilitySize || (titleAttentionState != nil && dynamicTypeSize >= .xxLarge) {
             VStack(alignment: .leading, spacing: 3) {
                 titleAndPin
 
@@ -207,8 +212,8 @@ struct SessionRowView: View {
 
     @ViewBuilder
     private var trailingStatusSlot: some View {
-        if let effectiveAttentionState {
-            attentionStateText(effectiveAttentionState)
+        if let titleAttentionState {
+            attentionStateText(titleAttentionState)
         } else if Self.lastActivityDate(for: session) != nil {
             TimelineView(.everyMinute) { _ in
                 relativeDateText(Self.relativeDateLabel(for: session, now: .now) ?? "")
@@ -217,8 +222,12 @@ struct SessionRowView: View {
     }
 
     private var showsTrailingStatus: Bool {
-        effectiveAttentionState != nil || Self.lastActivityDate(for: session) != nil
+        titleAttentionState != nil || Self.lastActivityDate(for: session) != nil
     }
+
+    private var titleAttentionState: SessionRowAttentionState? { isReport ? nil : effectiveAttentionState }
+
+    private var reportAttentionState: SessionRowAttentionState? { isReport ? effectiveAttentionState : nil }
 
     private var effectiveAttentionState: SessionRowAttentionState? {
         Self.effectiveAttentionState(
@@ -296,6 +305,10 @@ struct SessionRowView: View {
 
         return HStack(alignment: isLarge ? .top : .firstTextBaseline, spacing: isLarge ? 8 : 7) {
             labels {
+                if let reportAttentionState {
+                    attentionStateText(reportAttentionState)
+                }
+
                 if let profileTag {
                     SessionRowBadge(title: profileTag, tint: Color(.appTextSecondary))
                         .lineLimit(1)
@@ -362,7 +375,7 @@ struct SessionRowView: View {
     }
 
     private var showsSupplementalContent: Bool {
-        metadataLabel != nil || showsStateBadges || profileTag != nil
+        metadataLabel != nil || showsStateBadges || profileTag != nil || reportAttentionState != nil
     }
 
     private var rowContentSpacing: CGFloat {
@@ -424,6 +437,7 @@ struct SessionRowView: View {
             attentionState: attentionState,
             isAttentionStale: isAttentionStale,
             isUnread: isUnread,
+            isReport: isReport,
             labelsArchived: labelsArchived
         ))
 

@@ -86,6 +86,11 @@ struct HermesReportList: Equatable {
         publish()
     }
 
+    func withdraw() {
+        clear()
+        if isOffered { isOffered = false }
+    }
+
     func read(_ profiles: [String], ask: (String) async throws -> BotJSON) async -> Bool {
         lists = lists.filter { profiles.contains($0.key) }
         var failed: [String] = []
@@ -104,8 +109,7 @@ struct HermesReportList: Equatable {
             } catch {
                 guard !Task.isCancelled else { return true }
                 if error as? BotFailure == .rejected(-32601) {
-                    clear()
-                    if isOffered { isOffered = false }
+                    withdraw()
                     return false
                 }
                 failed.append(profile)

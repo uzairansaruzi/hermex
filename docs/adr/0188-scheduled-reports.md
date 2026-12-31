@@ -8,13 +8,15 @@ A Task run is a `cron` Session whether or not Hermes delivered it to the user. O
 
 An item's `session_id` is the live end of a run that was continued or compressed, and it can lie outside the loaded Scheduled pages. `HermesReport.summary(loaded:)` therefore builds a row that opens without the loaded Session.
 
+An ordinary row swaps its unread dot and time for the working, approval or input badge. A report row (`SessionRowView.isReport`) keeps both and puts the badge beside the Profile, because the host can answer `running` and `unread` together and the list has to show when a report arrived.
+
 Lives in: `HermesMobile/Features/SessionList/HermesReportInbox.swift`, `HermesMobile/Features/SessionList/ScheduledReportsSection.swift`
 
 ## Ask for 200 and keep the host's count
 
 `inbox.list` has no offset and at 1.0.0 caps `limit` at 200, so the app asks for all it can get. `unread_count` may exceed the unread rows it returned: `HermesReportList` keeps the larger number, and marks that are still being written only add to it or subtract from it. Counting rows instead would hide reports the host still holds.
 
-Reports are read only while Scheduled is on screen, one request per Profile. A Profile that fails keeps its last reports and gets its own Retry row, so it can't empty the others or look like an empty Inbox. `-32601` hides the filter strip and isn't asked again until the socket reconnects.
+The full Inbox is read only while Scheduled is on screen, one request per Profile. The lookup described below is the only other read. A Profile that fails keeps its last reports and gets its own Retry row, so it can't empty the others or look like an empty Inbox. `-32601` hides the filter strip, drops the reports already read and isn't asked again until the socket reconnects.
 
 Lives in: `HermesMobile/Features/SessionList/HermesReportInbox.swift`, `HermesMobile/Features/SessionList/SessionListViewModel.swift`
 
@@ -35,5 +37,7 @@ Only a list read that started after the return may answer it (`hermesReturnedFro
 The Scheduled total adds continued runs from the ordinary list to the host's `cron` total. Without them, replying to the only run would hide Scheduled, and with it the way to Delivered and Unread.
 
 Only loaded rows are counted, so every run of a Profile can be replied to and lie past the loaded pages. Only then, with a Scheduled total of 0 and more ordinary pages to load, `lookForUnlistedReports` asks `inbox.list` whether the Profile has any report, one Profile at a time and stopping at the first that does. A report shows Scheduled without a count. `limit` 1 saves only the size of the reply, because the host builds its whole window of 200 either way, so the answer is kept for as long as the list lives: later list reads, reconnects and Profile switches reuse it. "None" is forgotten when that Profile lists a run again or the user pulls to refresh, and opening Scheduled replaces the answer with what the Inbox says. A failed lookup isn't an answer: it is tried again after a reconnect or a pull to refresh, not on every list read. Nothing is asked while Scheduled is turned off in Settings. A Profile whose only reports were archived, with no more pages to load, isn't asked either: the runs are under Archived, and asking would cost every Profile without Tasks a lookup.
+
+Session and Inbox unread can differ for a run that was replied to: new turns make the Session unread, but the Inbox counts it only after an explicit mark-unread. So an Inbox answer never overwrites a Session row.
 
 Lives in: `HermesMobile/Features/SessionList/SessionListViewModel.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`, `HermesMobile/Networking/Hermes/HermesSessionPage.swift`

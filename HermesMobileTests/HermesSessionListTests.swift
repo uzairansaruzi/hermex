@@ -222,6 +222,34 @@ import Observation
         XCTAssertTrue(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).showsDisclosure(isSearchActive: false))
     }
 
+    func testALookupThatFindsNoInboxDropsTheReportsAndFiltersAlreadyShown() async {
+        let wire = HermesSessionListWire()
+        for profile in ["default", "research"] {
+            wire.pages[profile] = [0: HermesSessionPage(rows: (0..<100).map { HermesSessionRow(id: "\(profile)-\($0)") })]
+        }
+        wire.inbox["default"] = [.init(key: "run", deliveredAt: 1)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        list.reports.isShowing = true
+        await list.refreshReports()
+        XCTAssertTrue(list.reports.isOffered)
+
+        list.reports.isShowing = false
+        wire.lacksInbox = true
+        await list.selectHermesProfile("research")
+
+        await waitUntil("the lookup withdrew the reports") { !list.reports.isOffered }
+        XCTAssertTrue(list.reports.reports.isEmpty)
+    }
+
+    func testARunningReportIsStillAnnouncedAsUnread() {
+        let labels = SessionRowView.accessibilityStateLabels(
+            for: SessionSummary(sessionId: "run"), isViewingCachedData: false, attentionState: .working, isUnread: true, isReport: true
+        )
+        XCTAssertEqual(labels, ["Working", "Unread"])
+    }
+
     func testReportsPastTheLoadedPagesKeepScheduledReachableWithoutRepeatedLookups() async {
         let wire = HermesSessionListWire()
         for profile in ["default", "research"] {

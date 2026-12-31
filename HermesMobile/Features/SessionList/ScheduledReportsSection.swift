@@ -78,7 +78,7 @@ private struct ScheduledReportRow: View {
                 session: session, showsMessageCount: false, showsWorkspace: false, isUnread: isUnread,
                 attentionState: viewModel.attentionState(for: session) ?? (report.isRunning ? .working : nil),
                 isAttentionStale: viewModel.attentionStatesAreStale,
-                reportPreview: report.preview, profileTag: report.id.profile
+                isReport: true, reportPreview: report.preview, profileTag: report.id.profile
             )
         }
         .buttonStyle(.plain)

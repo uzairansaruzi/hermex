@@ -789,7 +789,7 @@ final class SessionListViewModel {
             let supported = await reports.read(profiles) { try await wire.call(.inboxList(profile: $0)) }
             guard let self, !Task.isCancelled, self.hermesWire === wire else { return }
             self.hermesReportsTask = nil
-            if !supported { self.hermesReadsReports = false }
+            if !supported { return self.noteMissingInbox() }
             for profile in profiles {
                 if let found = reports.hasReports(in: profile) { self.hermesHasReports[profile] = found }
             }
@@ -800,6 +800,12 @@ final class SessionListViewModel {
         hermesShowsScheduled = shows
         guard shows else { return stopReportLookup() }
         if hasReadHermes, let wire = hermesWire, wire !== hermesConnectingWire { lookForUnlistedReports(wire) }
+    }
+
+    private func noteMissingInbox() {
+        hermesReadsReports = false
+        hermesHasReports = [:]
+        reports.withdraw()
     }
 
     private func stopReportLookup() {
@@ -829,7 +835,7 @@ final class SessionListViewModel {
                     found = try !HermesReportList(reply, profile: profile).reports.isEmpty
                 } catch { supported = error as? BotFailure != .rejected(-32601) }
                 guard let self, !Task.isCancelled, self.hermesWire === wire else { return }
-                if !supported { self.hermesReadsReports = false; break }
+                if !supported { self.noteMissingInbox(); break }
                 if let found { self.hermesHasReports[profile] = found } else { self.hermesFailedLookups.insert(profile) }
                 if found == true { break }
             }
@@ -1968,6 +1974,7 @@ final class SessionListViewModel {
             guard serial == hermesReadSerial, hermesWire === wire else { return }
             if scheduled { applyHermesScheduled(scheduledPages) }
             applyHermes(ordinary ? pages : hermesPages)
+            lookForUnlistedReports(wire)
             startHermesStatusRead(wire)
         } catch {
             guard serial == hermesReadSerial, hermesWire === wire, !Task.isCancelled else { return }
