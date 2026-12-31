@@ -723,7 +723,7 @@ import UIKit
     private func showProvenStatuses(_ items: [BotJSON]) {
         let owners = BotLiveStatus.ownersByKey(in: profiles)
         hasUnprovenWaits = !runtimeOwners.unproven(items, owners: owners).isEmpty
-        setLiveStatuses(BotLiveStatus.statuses(runtimeOwners.hidingUnproven(items, owners: owners), profiles: profiles))
+        setLiveStatuses(BotLiveStatus.statuses(runtimeOwners.keepingProved(items, owners: owners), profiles: profiles))
     }
 
     private static func roster(_ rows: [BotJSON]) -> [BotProfile] {

@@ -967,15 +967,25 @@ extension SessionListViewModel {
         let wire = HermesSessionListWire()
         wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
         wire.active = [live("twin", "waiting")]
+        wire.heldRows = owned("twin", by: "default")
         let list = makeList(wire, profile: "research")
         defer { list.closeHermes() }
+        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
         await list.openHermes()
+        await waitUntil("the check parked") { wire.rowReads.count == 1 }
+        wire.holdsActive = true
+        await list.openHermes()
+        await waitUntil("a refresh cut it short") { activeReads() == 2 }
+        wire.heldRows = []
+        wire.releaseRows()
+        for _ in 0..<10 { await Task.yield() }
+        wire.holdsActive = false
+        wire.release()
         await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
 
         wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "added": [0: page([HermesSessionRow(id: "twin")])]]
         wire.profiles = ["default", "added"]
         _ = await list.readHostProfiles()
-        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
         for profile in wire.profiles {
             let reads = activeReads()
             await list.selectHermesProfile(profile)
@@ -2315,6 +2325,7 @@ extension SessionListViewModel {
     private(set) var changes: [HermesSessionChange] = []
     private(set) var requested: [(method: String, profile: String?)] = []
     @ObservationIgnored private var held: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var parkedRows: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldPages: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored private var heldProjects: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldSetup: [CheckedContinuation<Void, Never>] = []
@@ -2342,7 +2353,7 @@ extension SessionListViewModel {
 
     override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         rowReads.append(HermesSessionOwner(profile: profile, key: key))
-        if heldRows.contains(.init(profile: profile, key: key)) { await withCheckedContinuation { held.append($0) } }
+        if heldRows.contains(.init(profile: profile, key: key)) { await withCheckedContinuation { parkedRows.append($0) } }
         if failingRows.contains(profile) { throw BotFailure.rejected(500) }
         if let reply = rowReplies[profile] { return reply }
         let isStored = pages[profile]?.values.contains { $0.rows.contains { $0.id == key } } == true
@@ -2467,6 +2478,13 @@ extension SessionListViewModel {
         for continuation in pages.values { continuation.resume() }
         let waiting = held
         held = []
+        for continuation in waiting { continuation.resume() }
+        releaseRows()
+    }
+
+    func releaseRows() {
+        let waiting = parkedRows
+        parkedRows = []
         for continuation in waiting { continuation.resume() }
     }
 

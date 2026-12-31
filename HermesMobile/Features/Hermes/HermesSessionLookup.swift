@@ -140,10 +140,12 @@ enum HermesSessionLinkOutcome: Equatable {
         provedProfiles = provedProfiles.filter { live.contains($0.key) }
     }
 
-    func hidingUnproven(_ items: [BotJSON], owners: [String: HermesSessionOwner]) -> [BotJSON] {
+    func keepingProved(_ items: [BotJSON], owners: [String: HermesSessionOwner]) -> [BotJSON] {
         items.filter { item in
             guard let wait = Self.wait(item, owners: owners) else { return true }
-            return isProved(wait.runtime, of: wait.owner)
+            guard let runtime = wait.runtime, isProved(runtime, of: wait.owner) else { return false }
+            provedProfiles[runtime] = wait.owner.profile
+            return true
         }
     }
 
@@ -190,7 +192,6 @@ enum HermesSessionLinkOutcome: Equatable {
             guard await isAbsent(lookup, on: wire) else { return }
             for runtime in runtimes { ruledOutProfiles[runtime, default: []].insert(profile) }
         }
-        guard !Task.isCancelled else { return }
         for runtime in runtimes where isProved(runtime, of: owner) { provedProfiles[runtime] = owner.profile }
     }
 

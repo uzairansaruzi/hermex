@@ -215,7 +215,7 @@ import Foundation
     func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         let (data, status) = try await reply(.sessionRow(key: key, profile: profile))
         let body = try? JSONDecoder().decode(BotJSON.self, from: data)
-        if status == 404 && body?.isMissingSession == true || status == 503 && body?.isUninitializedSessionStore == true { return nil }
+        if status == 404 && body?.isMissingSession(in: profile) == true || status == 503 && body?.isUninitializedSessionStore == true { return nil }
         guard status == 200 else { throw BotFailure.rejected(status) }
         guard let body, body.fields != nil else { throw BotFailure.unsupported }
         return body

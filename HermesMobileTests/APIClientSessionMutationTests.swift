@@ -220,6 +220,8 @@ final class APIClientSessionMutationTests: APIClientTestCase {
             case "/api/sessions/unused":
                 return .json(503, .object(["detail": .string("Session store is not initialized. Start this profile's gateway to initialize it.")]))
             case "/api/sessions/unrouted": return .json(404, .object(["detail": .string("No such API endpoint: /api/sessions/unrouted")]))
+            case "/api/sessions/deleted": return .json(404, .object(["detail": .string("Profile 'research' does not exist.")]))
+            case "/api/sessions/crossed": return .json(404, .object(["detail": .string("Profile 'other' does not exist.")]))
             case "/api/sessions/proxied": return .json(404, .object(["detail": .string("Not Found")]))
             case "/api/sessions/corrupt": return .json(503, .object(["detail": .string("Session store is corrupt")]))
             default: return nil
@@ -230,11 +232,13 @@ final class APIClientSessionMutationTests: APIClientTestCase {
         let gone = try await client.sessionRow(key: "gone", profile: "research")
 
         let unused = try await client.sessionRow(key: "unused", profile: "research")
+        let deleted = try await client.sessionRow(key: "deleted", profile: "Research")
 
         XCTAssertEqual(read, row)
         XCTAssertNil(gone)
         XCTAssertNil(unused, "a Profile never used has no sessions")
-        for (key, status) in [("corrupt", 503), ("unrouted", 404), ("proxied", 404)] {
+        XCTAssertNil(deleted, "the host names Profiles in lowercase")
+        for (key, status) in [("corrupt", 503), ("unrouted", 404), ("proxied", 404), ("crossed", 404)] {
             do {
                 _ = try await client.sessionRow(key: key, profile: "research")
                 XCTFail("The host couldn't say")
