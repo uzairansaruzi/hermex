@@ -194,6 +194,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesPages = HermesProfilePages.ordinary
     @ObservationIgnored private var hermesScheduledPages = HermesProfilePages.scheduled
     @ObservationIgnored private var hermesHeldRows: [SessionSummary] = []
+    @ObservationIgnored private var hermesSharedKeys: Set<String> = []
     @ObservationIgnored private var hermesReadSerial = 0
     @ObservationIgnored private var hermesPagesSerial = 0
     @ObservationIgnored private var hermesProjectsSerial = 0
@@ -2526,9 +2527,12 @@ final class SessionListViewModel {
         let listed = Set(sessions.compactMap(hermesOwner))
         if let profile { return Dictionary(uniqueKeysWithValues: listed.filter { $0.profile == profile }.map { ($0.key, $0) }) }
         let known = listed.union(hermesPages.fetchedOwners).union(hermesScheduledPages.fetchedOwners)
-        return Dictionary(grouping: known, by: \.key).compactMapValues { owners in
-            owners.count == 1 ? owners.first.flatMap { listed.contains($0) ? $0 : nil } : nil
-        }
+        let byKey = Dictionary(grouping: known, by: \.key)
+        let listsEveryOwner = hermesShowsAllProfiles && !hermesPages.hasMore && !hermesScheduledPages.hasMore
+            && Set(known.map(\.profile)).isSuperset(of: hermesListedProfiles)
+        if listsEveryOwner { hermesSharedKeys = [] }
+        hermesSharedKeys.formUnion(byKey.filter { $0.value.count > 1 }.keys)
+        return byKey.compactMapValues(\.first).filter { listed.contains($0.value) && !hermesSharedKeys.contains($0.key) }
     }
 
     private func startHermesRosterRead(_ wire: any BotTransport, after delay: Duration? = nil) {
