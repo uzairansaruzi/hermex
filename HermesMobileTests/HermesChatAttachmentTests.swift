@@ -468,28 +468,54 @@ import UIKit
         XCTAssertEqual(chat.model.followUp?.text, followUp.text)
     }
 
-    func testAnAnswerThatArrivesDuringTheHistoryReadIsNotRepeated() async throws {
-        let chat = await openChat(history: missedQuestions)
-        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
-        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
-        chat.model.beginFollowUp(followUp)
+    func testAnAnswerThatArrivesWhileSendingIsNotRepeated() async throws {
+        for path in ["/api/sessions/tip/messages", "/api/git/review/rev-parse"] {
+            let chat = await openChat(history: missedQuestions)
+            chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
+            let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+            let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+            chat.model.beginFollowUp(followUp)
 
-        let before = missedQuestions, after = missedQuestions + [historyRow(5, "user", followUp.text), historyRow(6, "assistant", "Done.")]
-        let turn = [event(1, "message.start"), event(2, "message.complete", ["status": .string("complete")]),
-                    event(3, "session.info", ["running": .bool(false)])]
-        let isFirstRead = OSAllocatedUnfairLock(initialState: true)
-        _ = HermesHostFixture.configuration { request in
-            guard request.url?.path == "/api/sessions/tip/messages" else { return nil }
-            guard isFirstRead.withLock({ first in defer { first = false }; return first }) else {
-                return .json(200, .object(["messages": .array(after)]))
+            let before = missedQuestions, after = missedQuestions + [historyRow(5, "user", followUp.text), historyRow(6, "assistant", "Done.")]
+            let turn = [event(2, "message.start"), event(3, "message.complete", ["status": .string("complete")]),
+                        event(4, "session.info", ["running": .bool(false)])]
+            let isAnswered = OSAllocatedUnfairLock(initialState: false)
+            _ = HermesHostFixture.configuration { request in
+                let wasAnswered = isAnswered.withLock { answered in
+                    defer { if request.url?.path == path { answered = true } }
+                    return answered
+                }
+                if request.url?.path == path, !wasAnswered {
+                    DispatchQueue.main.sync { MainActor.assumeIsolated { turn.forEach { chat.receive($0) } } }
+                }
+                return request.url?.path == "/api/sessions/tip/messages"
+                    ? .json(200, .object(["messages": .array(wasAnswered ? after : before)]))
+                    : HermesGitHost.repositoryReply(request, root: "/work/app")
             }
-            DispatchQueue.main.sync { MainActor.assumeIsolated { turn.forEach { chat.receive($0) } } }
-            return .json(200, .object(["messages": .array(before)]))
+            let accepted = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertFalse(accepted, path)
+            XCTAssertTrue(isAnswered.withLock { $0 }, path)
+            XCTAssertEqual(chat.writes("prompt.submit"), [], path)
+            XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"], path)
         }
-        let accepted = await chat.model.sendFollowUp(followUp.id)
-        XCTAssertFalse(accepted)
-        XCTAssertEqual(chat.writes("prompt.submit"), [])
-        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
+    }
+
+    func testAnotherFileIsNotProofOfDelivery() async throws {
+        for (file, isDelivered) in [("two.txt", false), ("one.txt", true)] {
+            let chat = await openChat(history: missedQuestions)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
+            let followUp = ChatFollowUp(answering: try XCTUnwrap(chat.model.openMissedQuestions.first), choice: "Frankfurt")
+            chat.model.beginFollowUp(followUp)
+            chat.model.editFollowUp(followUp.id, text: "@file:one.txt")
+            _ = await chat.model.sendFollowUp(followUp.id)
+            serveHistory(missedQuestions + [historyRow(5, "user", "@file:\(file)")])
+            chat.turn.engine.suspend()
+            await chat.turn.activate()
+            let resent = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertFalse(resent, file)
+            XCTAssertEqual(chat.model.followUp?.text, isDelivered ? nil : "@file:one.txt", file)
+            XCTAssertEqual(chat.writes("prompt.submit").count, 1, file)
+        }
     }
 
     func testALateDeliveryNeverClosesALaterAnswerWithTheSameWords() async throws {
@@ -602,6 +628,7 @@ import UIKit
         chat.model.askForNewApproval()
         let followUp = try XCTUnwrap(chat.model.followUp)
         chat.receive(event(2, "request.cancel", ["id": .string("srq-a2"), "method": .string("approval"), "reason": .string("resolved")]))
+        XCTAssertFalse(chat.model.offersNewApproval)
         let accepted = await chat.model.sendFollowUp(followUp.id)
         XCTAssertFalse(accepted)
         XCTAssertEqual(chat.writes("prompt.submit"), [])

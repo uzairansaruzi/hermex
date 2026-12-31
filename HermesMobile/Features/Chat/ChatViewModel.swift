@@ -3439,7 +3439,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     var offersNewApproval: Bool {
-        guard let promptsAfterExpiredApproval, case .approval(_, let mark)? = expiredApproval else { return false }
+        guard let promptsAfterExpiredApproval, case .approval(let requestsSeen, let mark)? = expiredApproval,
+              hermesRequests?.approvalsSeen == requestsSeen else { return false }
         return promptsAfterExpiredApproval + queuedPromptTexts == mark.laterPrompts
     }
 
@@ -3493,7 +3494,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return false
         }
         followUp?.isSending = true
-        guard await hasCurrentHistory(for: sent, on: hermesTurn) else {
+        guard let read = await readCurrentHistory(for: sent, on: hermesTurn) else {
             guard followUp?.id == id else { return false }
             followUp?.isSending = false
             sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
@@ -3507,17 +3508,19 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return false
         }
         let attempt = lostSendMark(for: sent)
-        var wasStillOpen = true
+        var wasStillOpen = true, readIsCurrent = true
         let accepted = await submitHermesPrompt(
             sent.text, mode: .send, to: hermesTurn, sendsStagedFiles: false,
             mayDispatch: { [weak self] promptID in
+                readIsCurrent = hermesTurn.turnMark == read
                 wasStillOpen = self?.mayStillSend(id, excluding: promptID) == true
-                return wasStillOpen
+                return wasStillOpen && readIsCurrent
             }
         ) == .started
         if !accepted, isHermesSubmissionUncertain { lostFollowUpSend = attempt }
         guard followUp?.id == id else { return accepted }
         followUp?.isSending = false
+        guard readIsCurrent else { return await sendFollowUp(id) }
         if accepted {
             if followUp?.text == sent.text { followUp = nil }
         } else if !wasStillOpen {
@@ -3526,14 +3529,16 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return accepted
     }
 
-    private func hasCurrentHistory(for sent: ChatFollowUp, on hermesTurn: HermesChatTurnCoordinator) async -> Bool {
-        guard (try? await hermesTurn.refreshSettledHistory()) != nil else { return false }
-        guard let lost = lostFollowUpSend else { return true }
+    private func readCurrentHistory(
+        for sent: ChatFollowUp, on hermesTurn: HermesChatTurnCoordinator
+    ) async -> HermesChatTurnCoordinator.TurnMark? {
+        guard let read = try? await hermesTurn.refreshSettledHistory() else { return nil }
+        guard let lost = lostFollowUpSend else { return read }
         let isDelivered = wasDelivered(lost)
         lostFollowUpSend = nil
         if isDelivered, let followUp, followUp.id == sent.id, lost.followUpID == sent.id,
            followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text { self.followUp = nil }
-        return true
+        return read
     }
 
     private func mayStillSend(_ id: UUID, excluding promptID: String?) -> Bool {
@@ -3573,7 +3578,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             followUpID: sent.id,
             text: text,
             lastRowID: lastRowID,
-            unsavedCopies: messages.count { $0.rowID == nil && $0.sentPromptText == ChatMessage.sentPromptText(in: text) },
+            unsavedCopies: messages.count { $0.rowID == nil && $0.isSentPrompt(text) },
             queuedIDs: Set(hermesTurn?.queuedPrompts.map(\.id) ?? [])
         )
     }
@@ -3585,10 +3590,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     private func wasDelivered(_ lost: ChatFollowUp.LostSend) -> Bool {
-        let text = ChatMessage.sentPromptText(in: lost.text)
         let saved = messages.reversed().prefix { ($0.rowID ?? .max) > lost.lastRowID }
-            .count { $0.rowID != nil && $0.sentPromptText == text }
-        let isQueued = hermesTurn?.queuedPrompts.contains { !lost.queuedIDs.contains($0.id) && ChatMessage.sentPromptText(in: $0.text) == text } == true
+            .count { $0.rowID != nil && $0.isSentPrompt(lost.text) }
+        let isQueued = hermesTurn?.queuedPrompts.contains { !lost.queuedIDs.contains($0.id) && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text } == true
         return saved > lost.unsavedCopies || isQueued
     }
 

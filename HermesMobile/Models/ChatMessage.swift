@@ -140,6 +140,15 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    func isSentPrompt(_ prompt: String) -> Bool {
+        sentPromptText == Self.sentPromptText(in: prompt)
+            && Self.referencedPaths(in: attachmentSource ?? content ?? "") == Self.referencedPaths(in: prompt)
+    }
+
+    static func referencedPaths(in content: String) -> [String] {
+        MessageAttachment.hermesReferences(in: content).attachments.compactMap(\.path)
+    }
+
     static func strippedSteerText(from content: String?) -> String? {
         guard let content else { return nil }
         let lines = content
