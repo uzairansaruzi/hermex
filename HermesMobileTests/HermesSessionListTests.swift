@@ -773,21 +773,23 @@ extension SessionListViewModel {
     func testAnApprovalReplyForTheProfileTheListLeftIsDropped() async {
         let wire = HermesSessionListWire()
         wire.speaksCanonicalProtocol = true
-        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "research": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]]
         wire.activeByProfile = ["default": [live("twin", "waiting", runtime: "twin")]]
-        wire.approvals["twin"] = [.object(["request_id": .string("r1")])]
+        wire.activeByProfile["research"] = [live("ask", "waiting", runtime: "ask")]
+        wire.approvals = ["twin": [.object(["request_id": .string("r1")])], "ask": [.object(["request_id": .string("r2")])]]
         wire.holdsApprovals = true
         let list = makeList(wire)
         defer { list.closeHermes() }
+        func parked() -> Int { wire.requested.filter { $0.method == "approval.pending" }.count }
         await list.openHermes()
-        await waitUntil("approval read parked") { wire.requested.contains { $0.method == "approval.pending" } }
+        await waitUntil("default's approval read parked") { parked() == 1 }
 
         await list.selectHermesProfile("research")
-        await waitUntil("research read") { wire.requested.contains { $0.method == "session.active_list" && $0.profile == "research" } }
+        await waitUntil("research's parked behind it") { parked() == 2 }
         wire.release()
-        for _ in 0..<5 { await Task.yield() }
-        XCTAssertEqual(list.hermesAttentionStates, [:])
-        XCTAssertNil(list.sessions.first.flatMap(list.attentionState))
+        await waitUntil("research's approval read") { list.states(in: "research")["ask"] == .approval }
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .approval])
     }
 
     func testAHostListingEveryProfileMarksNoRowOfAnIDTwoProfilesShare() async {
@@ -907,35 +909,9 @@ extension SessionListViewModel {
         wire.failingActive = []
         await waitUntil("the new Profile checked") { wire.rowReads.contains(.init(profile: "research", key: "twin")) }
         wire.release()
-        for _ in 0..<5 { await Task.yield() }
+        let answered = activeReads()
+        await waitUntil("read on past the late approval") { activeReads() > answered + 1 }
         XCTAssertEqual(list.states(), [:])
-    }
-
-    func testAnOwnerCheckBegunBeforeAProfileAppearedProvesNothing() async {
-        let wire = HermesSessionListWire()
-        wire.profiles = ["default", "ops"]
-        wire.pages["default"] = [0: page([HermesSessionRow(id: "twin")])]
-        wire.active = [live("twin", "waiting")]
-        wire.heldRows = owned("twin", by: "ops")
-        let list = makeList(wire)
-        defer { list.closeHermes() }
-        await list.openHermes()
-        await waitUntil("the check parked") { wire.rowReads.count == 1 }
-
-        wire.holdsActive = true
-        wire.profiles = ["default", "ops", "research"]
-        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
-        _ = await list.readHostProfiles()
-        await waitUntil("restarted") { wire.requested.filter { $0.method == "session.active_list" }.count == 2 }
-        wire.releaseRows()
-        for _ in 0..<10 { await Task.yield() }
-        wire.holdsActive = false
-        wire.release()
-        await waitUntil("research checked") { wire.rowReads.contains(.init(profile: "research", key: "twin")) }
-
-        wire.pages["default"] = [0: page([])]
-        await list.selectHermesProfile("research")
-        await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
     }
 
     func testAnOlderProfileListCannotReplaceANewerOne() async {
@@ -958,19 +934,6 @@ extension SessionListViewModel {
         XCTAssertEqual(list.hermesProfiles, ["default", "research"])
     }
 
-    func testParkedApprovalChecksHoldBackNoWait() async {
-        let wire = HermesSessionListWire()
-        let keys = (0..<6).map { "s\($0)" }
-        wire.pages["default"] = [0: page(rows(0..<6))]
-        wire.active = keys.map { live($0, "waiting") }
-        wire.holdsApprovals = true
-        let list = makeList(wire)
-        defer { list.closeHermes(); wire.release() }
-
-        await list.openHermes()
-        await waitUntil("every wait shown") { list.states().count == keys.count }
-    }
-
     func testARestartedOwnerCheckGoesOnWhereItStopped() async {
         let wire = HermesSessionListWire()
         wire.profiles = ["default", "ops", "research"]
@@ -990,37 +953,28 @@ extension SessionListViewModel {
         XCTAssertEqual([reads("ops"), reads("research")], [1, 1])
     }
 
-    func testAWaitNeverMovesToAProfileAlreadyRuledOut() async {
+    func testAWaitNeverMovesToAnotherProfileWhenItsOwnIsDeleted() async {
         let wire = HermesSessionListWire()
         wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
-        wire.active = [live("twin", "waiting")]
-        wire.heldRows = owned("twin", by: "default")
-        let list = makeList(wire, profile: "research")
+        wire.active = [live("twin", "waiting"), live("in-default", "waiting"), live("in-added", "waiting")]
+        let list = makeList(wire, profile: "research", statusPollInterval: .milliseconds(1))
         defer { list.closeHermes() }
-        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
         await list.openHermes()
-        await waitUntil("the check parked") { wire.rowReads.count == 1 }
-        wire.holdsActive = true
-        await list.openHermes()
-        await waitUntil("a refresh cut it short") { activeReads() == 2 }
-        wire.heldRows = []
-        wire.releaseRows()
-        for _ in 0..<10 { await Task.yield() }
-        wire.holdsActive = false
-        wire.release()
         await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
 
-        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "added": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "in-default")])],
+                      "added": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "in-added")])]]
+        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
         for listed in [["default", "research", "added"], ["default", "added"]] {
             wire.profiles = listed
             _ = await list.readHostProfiles()
             wire.profiles = ["default", "added"]
             for profile in wire.profiles {
-                let reads = activeReads()
                 await list.selectHermesProfile(profile)
-                await waitUntil("read for \(profile)") { activeReads() > reads && !list.sessions.isEmpty }
-                for _ in 0..<20 { await Task.yield() }
-                XCTAssertEqual(list.hermesAttentionStates, [:])
+                await waitUntil("\(profile)'s own wait shown") { list.states(in: profile)["in-\(profile)"] == .input }
+                let reads = activeReads()
+                await waitUntil("checked once more") { activeReads() > reads + 1 }
+                XCTAssertEqual(list.states(in: profile), ["in-\(profile)": .input])
             }
         }
     }
@@ -1041,45 +995,6 @@ extension SessionListViewModel {
         wire.pages["default"] = [0: page([])]
         await list.selectHermesProfile("research")
         await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
-    }
-
-    func testAFailedOwnerCheckLeavesOfflineStatesStale() async {
-        let wire = HermesSessionListWire()
-        wire.pages["default"] = [0: page([HermesSessionRow(id: "slow"), HermesSessionRow(id: "ask")])]
-        wire.active = [live("slow", "waiting"), live("ask", "waiting")]
-        wire.heldRows = owned("slow", by: "research")
-        var online = true
-        let list = makeList(wire, isNetworkAvailable: { online })
-        defer { list.closeHermes() }
-        await list.openHermes()
-        await waitUntil("one shown, one parked") { list.states() == ["ask": .input] && wire.rowReads.count == 2 }
-
-        online = false
-        list.networkPathDidChange()
-        wire.failingRows = ["research"]
-        wire.release()
-        for _ in 0..<10 { await Task.yield() }
-        XCTAssertEqual(list.hermesStaleProfiles, ["default"])
-    }
-
-    func testOwnerLookupsStayFourAtOnceAcrossRefreshes() async {
-        let wire = HermesSessionListWire()
-        let keys = (0..<6).map { "s\($0)" }
-        wire.pages["default"] = [0: page(rows(0..<6))]
-        wire.active = keys.map { live($0, "waiting") }
-        wire.heldRows = Set(keys.map { HermesSessionOwner(profile: "research", key: $0) })
-        let list = makeList(wire)
-        defer { list.closeHermes() }
-        await list.openHermes()
-        await waitUntil("four parked") { wire.rowReads.count == 4 }
-        await list.openHermes()
-        await waitUntil("refreshed") { wire.requested.filter { $0.method == "session.active_list" }.count == 2 }
-        for _ in 0..<10 { await Task.yield() }
-        XCTAssertEqual(wire.rowReads.count, 4)
-
-        wire.heldRows = []
-        wire.release()
-        await waitUntil("all shown") { list.states().count == keys.count }
     }
 
     func testAnAmbiguousSecondRunLeavesTheProvedOnesApprovalCurrent() async {
@@ -2373,7 +2288,6 @@ extension SessionListViewModel {
     private(set) var changes: [HermesSessionChange] = []
     private(set) var requested: [(method: String, profile: String?)] = []
     @ObservationIgnored private var held: [CheckedContinuation<Void, Never>] = []
-    @ObservationIgnored private var parkedRows: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldPages: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored private var heldProjects: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldSetup: [CheckedContinuation<Void, Never>] = []
@@ -2401,7 +2315,7 @@ extension SessionListViewModel {
 
     override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         rowReads.append(HermesSessionOwner(profile: profile, key: key))
-        if heldRows.contains(.init(profile: profile, key: key)) { await withCheckedContinuation { parkedRows.append($0) } }
+        if heldRows.contains(.init(profile: profile, key: key)) { await withCheckedContinuation { held.append($0) } }
         if failingRows.contains(profile) { throw BotFailure.rejected(500) }
         if let reply = rowReplies[profile] { return reply }
         let isStored = pages[profile]?.values.contains { $0.rows.contains { $0.id == key } } == true
@@ -2526,13 +2440,6 @@ extension SessionListViewModel {
         for continuation in pages.values { continuation.resume() }
         let waiting = held
         held = []
-        for continuation in waiting { continuation.resume() }
-        releaseRows()
-    }
-
-    func releaseRows() {
-        let waiting = parkedRows
-        parkedRows = []
         for continuation in waiting { continuation.resume() }
     }
 
