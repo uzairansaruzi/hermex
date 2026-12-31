@@ -54,6 +54,10 @@ This Chat shows a file outside the workspace by its bare name, so that name coul
 
 This Chat downloads outputs by session and never lists the workspace, so nothing there proves the Profile's backend is local or that a file the transcript names still exists. The action appears once the backend is confirmed. Choosing it lists the file's folder (`confirmMention`) and leaves the draft alone unless that listing has the file, which applies the backend check and hidden-file rules Workspace rows get (#2168).
 
+The host lists a link by its own type, so a link to a folder or to nothing looks like a file there. `GET /api/fs/stat` then has to accept the path as a regular file. Releases before 1.0 lack that route, and on those the listing alone decides.
+
+The Files screen owns one pending mention for its rows and previews. Choosing another file, turning a gallery page, closing the preview or reconnecting drops it, so a late reply cannot reach the draft. A `file://` URL that names another host is not a local output, because its path could match an unrelated workspace file.
+
 Lives in: `HermesMobile/Features/Chat/ChatOutputs.swift`, `HermesMobile/Features/Chat/ChatOutputsView.swift`, `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
 
 ## Search workspace files on a client of its own

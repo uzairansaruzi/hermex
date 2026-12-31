@@ -45,11 +45,17 @@ import XCTest
 
     func testAMentionNeedsAFileTheLocalWorkspaceStillLists() async throws {
         let context = Self.context(terminalBackend: nil)
+        var hostHasStat = true
         let client = Self.client(context: context) { request in
             switch request.url?.path {
             case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string("local")])]))
+            case "/api/fs/stat" where !hostHasStat:
+                return .json(404, .object(["detail": .string("No such API endpoint: /api/fs/stat")]))
+            case "/api/fs/stat" where Self.queryPath(request) == context.cwd + "/reports/ridge.html":
+                return .json(200, .object(["size": .number(12)]))
+            case "/api/fs/stat": return .json(404, .object(["detail": .string("File not found")]))
             case "/api/fs/list" where Self.queryPath(request) == context.cwd + "/reports":
-                return Self.listing(context.cwd + "/reports", [("ridge.html", false), ("drafts", true)])
+                return Self.listing(context.cwd + "/reports", [("ridge.html", false), ("broken-link.html", false), ("drafts", true)])
             case "/api/fs/list": return .json(200, .object(["entries": .array([]), "error": .string("ENOENT")]))
             default: return nil
             }
@@ -57,10 +63,13 @@ import XCTest
         let report = try XCTUnwrap(WorkspaceFileMention(path: "reports/ridge.html"))
         try await client.confirmMention(report)
 
-        for path in ["reports/deleted.html", "reports/drafts", "gone/ridge.html"] {
+        for path in ["reports/deleted.html", "reports/broken-link.html", "reports/drafts", "gone/ridge.html"] {
             let mention = try XCTUnwrap(WorkspaceFileMention(path: path))
             await XCTAssertThrowsErrorAsync(try await client.confirmMention(mention), BotArtifactFailure.unavailable, path)
         }
+
+        hostHasStat = false
+        try await client.confirmMention(report)
 
         let reopened = Self.client(context: context) { request in
             switch request.url?.path {

@@ -33,7 +33,7 @@ struct ChatOutputsView: View {
     @State private var gallery: ImageLightboxGallery<ChatOutputs.Item>?
     @State private var openedFile: ChatOutputs.Item?
     @State private var mentionScope: String?
-    @State private var mentionedItem: ChatOutputs.Item?
+    @State private var mentionRequest: FileMentionRequest?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,9 +58,8 @@ struct ChatOutputsView: View {
             guard !Task.isCancelled else { return }
             mentionScope = allowed ? scope : nil
         }
-        .confirmsFileMention(Binding(isPresenting: $mentionedItem), of: mentionedItem?.id, perform: mentionedItem.flatMap { item in
-            mentionAction(for: item) { mentionedItem == item }
-        })
+        .modifier(confirmsMention(on: .list))
+        .onChange(of: chat.attachmentLoadKey) { mentionRequest = nil }
         .task(id: requestsEarlier) {
             guard requestsEarlier, isCurrent, !Task.isCancelled else { return }
             let loaded = await loadEarlier()
@@ -73,37 +72,41 @@ struct ChatOutputsView: View {
             pendingReveal = nil
         }
         .fullScreenCover(item: $gallery) { gallery in
-            ImageLightboxPager(gallery: gallery) { output, page in
+            ImageLightboxPager(gallery: gallery, onPageChange: { mentionRequest = nil }) { output, page in
                 TranscriptMediaImageLightbox(
                     server: files.context.server, files: files, item: output.preview, page: page,
-                    onMention: mentionAction(for: output) { self.gallery?.selectedID == output.id }
+                    onMention: mentionAction(for: output, on: .gallery)
                 )
             }
+            .modifier(confirmsMention(on: .gallery))
             .preserveNavigationOnResize()
         }
         .sheet(item: $openedFile) { output in
-            if output.reference.isVideoCandidate {
-                TranscriptMediaPreviewView(
-                    server: files.context.server, files: files, openMedia: { path in
+            Group {
+                if output.reference.isVideoCandidate {
+                    TranscriptMediaPreviewView(
+                        server: files.context.server, files: files, openMedia: { path in
+                            guard isCurrent else { throw BotFailure.stale }
+                            return try chat.hermesMediaFile(path: path)
+                        },
+                        item: output.preview,
+                        onMention: mentionAction(for: output, on: .file)
+                    )
+                    .preserveNavigationOnResize()
+                } else {
+                    BotArtifactPreview(reference: output.reference, onMention: mentionAction(for: output, on: .file), downloadOriginal: {
                         guard isCurrent else { throw BotFailure.stale }
-                        return try chat.hermesMediaFile(path: path)
-                    },
-                    item: output.preview,
-                    onMention: mentionAction(for: output) { openedFile == output }
-                )
-                .preserveNavigationOnResize()
-            } else {
-                BotArtifactPreview(reference: output.reference, onMention: mentionAction(for: output) { openedFile == output }, downloadOriginal: {
-                    guard isCurrent else { throw BotFailure.stale }
-                    let file = try await files.mediaExportFile(path: output.reference.rawReference, name: output.name)
-                    guard isCurrent else { throw CancellationError() }
-                    return file
-                }) {
-                    guard isCurrent else { throw BotFailure.stale }
-                    return try await files.mediaData(path: output.reference.rawReference)
+                        let file = try await files.mediaExportFile(path: output.reference.rawReference, name: output.name)
+                        guard isCurrent else { throw CancellationError() }
+                        return file
+                    }) {
+                        guard isCurrent else { throw BotFailure.stale }
+                        return try await files.mediaData(path: output.reference.rawReference)
+                    }
+                    .preserveNavigationOnResize()
                 }
-                .preserveNavigationOnResize()
             }
+            .modifier(confirmsMention(on: .file))
         }
     }
 
@@ -191,11 +194,8 @@ struct ChatOutputsView: View {
         .accessibilityLabel(Text(verbatim: item.displayPath))
         .accessibilityValue(Text(item.kind))
         .contextMenu {
-            if offersMention(item) {
-                Button("Mention in Chat", systemImage: "at") {
-                    pendingReveal = nil
-                    mentionedItem = item
-                }
+            if let mention = mentionAction(for: item, on: .list) {
+                Button("Mention in Chat", systemImage: "at", action: mention)
             }
             Button("Show in Chat", systemImage: "text.bubble") { revealOutput(at: item.id) }
         }
@@ -267,7 +267,7 @@ struct ChatOutputsView: View {
     private func open(_ item: ChatOutputs.Item) {
         guard isCurrent else { return }
         pendingReveal = nil
-        mentionedItem = nil
+        mentionRequest = nil
         if item.reference.opensInImageLightbox, let outputs = snapshot?.outputs {
             gallery = ImageLightboxGallery(tapped: item, siblings: outputs.images, isImage: \.reference.opensInImageLightbox)
         } else {
@@ -283,25 +283,29 @@ struct ChatOutputsView: View {
         onMention != nil && snapshot?.outputs.offersMention == true ? files.scope : nil
     }
 
-    private func offersMention(_ item: ChatOutputs.Item) -> Bool {
-        onMention != nil && item.mention != nil && isCurrent && mentionScope == files.scope
+    private func mentionAction(for item: ChatOutputs.Item, on surface: FileMentionRequest.Surface) -> (() -> Void)? {
+        guard onMention != nil, item.mention != nil, isCurrent, mentionScope == files.scope else { return nil }
+        return {
+            guard let generation = chat.attachmentLoadKey else { return }
+            pendingReveal = nil
+            guard mentionRequest?.item != item else { return }
+            mentionRequest = FileMentionRequest(item: item, surface: surface, generation: generation)
+        }
     }
 
-    private func mentionAction(
-        for item: ChatOutputs.Item, while isShowing: @escaping () -> Bool
-    ) -> (() async throws -> Void)? {
-        guard let onMention, let mention = item.mention, offersMention(item) else { return nil }
-        return {
-            guard isCurrent else { throw CancellationError() }
+    private func confirmsMention(on surface: FileMentionRequest.Surface) -> FileMentionConfirmation {
+        FileMentionConfirmation(request: $mentionRequest, surface: surface) { request in
+            guard let onMention, let mention = request.item.mention, isCurrent else { throw CancellationError() }
             try await files.confirmMention(mention)
-            guard !Task.isCancelled, isCurrent, isShowing() else { throw CancellationError() }
+            guard !Task.isCancelled, mentionRequest == request, isCurrent,
+                  chat.attachmentLoadKey == request.generation else { throw CancellationError() }
             onMention(mention)
         }
     }
 
     private func revealOutput(at path: String) {
         guard isCurrent else { return }
-        mentionedItem = nil
+        mentionRequest = nil
         guard let snapshot, snapshot.id == snapshotID, snapshot.id.streamingAssistantID == nil else {
             pendingReveal = path
             return
@@ -326,38 +330,36 @@ struct ChatOutputsView: View {
     }
 }
 
-extension View {
-    func confirmsFileMention(
-        _ isRequested: Binding<Bool>, of file: String? = nil, perform: (() async throws -> Void)?
-    ) -> some View {
-        modifier(FileMentionConfirmation(isRequested: isRequested, file: file, perform: perform))
-    }
+private struct FileMentionRequest: Equatable {
+    enum Surface { case list, gallery, file }
+
+    let id = UUID()
+    let item: ChatOutputs.Item
+    let surface: Surface
+    let generation: Int
 }
 
 private struct FileMentionConfirmation: ViewModifier {
-    private struct Request: Equatable {
-        let isActive: Bool
-        let file: String?
-    }
-
-    @Binding var isRequested: Bool
-    let file: String?
-    let perform: (() async throws -> Void)?
+    @Binding var request: FileMentionRequest?
+    let surface: FileMentionRequest.Surface
+    let confirm: (FileMentionRequest) async throws -> Void
     @State private var failure: String?
+
+    private var pending: FileMentionRequest? { request?.surface == surface ? request : nil }
 
     func body(content: Content) -> some View {
         content
-            .task(id: Request(isActive: isRequested, file: file)) {
-                guard isRequested else { return }
-                defer { if !Task.isCancelled { isRequested = false } }
+            .task(id: pending?.id) {
+                guard let pending else { return }
                 do {
-                    try await perform?()
+                    try await confirm(pending)
                 } catch {
-                    guard !Task.isCancelled, !(error is CancellationError) else { return }
-                    failure = error.localizedDescription
+                    guard request == pending else { return }
+                    if !(error is CancellationError) { failure = error.localizedDescription }
                 }
+                if request == pending { request = nil }
             }
-            .onDisappear { isRequested = false }
+            .onDisappear { if pending != nil { request = nil } }
             .messageAlert("Could Not Load File", message: $failure)
     }
 }

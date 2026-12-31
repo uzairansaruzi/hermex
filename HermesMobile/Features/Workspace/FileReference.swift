@@ -39,8 +39,12 @@ struct FileReference: Hashable, Identifiable {
         return ("/" + parts.joined(separator: "/"), display, isInWorkspace)
     }
 
+    static func isLocalFileHost(_ host: String?) -> Bool {
+        host?.nonEmpty.map { $0.lowercased() == "localhost" } ?? true
+    }
+
     static func localLinkPath(_ url: URL, workspaceRoot: String) -> String? {
-        guard url.host?.isEmpty != false || url.isFileURL && url.host == "localhost",
+        guard url.isFileURL ? isLocalFileHost(url.host) : url.host?.isEmpty != false,
               !url.hasDirectoryPath, !url.path().isEmpty else { return nil }
         return parse(url.absoluteString, workspaceRoot: workspaceRoot)?.path
             ?? absoluteMediaPath(url.absoluteString, workspaceRoot: workspaceRoot, resolvesBarePaths: true)
@@ -108,7 +112,8 @@ struct FileReference: Hashable, Identifiable {
             return fileTarget(of: String(destination.dropFirst("sandbox:".count)))
         }
         if destination.lowercased().hasPrefix("file:") {
-            guard let url = URL(string: destination), url.scheme?.lowercased() == "file" else { return nil }
+            guard let url = URL(string: destination), url.scheme?.lowercased() == "file",
+                  isLocalFileHost(url.host) else { return nil }
             let path = url.path(percentEncoded: false)
             guard path.hasPrefix("/") else { return nil }
             return Target(path: path, fragment: url.fragment(percentEncoded: false) ?? "")

@@ -20,11 +20,10 @@ extension ImageLightboxGallery where Item == TranscriptMediaPreviewItem {
 struct TranscriptMediaImageLightbox: View {
     private let item: TranscriptMediaPreviewItem
     private let page: ImageLightboxPage
-    private let onMention: (() async throws -> Void)?
+    private let onMention: (() -> Void)?
     @State private var viewModel: TranscriptMediaPreviewViewModel
     @State private var sharedFile: QuickLookTemporaryFile?
     @State private var isPreparingShare = false
-    @State private var isMentioning = false
     @State private var isSavingToPhotos = false
     @State private var saveConfirmationMessage: String?
     @State private var errorMessage: String?
@@ -34,7 +33,7 @@ struct TranscriptMediaImageLightbox: View {
         files: (any WorkspaceFileClient)?,
         item: TranscriptMediaPreviewItem,
         page: ImageLightboxPage,
-        onMention: (() async throws -> Void)? = nil
+        onMention: (() -> Void)? = nil
     ) {
         self.item = item
         self.page = page
@@ -57,12 +56,11 @@ struct TranscriptMediaImageLightbox: View {
             page: page,
             onRetry: { Task { await loadMedia(force: true) } }
         ) {
-            if onMention != nil, viewModel.previewImage != nil {
+            if let onMention, viewModel.previewImage != nil {
                 ImageLightboxActionButton(
                     systemImage: "at",
                     accessibilityLabel: String(localized: "Mention in Chat"),
-                    isDisabled: isMentioning,
-                    action: { isMentioning = true }
+                    action: onMention
                 )
             }
 
@@ -93,7 +91,6 @@ struct TranscriptMediaImageLightbox: View {
         }
         .messageAlert("Saved", message: $saveConfirmationMessage)
         .messageAlert("Media Action Failed", message: $errorMessage)
-        .confirmsFileMention($isMentioning, perform: onMention)
         .onDisappear {
             viewModel.cleanupTemporaryFiles()
         }

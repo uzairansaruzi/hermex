@@ -59,6 +59,10 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         } catch is WorkspaceFolderReadFailure {
             throw BotArtifactFailure.unavailable
         }
+        let path = try Self.hostPath(mention.path, in: context.cwd)
+        let reply = try await answer(.fsStat(path: path, profile: context.profile))
+        if reply.status == 404, (try? Self.json(reply.body))?.isMissingRoute == true { return }
+        do { _ = try HermesConnection.accepted(reply) } catch is HermesRefusal { throw BotArtifactFailure.unavailable }
     }
 
     private func workspacePath(_ path: String) async throws -> String {
@@ -154,10 +158,14 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         }
     }
 
-    private func send(_ rest: HermesREST) async throws -> Data {
+    private func answer(_ rest: HermesREST) async throws -> (body: Data, status: Int) {
         var request = try rest.request(base: http.connection.address)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let reply = try await http.answer(request)
+        return try await http.answer(request)
+    }
+
+    private func send(_ rest: HermesREST) async throws -> Data {
+        let reply = try await answer(rest)
         do { return try HermesConnection.accepted(reply) } catch let refusal as HermesRefusal {
             throw refusal.detail.contains(where: { $0 == "/" || $0 == "\\" }) ? BotArtifactFailure.unavailable : refusal
         }

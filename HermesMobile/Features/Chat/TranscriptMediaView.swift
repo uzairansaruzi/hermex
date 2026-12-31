@@ -654,14 +654,13 @@ struct TranscriptMediaImageCacheKey: Hashable {
 
 struct TranscriptMediaPreviewView: View {
     private let item: TranscriptMediaPreviewItem
-    private let onMention: (() async throws -> Void)?
+    private let onMention: (() -> Void)?
     @State private var viewModel: TranscriptMediaPreviewViewModel
     @State private var exportDocument = ExportedFileDocument(data: Data())
     @State private var exportContentType = UTType.data
     @State private var exportFilename = String(localized: "Hermes Media")
     @State private var isFileExporterPresented = false
     @State private var isExportingMedia = false
-    @State private var isMentioning = false
     @State private var sharedFile: QuickLookTemporaryFile?
     @State private var saveConfirmationMessage: String?
     @State private var errorMessage: String?
@@ -672,7 +671,7 @@ struct TranscriptMediaPreviewView: View {
         files: (any WorkspaceFileClient)?,
         openMedia: (@MainActor (String) throws -> HermesMediaFile)?,
         item: TranscriptMediaPreviewItem,
-        onMention: (() async throws -> Void)? = nil
+        onMention: (() -> Void)? = nil
     ) {
         self.item = item
         self.onMention = onMention
@@ -732,9 +731,8 @@ struct TranscriptMediaPreviewView: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if onMention != nil, viewModel.videoAsset != nil || viewModel.videoFileURL != nil {
-                        Button("Mention in Chat", systemImage: "at") { isMentioning = true }
-                            .disabled(isMentioning)
+                    if let onMention, viewModel.videoAsset != nil || viewModel.videoFileURL != nil {
+                        Button("Mention in Chat", systemImage: "at", action: onMention)
                     }
 
                     if viewModel.canSaveMediaToPhotos {
@@ -793,7 +791,6 @@ struct TranscriptMediaPreviewView: View {
             }
             .messageAlert("Saved", message: $saveConfirmationMessage)
             .messageAlert("Media Action Failed", message: $errorMessage)
-            .confirmsFileMention($isMentioning, perform: onMention)
             .onDisappear {
                 exportDocument.releaseFile()
                 viewModel.cleanupTemporaryFiles()
