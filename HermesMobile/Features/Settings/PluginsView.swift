@@ -10,10 +10,10 @@ struct PluginsView: View {
     private let connection: BotConnection
     private let server: URL
 
-    init(connection: BotConnection, server: URL) {
+    init(connection: BotConnection, server: URL, profile: String? = nil) {
         self.connection = connection
         self.server = server
-        _model = State(initialValue: PluginsModel(client: HermesPluginsClient(http: HermesConnections.shared.connection(for: connection, server: server))))
+        _model = State(initialValue: PluginsModel(client: HermesPluginsClient(http: HermesConnections.shared.connection(for: connection, server: server)), profile: profile))
     }
 
     var body: some View {

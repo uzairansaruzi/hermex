@@ -251,7 +251,7 @@ extension HermesCatalogEntry.Tier {
     }
 }
 
-private struct PluginWarningRow: View {
+struct PluginWarningRow: View {
     enum Level { case plain, strong, strongest }
 
     let level: Level

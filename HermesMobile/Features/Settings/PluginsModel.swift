@@ -115,7 +115,10 @@ final class PluginsModel {
     @ObservationIgnored private var changeSerial = 0
     @ObservationIgnored private var catalogLoad: Task<Void, Never>?
 
-    init(client: HermesPluginsClient) { self.client = client }
+    init(client: HermesPluginsClient, profile: String? = nil) {
+        self.client = client
+        self.profile = profile
+    }
 
     var plugins: [HermesPlugin] {
         if case .loaded(let plugins) = state { return plugins }

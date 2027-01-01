@@ -26,6 +26,7 @@
 		E1582000000000000000A013 /* PluginDiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A014 /* PluginDiscoverView.swift */; };
 		E1582000000000000000A015 /* PluginDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A016 /* PluginDetailView.swift */; };
 		E1582000000000000000A001 /* HermesPluginsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A002 /* HermesPluginsClient.swift */; };
+		E21970000000000000000A07 /* HermesAgentsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21970000000000000000A08 /* HermesAgentsClient.swift */; };
 		E1736000000000000000A001 /* HermesMCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1736000000000000000A002 /* HermesMCPServer.swift */; };
 		E1737000000000000000A001 /* HermesMCPSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1737000000000000000A002 /* HermesMCPSignIn.swift */; };
 		E1738000000000000000A001 /* HermesMessagingAccessClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1738000000000000000A002 /* HermesMessagingAccessClient.swift */; };
@@ -36,6 +37,7 @@
 		E1736000000000000000A005 /* MCPServersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1736000000000000000A006 /* MCPServersView.swift */; };
 		E1738000000000000000A005 /* MessagingAccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1738000000000000000A006 /* MessagingAccessView.swift */; };
 		E1582000000000000000A007 /* PluginsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1582000000000000000A008 /* PluginsModelTests.swift */; };
+		E21970000000000000000A09 /* AgentMarketModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21970000000000000000A0A /* AgentMarketModelTests.swift */; };
 		E1736000000000000000A007 /* HermesMCPHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1736000000000000000A008 /* HermesMCPHealthTests.swift */; };
 		E1737000000000000000A003 /* HermesMCPSignInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1737000000000000000A004 /* HermesMCPSignInTests.swift */; };
 		E1738000000000000000A007 /* MessagingAccessModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1738000000000000000A008 /* MessagingAccessModelTests.swift */; };
@@ -90,6 +92,9 @@
 		B48200000000000000000002 /* BotProfileAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B48200000000000000000001 /* BotProfileAppearance.swift */; };
 		B48200000000000000000012 /* BotExpressionPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B48200000000000000000011 /* BotExpressionPickerView.swift */; };
 		B48200000000000000000032 /* BotCreator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B48200000000000000000031 /* BotCreator.swift */; };
+		E21970000000000000000A05 /* AgentPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21970000000000000000A06 /* AgentPage.swift */; };
+		E21970000000000000000A03 /* AgentMarketView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21970000000000000000A04 /* AgentMarketView.swift */; };
+		E21970000000000000000A01 /* AgentMarketModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21970000000000000000A02 /* AgentMarketModel.swift */; };
 		B48200000000000000000034 /* BotCreateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B48200000000000000000033 /* BotCreateView.swift */; };
 		B48200000000000000000036 /* BotLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B48200000000000000000035 /* BotLifecycleTests.swift */; };
 		B48200000000000000000004 /* BotProfileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B48200000000000000000003 /* BotProfileEditor.swift */; };
@@ -871,6 +876,7 @@
 		E1582000000000000000A014 /* PluginDiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginDiscoverView.swift; sourceTree = "<group>"; };
 		E1582000000000000000A016 /* PluginDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginDetailView.swift; sourceTree = "<group>"; };
 		E1582000000000000000A002 /* HermesPluginsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesPluginsClient.swift"; sourceTree = "<group>"; };
+		E21970000000000000000A08 /* HermesAgentsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hermes/HermesAgentsClient.swift; sourceTree = "<group>"; };
 		E1736000000000000000A002 /* HermesMCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesMCPServer.swift"; sourceTree = "<group>"; };
 		E1737000000000000000A002 /* HermesMCPSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesMCPSignIn.swift"; sourceTree = "<group>"; };
 		E1738000000000000000A002 /* HermesMessagingAccessClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hermes/HermesMessagingAccessClient.swift"; sourceTree = "<group>"; };
@@ -881,6 +887,7 @@
 		E1736000000000000000A006 /* MCPServersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServersView.swift; sourceTree = "<group>"; };
 		E1738000000000000000A006 /* MessagingAccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingAccessView.swift; sourceTree = "<group>"; };
 		E1582000000000000000A008 /* PluginsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsModelTests.swift; sourceTree = "<group>"; };
+		E21970000000000000000A0A /* AgentMarketModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentMarketModelTests.swift; sourceTree = "<group>"; };
 		E1736000000000000000A008 /* HermesMCPHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesMCPHealthTests.swift; sourceTree = "<group>"; };
 		E1737000000000000000A004 /* HermesMCPSignInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesMCPSignInTests.swift; sourceTree = "<group>"; };
 		E1738000000000000000A008 /* MessagingAccessModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagingAccessModelTests.swift; sourceTree = "<group>"; };
@@ -927,6 +934,9 @@
 		B48200000000000000000001 /* BotProfileAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/BotProfileAppearance.swift; sourceTree = "<group>"; };
 		B48200000000000000000011 /* BotExpressionPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/BotExpressionPickerView.swift; sourceTree = "<group>"; };
 		B48200000000000000000031 /* BotCreator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/BotCreator.swift; sourceTree = "<group>"; };
+		E21970000000000000000A06 /* AgentPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/AgentPage.swift; sourceTree = "<group>"; };
+		E21970000000000000000A04 /* AgentMarketView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/AgentMarketView.swift; sourceTree = "<group>"; };
+		E21970000000000000000A02 /* AgentMarketModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/AgentMarketModel.swift; sourceTree = "<group>"; };
 		B48200000000000000000033 /* BotCreateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/BotCreateView.swift; sourceTree = "<group>"; };
 		B48200000000000000000035 /* BotLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotLifecycleTests.swift; sourceTree = "<group>"; };
 		B48200000000000000000003 /* BotProfileEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bots/BotProfileEditor.swift; sourceTree = "<group>"; };
@@ -1787,6 +1797,7 @@
 				E1318000000000000000A004 /* HermesEnvironmentClientTests.swift */,
 				E1611000000000000000A008 /* ServeEveryProfileTests.swift */,
 				E1582000000000000000A008 /* PluginsModelTests.swift */,
+				E21970000000000000000A0A /* AgentMarketModelTests.swift */,
 				E1736000000000000000A008 /* HermesMCPHealthTests.swift */,
 				E1737000000000000000A004 /* HermesMCPSignInTests.swift */,
 				E1738000000000000000A008 /* MessagingAccessModelTests.swift */,
@@ -2074,6 +2085,7 @@
 				E1739000000000000000A014 /* HermesCustomEndpoint.swift */,
 				E2016000000000000000A002 /* HermesDeviceAccessClient.swift */,
 				E1582000000000000000A002 /* HermesPluginsClient.swift */,
+				E21970000000000000000A08 /* HermesAgentsClient.swift */,
 				E1736000000000000000A002 /* HermesMCPServer.swift */,
 				E1737000000000000000A002 /* HermesMCPSignIn.swift */,
 				E1738000000000000000A002 /* HermesMessagingAccessClient.swift */,
@@ -2173,6 +2185,9 @@
 				B48200000000000000000001 /* BotProfileAppearance.swift */,
 				B48200000000000000000011 /* BotExpressionPickerView.swift */,
 				B48200000000000000000031 /* BotCreator.swift */,
+				E21970000000000000000A06 /* AgentPage.swift */,
+				E21970000000000000000A04 /* AgentMarketView.swift */,
+				E21970000000000000000A02 /* AgentMarketModel.swift */,
 				B48200000000000000000033 /* BotCreateView.swift */,
 				B48200000000000000000003 /* BotProfileEditor.swift */,
 				B48200000000000000000021 /* BotFaceMotion.swift */,
@@ -2999,6 +3014,9 @@
 				B48200000000000000000002 /* BotProfileAppearance.swift in Sources */,
 				B48200000000000000000012 /* BotExpressionPickerView.swift in Sources */,
 				B48200000000000000000032 /* BotCreator.swift in Sources */,
+				E21970000000000000000A05 /* AgentPage.swift in Sources */,
+				E21970000000000000000A03 /* AgentMarketView.swift in Sources */,
+				E21970000000000000000A01 /* AgentMarketModel.swift in Sources */,
 				B48200000000000000000034 /* BotCreateView.swift in Sources */,
 				B48200000000000000000004 /* BotProfileEditor.swift in Sources */,
 				D99CEF90BA3948E3D90239C6 /* BotAvatarLibrary.swift in Sources */,
@@ -3025,6 +3043,7 @@
 				E1739000000000000000A013 /* HermesCustomEndpoint.swift in Sources */,
 				E2016000000000000000A001 /* HermesDeviceAccessClient.swift in Sources */,
 				E1582000000000000000A001 /* HermesPluginsClient.swift in Sources */,
+				E21970000000000000000A07 /* HermesAgentsClient.swift in Sources */,
 				E1736000000000000000A001 /* HermesMCPServer.swift in Sources */,
 				E1737000000000000000A001 /* HermesMCPSignIn.swift in Sources */,
 				E1738000000000000000A001 /* HermesMessagingAccessClient.swift in Sources */,
@@ -3513,6 +3532,7 @@
 				E1318000000000000000A003 /* HermesEnvironmentClientTests.swift in Sources */,
 				E1611000000000000000A007 /* ServeEveryProfileTests.swift in Sources */,
 				E1582000000000000000A007 /* PluginsModelTests.swift in Sources */,
+				E21970000000000000000A09 /* AgentMarketModelTests.swift in Sources */,
 				E1736000000000000000A007 /* HermesMCPHealthTests.swift in Sources */,
 				E1737000000000000000A003 /* HermesMCPSignInTests.swift in Sources */,
 				E1738000000000000000A007 /* MessagingAccessModelTests.swift in Sources */,
