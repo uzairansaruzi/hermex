@@ -144,8 +144,6 @@ struct ChatDraftKey: Hashable, Sendable {
              context: .hermesReply(connectionID: connectionID, profile: profile, reply: reply))
     }
 
-    var isReplyDraft: Bool { replySourceKey != nil }
-
     var isSourcedNewChat: Bool {
         switch context {
         case .hermesReply, .hermesTaskRun: true
@@ -264,6 +262,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 sessionID = nil
                 taskID = run.taskID
                 runEvidence = run.evidence.sorted()
+                cwd = draft.replyFolder
                 self.connectionID = connectionID
                 self.profile = profile
             case .newChat:
@@ -361,7 +360,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 sharedImportIDs: Set(sharedImportIDs ?? []),
                 textOrigin: textOrigin.flatMap(ImportedTextOrigin.init(rawValue:)),
                 waitingSend: waitingSendText.flatMap { $0.isEmpty ? nil : .init(text: $0, createdAt: waitingSendCreatedAt ?? .distantPast) },
-                replyFolder: context == "hermesReply" ? cwd : nil
+                replyFolder: context == "hermesReply" || context == "hermesTaskRun" ? cwd : nil
             )
             guard !draft.isEmpty else { return nil }
             return (key, draft)
@@ -551,8 +550,10 @@ final class ChatDraftStore {
         sessionDraftChanges.revision &+= 1
     }
 
+    func replyFolder(for key: ChatDraftKey) -> String? { drafts[key]?.replyFolder }
+
     func setReplyFolder(_ folder: String, for key: ChatDraftKey) {
-        guard key.isReplyDraft, drafts[key] != nil else { return }
+        guard key.isSourcedNewChat, drafts[key] != nil else { return }
         updateDraft(for: key) { $0.replyFolder = folder }
     }
 

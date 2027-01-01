@@ -545,16 +545,19 @@ final class TaskRunHistoryTests: APIClientTestCase {
     func testFixInChatDraftsOnlyInTheFailedRunsOwnChat() async throws {
         let server = URL(string: "https://hermes.example")!
         let connection = BotConnection(id: UUID(), name: "Host", address: server, username: "user", password: "secret")
-        let drafts = ChatDraftStore(persistence: BotMemoryDrafts(), debounceDuration: .seconds(60))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let drafts = ChatDraftStore(persistence: ChatDraftFilePersistence(directoryURL: directory), debounceDuration: .seconds(60))
         let key = { (target: ConversationTarget) in target.draftKey(server: server, connectionID: connection.id) }
         for profile in ["research", "default"] { drafts.setDraft("Another idea", for: key(.new(profile: profile))) }
         let host = RunNowHost(lists: [])
         host.chatConnection = connection
         host.profiles = { ["default", "research"] }
-        let task = { (id: String, profile: BotJSON, ranAt: String) in
+        let task = { (id: String, profile: BotJSON, ranAt: String, execution: BotJSON) in
             TaskDetailViewModel(job: try XCTUnwrap(HermesCronFixture.decode([HermesCronFixture.job(id, profile: "", [
                 "profile": profile, "name": .string("Digest"), "last_status": .string("error"),
-                "last_error": .string("boom \(id)"), "last_run_at": .string(ranAt)
+                "last_error": .string("boom \(id)"), "last_run_at": .string(ranAt),
+                "latest_execution": execution
             ])]).first), runningElapsed: nil, server: server, client: host)
         }
         let open = { (model: TaskDetailViewModel) async throws -> ChatDraftKey? in
@@ -565,7 +568,7 @@ final class TaskRunHistoryTests: APIClientTestCase {
 
         var keys: [ChatDraftKey] = []
         for (id, profile, ranAt) in [("a1", "research", noon), ("b2", "default", noon), ("a1", "research", later)] {
-            let opened = try await open(task(id, .string(profile), ranAt))
+            let opened = try await open(task(id, .string(profile), ranAt, .null))
             let slot = try XCTUnwrap(opened)
             let draft = await drafts.draft(for: slot)
             XCTAssertTrue(draft?.text.contains("boom \(id)") == true)
@@ -574,7 +577,7 @@ final class TaskRunHistoryTests: APIClientTestCase {
         }
         XCTAssertEqual(Set(keys).count, 3)
         drafts.setDraft("My edit", for: keys[0])
-        let reopened = try await open(task("a1", .string("research"), noon))
+        let reopened = try await open(task("a1", .string("research"), noon, .null))
         XCTAssertEqual(reopened, keys[0])
         let edited = await drafts.draft(for: keys[0])
         XCTAssertEqual(edited?.text, "My edit")
@@ -583,6 +586,19 @@ final class TaskRunHistoryTests: APIClientTestCase {
             XCTAssertEqual(ordinary?.text, "Another idea")
         }
         XCTAssertEqual(host.triggers, [])
+
+        drafts.setReplyFolder("/work/other", for: keys[0])
+        try await drafts.flush()
+        let relaunched = ChatDraftStore(persistence: ChatDraftFilePersistence(directoryURL: directory), debounceDuration: .seconds(60))
+        let named = try task("a1", .string("research"), noon, .object([
+            "id": .string("e1"), "status": .string("failed"),
+            "claimed_at": .string("2026-10-06T11:59:58Z"), "finished_at": .string("2026-10-06T12:00:01Z")
+        ]))
+        let failed = try XCTUnwrap(named.failedLastRun)
+        let resumed = await named.openFix(for: failed, drafts: relaunched)
+        XCTAssertEqual(resumed?.target, .new(profile: "research", cwd: "/work/other", source: .taskRun(failed.source)))
+        let kept = await relaunched.draft(for: key(try XCTUnwrap(resumed).target))
+        XCTAssertEqual(kept?.text, "My edit")
     }
 
     @MainActor
@@ -704,7 +720,9 @@ final class TaskRunHistoryTests: APIClientTestCase {
         let titled = { (id: String, started: Double, title: String) in
             HermesRunFixture.run(id, started: started, ended: started + 30, ["title": .string(title)])
         }
-        let viewModel = try hermesViewModel(["last_status": .string("ok")]) { request in
+        let viewModel = try hermesViewModel([
+            "last_run_at": .string("2026-10-07T19:07:10Z"), "last_status": .string("error"), "last_error": .string("exit code 1")
+        ]) { request in
             request.url?.path == "/api/cron/jobs/a1/runs" ? .json(200, HermesRunFixture.runs([
                 titled("s5", 1_791_400_000, "Morning digest · Oct 07 09:00"),
                 titled("s4", 1_791_378_000, "CANCELLED · cancelled on request (Stop)"),
@@ -717,10 +735,22 @@ final class TaskRunHistoryTests: APIClientTestCase {
 
         await viewModel.loadHistory()
 
-        XCTAssertEqual(viewModel.runs.dropFirst().map(viewModel.outcome), [
-            .stopped("cancelled on request (Stop)"), .failed("RuntimeError: disk full"),
+        XCTAssertEqual(viewModel.runs.map(viewModel.outcome), [
+            .failed("exit code 1"), .stopped("cancelled on request (Stop)"), .failed("RuntimeError: disk full"),
             .missed("missed ×3 (host was asleep)"), .completed, nil
         ])
+
+        let unlisted = try hermesViewModel([
+            "last_run_at": .string("2026-10-07T19:07:10Z"), "last_status": .string("error"), "last_error": .string("exit code 1")
+        ]) { request in
+            request.url?.path == "/api/cron/jobs/a1/runs" ? .json(200, HermesRunFixture.runs([
+                titled("s4", 1_791_378_000, "CANCELLED · cancelled on request (Stop)"),
+                titled("s0", 1_791_032_400, "Morning digest · Oct 03 09:00")
+            ])) : nil
+        }
+        await unlisted.loadHistory()
+        XCTAssertEqual(unlisted.runs.map(unlisted.outcome), [.stopped("cancelled on request (Stop)"), nil])
+        XCTAssertNil(unlisted.latestRun, "The failed run isn't listed")
     }
 
     @MainActor

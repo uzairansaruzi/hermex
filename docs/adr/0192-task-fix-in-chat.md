@@ -6,7 +6,7 @@ Area: tasks
 
 A new session's draft is keyed by Profile and folder, and the shared text route appends to it, so using that route would join the error to an unrelated unsent New Chat and carry that chat's quotes and files along. `ConversationTarget.new` carries a `HermesNewChatSource`, here a `HermesTaskRunSource`: the Task's id and the run's, and drafts under `ChatDraftKey.Context.hermesTaskRun`. The host gives a job with no id the id `unknown`, which several Tasks can share, so those get no Fix in Chat.
 
-Opening the same run again resumes what the user left there. The first accepted prompt moves the draft to the session's key and frees the slot. The slot goes with its Profile, connection or server.
+Opening the same run again resumes what the user left there, in the folder the chat was in, which is saved with the draft and not in its key, as ADR 0198 does for a reply. The first accepted prompt moves the draft to the session's key and frees the slot. The slot goes with its Profile, connection or server.
 
 Fix in Chat is disabled while that first message is sending, for the reason in ADR 0198 ("Don't reopen a reply's new chat while its first message is sending"). The check matches the run by its evidence, because the page may know more or less about the run than the draft did. `HermesNewChatSource` holds either a reply or a Task run, so a new chat never has both and their drafts can't mix (#2166, #2169).
 

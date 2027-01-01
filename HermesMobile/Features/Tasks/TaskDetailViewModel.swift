@@ -157,7 +157,7 @@ final class TaskDetailViewModel {
             generation: generation,
             lastRun: lastRun
         )
-        if job.latestExecution == nil, runsNameAttempts { _ = try? await readJob(jobID) }
+        if job.latestExecution == nil, runsNameAttempts || hasLabelledRuns { _ = try? await readJob(jobID) }
         await loadLatestReply(jobID, generation: generation)
     }
 
@@ -200,11 +200,16 @@ final class TaskDetailViewModel {
             guard let ended = run.modified, let lastRun else { return true }
             return ended <= lastRun
         }
-        return newest
+        guard hasLabelledRuns else { return newest }
+        return newest?.recordedOutcome == nil && newest?.scriptOutput == nil ? newest : nil
     }
 
     private var runsNameAttempts: Bool {
-        runs.contains { $0.executionID != nil || $0.isLedgerRow || $0.recordedOutcome != nil }
+        runs.contains { $0.executionID != nil || $0.isLedgerRow }
+    }
+
+    private var hasLabelledRuns: Bool {
+        runs.contains { $0.recordedOutcome != nil }
     }
 
     func outcome(of run: CronRunHistoryItem) -> CronRunOutcome? {
@@ -299,9 +304,10 @@ final class TaskDetailViewModel {
                 return nil
             }
             let run = drafts.savedTaskRun(matching: failed.source, server: server, connectionID: connectionID, profile: profile)
-            let target = ConversationTarget.new(profile: profile, source: .taskRun(run ?? failed.source))
+            let source = run ?? failed.source
+            let key = ChatDraftKey.hermesTaskRun(server: server, connectionID: connectionID, profile: profile, run: source)
+            let target = ConversationTarget.new(profile: profile, cwd: drafts.replyFolder(for: key), source: .taskRun(source))
             if run == nil {
-                let key = target.draftKey(server: server, connectionID: connectionID)
                 drafts.setDraft(failed.troubleshootingPrompt, for: key)
                 drafts.setTextOrigin(.troubleshooting, for: key)
             }
