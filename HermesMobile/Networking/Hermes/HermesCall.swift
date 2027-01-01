@@ -53,7 +53,7 @@ enum HermesCall: Equatable, Sendable {
     case sessionEventsSince(profile: String, sessionID: String, lastSeen: Int, replayEpoch: String?)
     case sessionDetach(profile: String, sessionID: String, subscriptionID: String)
     case sessionActiveList(profile: String? = nil)
-    case approvalPending(sessionID: String)
+    case approvalPending(sessionID: String, profile: String? = nil)
     case sessionMostRecent(profile: String)
     case setupStatus(profile: String)
     case inboxList(profile: String, limit: Int = HermesCall.inboxLimit)
@@ -585,8 +585,10 @@ enum HermesCall: Equatable, Sendable {
         case .sessionInterrupt(let sessionID, _, true):
             return ["session_id": .string(sessionID), "hold_queue": .bool(true)]
         case .sessionInterrupt(let sessionID, _, false), .commandsCatalog(let sessionID), .subagentList(let sessionID),
-             .processList(let sessionID), .approvalPending(let sessionID), .sessionWorktrees(let sessionID):
+             .processList(let sessionID), .sessionWorktrees(let sessionID), .approvalPending(let sessionID, nil):
             return ["session_id": .string(sessionID)]
+        case .approvalPending(let sessionID, let profile?):
+            return ["session_id": .string(sessionID), "profile": .string(profile)]
         case .fileAttach(let sessionID, let name, let dataURL):
             return ["session_id": .string(sessionID), "name": .string(name), "data_url": .string(dataURL)]
         case .promptCancel(let profile, let sessionID, let admissionID),
@@ -766,7 +768,7 @@ enum HermesCall: Equatable, Sendable {
         case .sessionCompress(let runtime, let focus, let profile):
             valid = !runtime.isEmpty && !profile.isEmpty && focus?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true
         case .sessionTitle(let sessionID), .commandsCatalog(let sessionID), .subagentList(let sessionID),
-             .sessionClose(let sessionID), .sessionUndo(let sessionID), .approvalPending(let sessionID),
+             .sessionClose(let sessionID), .sessionUndo(let sessionID), .approvalPending(let sessionID, _),
              .rollbackList(let sessionID), .processList(let sessionID), .sessionWorktrees(let sessionID):
             valid = !sessionID.isEmpty
         case .rollbackDiff(let runtime, let hash): valid = !runtime.isEmpty && !Self.isBlank(hash)

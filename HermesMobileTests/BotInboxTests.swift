@@ -610,7 +610,7 @@ import SwiftUI
 
         wire.roster.append(row("aa", lastActive: 1100, look: section("sec-1", "Clients")))
         wire.emit("sessions.changed")
-        await settle(inbox) { $0.profiles.count == 10 }
+        await settle(inbox) { $0.profiles.count == 10 && $0.liveStatuses["a"] == .waiting }
         XCTAssertEqual(chatIDs(inbox), ["bot:b", "bot:a", "bot:c", "bot:aa", "bot:y", "bot:x", "bot:w"],
                        "a later arrival goes after an earlier one whatever its name")
 
@@ -1044,6 +1044,59 @@ import SwiftUI
         XCTAssertEqual(inbox.liveStatuses, ["a": .waiting, "b": .working, "c": .working, "twin1": .working])
         XCTAssertEqual(wire.calls.filter { $0.0 == "session.active_list" }.map(\.1), [[:]], "read-only, no parameters")
         XCTAssertEqual(inbox.link, .live)
+
+        wire.roster.append(row("copy", root: "a-root"))
+        wire.failsActive = .max
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.last?.id == "copy" }
+        XCTAssertEqual(inbox.liveStatuses, ["b": .working, "c": .working, "twin1": .working], "two bots now own a's chat")
+    }
+
+    func testAHostListingEveryProfileMarksABotOnlyWhileNoOtherProfileHoldsItsChat() async throws {
+        let wire = BotInboxFixtureWire(roster: [row("a"), row("b")])
+        wire.active = [live("a-tip", "waiting"), live("b-root", "waiting")]
+        wire.sessionKeys = ["b": ["a-tip"]]
+        let inbox = try makeInbox(wires: [wire], statusPollInterval: .milliseconds(1))
+        await inbox.open()
+        defer { inbox.close() }
+        await settle(inbox) { $0.liveStatuses == ["b": .waiting] }
+
+        wire.sessionKeys = [:]
+        await settle(inbox) { $0.liveStatuses == ["a": .waiting, "b": .waiting] }
+
+        wire.roster.append(row("new"))
+        wire.sessionKeys = ["new": ["a-tip"]]
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.liveStatuses == ["b": .waiting] }
+    }
+
+    func testAGatewaysWaitingBotIsTheProfileThatOwnsTheChat() async throws {
+        let wire = BotInboxFixtureWire(roster: [
+            row("default", root: "shared-root", tip: "shared-tip"), row("twin", root: "shared-root", tip: "shared-tip"), row("ops")
+        ])
+        wire.speaksCanonicalProtocol = true
+        wire.activeByProfile = ["default": [live("shared-root", "idle")], "twin": [live("shared-root", "waiting")],
+                                "ops": [live("ops-tip", "waiting")]]
+        let inbox = try makeInbox(wires: [wire])
+        await inbox.open()
+        defer { inbox.close() }
+        XCTAssertEqual(inbox.liveStatuses, ["twin": .waiting, "ops": .waiting])
+
+        wire.activeByProfile["ops"] = nil
+        wire.activeByProfile["twin"] = []
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.liveStatuses == ["ops": .waiting] && !$0.staleStatusBots.isEmpty }
+        XCTAssertEqual(inbox.staleStatusBots, ["ops"], "answered on another client, past the other Profile's failure")
+
+        wire.roster[2] = row("ops", root: "ops-root", tip: "ops-rotated")
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.last?.canonicalTipID == "ops-rotated" }
+        XCTAssertEqual(inbox.liveStatuses, ["ops": .waiting], "the same chat, continued")
+
+        wire.roster[2] = row("ops", root: "ops-replaced")
+        wire.emit("sessions.changed")
+        await settle(inbox) { $0.profiles.last?.canonicalID == "ops-replaced" }
+        XCTAssertEqual(inbox.liveStatuses, [:], "the chat that waited is gone")
     }
 
     func testATipRotatedAfterTheRosterReadMatchesNoBotUntilTheNextReload() async throws {
@@ -1131,14 +1184,14 @@ import SwiftUI
         first.onDisconnect?(BotFailure.transport)
         XCTAssertTrue(inbox.isReconnecting)
         XCTAssertEqual(inbox.liveStatuses, ["triage": .waiting], "the last known statuses stay")
-        XCTAssertTrue(inbox.liveStatusesAreStale)
+        XCTAssertFalse(inbox.staleStatusBots.isEmpty)
 
         inbox.reconnectNow()
         await settle(inbox) { $0.link == .live }
         XCTAssertFalse(inbox.isReconnecting, "the roster settles the reconnect")
-        XCTAssertTrue(inbox.liveStatusesAreStale, "a roster vouches for no turn")
+        XCTAssertFalse(inbox.staleStatusBots.isEmpty, "a roster vouches for no turn")
         second.release()
-        await settle(inbox) { !$0.liveStatusesAreStale }
+        await settle(inbox) { $0.staleStatusBots.isEmpty }
         XCTAssertEqual(inbox.liveStatuses, ["triage": .working])
 
         try store.save(BotConnection(id: UUID(), name: "Other", address: URL(string: "https://other.example")!,
@@ -1166,7 +1219,7 @@ import SwiftUI
         online = false
         inbox.networkPathDidChange()
         XCTAssertEqual(inbox.liveStatuses, ["triage": .working])
-        XCTAssertTrue(inbox.liveStatusesAreStale)
+        XCTAssertFalse(inbox.staleStatusBots.isEmpty)
         XCTAssertEqual(HomeConnectionStatus(inbox.homeConnection, isOnline: false), .offline)
     }
 
@@ -1242,14 +1295,14 @@ import SwiftUI
         wire.onCall = { method in
             guard method == "session.active_list" else { return }
             XCTAssertEqual(inbox.liveStatuses, ["triage": .working], "a failed read keeps the last known statuses")
-            staleAtRead.append(inbox.liveStatusesAreStale)
+            staleAtRead.append(!inbox.staleStatusBots.isEmpty)
             if staleAtRead.count == 3 { retried.fulfill() }
         }
         wire.failsActive = 2
         await fulfillment(of: [retried], timeout: 5)
         wire.onCall = nil
         XCTAssertEqual(Array(staleAtRead.prefix(3)), [false, true, true], "marked stale, and read again")
-        await settle(inbox) { !$0.liveStatusesAreStale }
+        await settle(inbox) { $0.staleStatusBots.isEmpty }
         XCTAssertEqual(inbox.link, .live, "a failed status read never drops the socket")
         XCTAssertEqual(wire.listCalls, 1, "the retry is a status read, not a roster read")
 
@@ -1514,6 +1567,8 @@ import SwiftUI
     var deleted: [String] = []
     var holdsList = false
     var active: [BotJSON]?
+    var activeByProfile: [String: [BotJSON]] = [:]
+    var sessionKeys: [String: Set<String>] = [:]
     var holdsActive = false
     var failsActive = 0
     var holdsConnect = false
@@ -1537,6 +1592,10 @@ import SwiftUI
         guard let delete else { throw BotFailure.unsupported }
         try delete(name)
         deleted.append(name)
+    }
+
+    override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
+        sessionKeys[profile]?.contains(key) == true ? .object(["id": .string(key), "profile": .string(profile)]) : nil
     }
 
     override func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
@@ -1568,6 +1627,10 @@ import SwiftUI
         case "session.active_list":
             if holdsActive { await hold() }
             if failsActive > 0 { failsActive -= 1; throw BotFailure.transport }
+            if speaksCanonicalProtocol {
+                guard let active = activeByProfile[params["profile"]?.text ?? "default"] else { throw BotFailure.rejected(4001) }
+                return .object(["sessions": .array(active)])
+            }
             guard let active else { throw BotFailure.rejected(-32601) }
             return .object(["sessions": .array(active)])
         default:

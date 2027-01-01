@@ -620,9 +620,10 @@ apart (#1374). `isReconnecting` (`isHermesReconnecting`) starts at a retryable d
 ends only when a roster or list read on the new socket succeeds, or at a refusal, a close
 or another connection or Profile; a failed connect or read on the new socket counts as
 another drop, keeps the live rows rather than swapping in the offline cache, and the backoff restarts from its first step only once that read succeeds.
-The rows' live states stay as the last known ones (`liveStatusesAreStale`,
-`attentionStatesAreStale`) through the drop, an offline device path and a failed
+The rows' live states stay as the last known ones (`staleStatusBots`,
+`hermesStaleProfiles`) through the drop, an offline device path and a failed
 `session.active_list`, until a current status reply replaces them; rows can land first.
+One Profile's failed read leaves the other Profiles' states current (ADR 0093).
 A -32601 status reply, a refusal or a close clears them instead. The home's header, and
 the pushed list's title, say "Reconnecting…" after 800 ms (a tap runs the waiting
 reconnect now) or, at once whenever the device is offline, "Offline · showing last known
@@ -631,7 +632,7 @@ rows already explains them.
 Each list read, and each change that waits for the next one (ADR 0093), also reads
 `subagent.roster` once per listed Profile (#1730), never on the busy re-read or a timer: a
 row idle in `session.active_list` whose stored id or lineage root the roster lists with live
-children or background processes shows Working, while a failed read, a -32601 (never asked
+children or background processes shows Working, while a failed read (that Profile's only), a -32601 (never asked
 again on that socket), a close, a Profile switch or the offline cache drops those marks.
 
 The session list lifts loaded rows whose state is Input into a "Needs you" group above

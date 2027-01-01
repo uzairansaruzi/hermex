@@ -552,7 +552,7 @@ struct HermesSessionListView: View {
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
             .overlay(alignment: .top) {
-                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou, open: actions.open)
+                SessionNeedsYouBanner(sessionNeedingYou: { viewModel.sessionNeedingYou }, open: actions.open)
             }
         }
         .navigationDestination(isPresented: $navigation.covers.showingScheduled) {
@@ -616,7 +616,7 @@ struct HermesSessionListView: View {
             .modifier(SessionScreenModifier(chat: chat))
             .id(chat.id)
             .overlay(alignment: .top) {
-                SessionNeedsYouBanner(session: viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys), open: actions.open)
+                SessionNeedsYouBanner(sessionNeedingYou: { viewModel.sessionNeedingYou(excluding: covers.building(chat).listedKeys) }, open: actions.open)
             }
         } else if let entry = covers.tasks {
             TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
@@ -638,7 +638,7 @@ struct HermesSessionListView: View {
             ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
         } else {
             let groups = scheduledSessionGroups
-            let needsYou = viewModel.attentionStatesAreStale ? nil : groups.needsYou.first
+            let needsYou = groups.needsYou.first { !viewModel.isAttentionStale(for: $0) }
             SessionStartView(
                 suggestion: needsYou ?? groups.ordinary.first { $0.archived != true },
                 needsAttention: needsYou != nil,
@@ -1694,12 +1694,13 @@ struct HermesProjectMove: Identifiable {
 }
 
 private struct SessionNeedsYouBanner: View {
-    let session: SessionSummary?
+    let sessionNeedingYou: () -> SessionSummary?
     let open: (SessionSummary) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let session = sessionNeedingYou()
         ZStack {
             if let session {
                 let message = String(localized: "\(SessionRowView.displayTitle(for: session)) needs you")
@@ -1720,19 +1721,23 @@ private struct SessionNeedsYouBanner: View {
                 .onAppear { AccessibilityNotification.Announcement(message).post() }
             }
         }
-        .animation(ActionToastState.animation(reduceMotion: reduceMotion), value: session?.id)
+        .animation(ActionToastState.animation(reduceMotion: reduceMotion), value: session?.rowIdentity)
     }
 }
 
 private extension HermesSessionChat {
-    var listedKeys: Set<String> {
-        var keys = Set([lineageRoot, linkedRoot, botChatRoot].compactMap { $0 })
-        if case .session(_, let key) = target { keys.insert(key) }
-        return keys
+    var listedKeys: Set<HermesSessionOwner> {
+        var keys = [lineageRoot, linkedRoot, botChatRoot].compactMap { $0 }
+        if case .session(_, let key) = target { keys.append(key) }
+        return Set(keys.map { HermesSessionOwner(profile: target.profile, key: $0) })
     }
 }
 
 extension SessionSummary {
+    var rowIdentity: HermesSessionOwner {
+        HermesSessionOwner(profile: hermes == nil ? "" : profile ?? "", key: id)
+    }
+
     func hermesTarget(listedIn profile: String) -> ConversationTarget? {
         guard hermes != nil, let key = sessionId, !key.isEmpty else { return nil }
         return .session(profile: self.profile.flatMap { $0.isEmpty ? nil : $0 } ?? profile, key: key)

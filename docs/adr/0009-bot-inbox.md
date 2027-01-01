@@ -16,7 +16,7 @@ Lives in: `HermesMobile/Features/Bots/BotInbox.swift`
 
 ## Match live runtimes by both canonical root and tip, never ambiguously
 
-`BotLiveStatus.statuses` maps `session.active_list` items onto bots by `session_key`, which is the live compression tip or, before the agent exists, the stored key; so it is matched against both the canonical root and the tip the roster read. Items carry no Profile and stored ids can repeat across Profiles, so a key that names more than one bot marks none of them. When several items land on one bot, the most urgent wins.
+`BotLiveStatus.statuses` maps `session.active_list` items onto bots by `session_key`, which is the live compression tip or, before the agent exists, the stored key; so it is matched against both the canonical root and the tip the roster read. A gateway is asked once per bot, naming its Profile, and each reply marks only that bot (ADR 0093, "Name the Profile when reading live states from a gateway"). An older dashboard's one reply covers every Profile, its items carry none, and stored ids can repeat across Profiles, so there a key that names more than one bot marks none of them, and a waiting bot is marked only once no other Profile holds its chat (ADR 0093, "Prove who owns a waiting chat on a dashboard that doesn't say"). When several items land on one bot, the most urgent wins. A roster that brings a different root drops the status the replaced chat had; a rotated tip keeps it. On an older dashboard, a roster in which another bot starts sharing a bot's key drops that bot's status too, so a failed read can't keep it.
 
 Lives in: `HermesMobile/Features/Bots/BotConnection.swift`
 

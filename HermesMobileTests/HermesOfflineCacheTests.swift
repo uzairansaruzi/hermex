@@ -67,7 +67,7 @@ import XCTest
         wire.active = [.object(["session_key": .string("a"), "status": .string("working")])]
         let list = makeList(wire)
         await list.openHermes(modelContext: context)
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.hermesAttentionStates.isEmpty }
 
         wire.onDisconnect?(BotFailure.transport)
         wire.connectFailure = URLError(.cannotConnectToHost)
@@ -75,7 +75,7 @@ import XCTest
         await waitUntil("reconnect failed") { wire.connects == 2 }
 
         XCTAssertFalse(list.isViewingCachedData)
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working])
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "default", key: "a"): .working])
         XCTAssertEqual(HomeConnectionStatus(list.hermesConnection, isOnline: true), .reconnecting)
     }
 
