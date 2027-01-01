@@ -566,7 +566,6 @@ struct ChatView: View {
         return ComposerFollowUp(
             id: followUp.id,
             title: followUp.title,
-            keepsDraft: !draftMessage.isEmpty || !draftQuotes.isEmpty || !viewModel.pendingAttachments.isEmpty,
             isSending: followUp.isSending,
             waitsForResponse: viewModel.followUpWaitsForResponse,
             onCancel: { endFollowUp(followUp.id) }

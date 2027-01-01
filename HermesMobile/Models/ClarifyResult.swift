@@ -209,12 +209,10 @@ struct MissedQuestions: Equatable {
               let call = group.toolCalls.last(where: ClarifyResult.isClarify),
               let result = ClarifyResult(toolCall: call), result.outcome == .timedOut else { return nil }
         let batch = Batch(id: call.id, callID: call.callID)
-        let texts = result.exchanges.map(\.question)
+        let labels = Self.labels(for: result.exchanges.map(\.question))
         questions = result.lines(toolCallID: call.presentationID).enumerated().compactMap { index, line in
             guard line.exchange.wasMissed, !ChatFollowUp.showsCredential(line.exchange.question) else { return nil }
-            let isRepeated = texts.count { $0 == texts[index] } > 1
-            let position = texts[...index].count { $0 == texts[index] }
-            return Question(id: line.id, batch: batch, text: isRepeated ? "\(texts[index]) (\(position))" : texts[index],
+            return Question(id: line.id, batch: batch, text: labels[index],
                             choices: line.exchange.choices.filter { !ChatFollowUp.showsCredential($0) })
         }
         guard !questions.isEmpty else { return nil }
@@ -234,6 +232,16 @@ struct MissedQuestions: Equatable {
         let earlier = batch.isLive ? promptsBeforeLiveCall : []
         laterPrompts = messages[start...].filter { $0.messageId.map(earlier.contains) != true }.compactMap { message in
             message.sentPromptText.map { Prompt(messageID: message.messageId, text: $0) }
+        }
+    }
+
+    private static func labels(for texts: [String]) -> [String] {
+        var taken = Set(texts)
+        return texts.map { text in
+            guard texts.count(where: { $0 == text }) > 1 else { return text }
+            var number = 1
+            while !taken.insert("\(text) (\(number))").inserted { number += 1 }
+            return "\(text) (\(number))"
         }
     }
 
