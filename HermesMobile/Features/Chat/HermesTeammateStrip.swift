@@ -46,13 +46,13 @@ struct HermesTeammateWatchModifier: ViewModifier {
     }
 }
 
-@MainActor private final class ChatCover {
+@MainActor final class ChatCover {
     weak var view: UIView?
 
     var isCovered: Bool { view?.owningViewController?.presentedViewController != nil }
 }
 
-private struct ChatCoverProbe: UIViewRepresentable {
+struct ChatCoverProbe: UIViewRepresentable {
     let cover: ChatCover
 
     func makeUIView(context: Context) -> UIView {

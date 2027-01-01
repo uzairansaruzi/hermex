@@ -30,6 +30,11 @@ struct HermesTranscriptHistory: Equatable {
         return rows + page.dropFirst()
     }
 
+    func rowsAfterNewest(in page: [BotJSON]) -> [BotJSON]? {
+        guard let newest = rows.last.flatMap(Self.id), let index = page.lastIndex(where: { Self.id($0) == newest }) else { return nil }
+        return Array(page[(index + 1)...])
+    }
+
     mutating func mergeNewest(_ fresh: [BotJSON], reachedStart: Bool) {
         isPartial = !reachedStart && fresh.count < HermesREST.transcriptPageSize
         var seen = Set<Int>()
@@ -494,7 +499,8 @@ enum HermesTranscriptProjection {
                     displayKind: steer != nil ? ChatMessage.steerDisplayKind : kind ?? (skill == nil ? nil : "skill_invocation"),
                     displayMetadata: row["display_metadata"].argumentDictionary,
                     rowID: rowID,
-                    isCompacted: row["active"].integer == 0
+                    isCompacted: row["active"].integer == 0,
+                    replyID: isFinishedReply(row) ? replyID(row, rowID: rowID) : nil
                 ))
             default:
                 continue
@@ -502,6 +508,24 @@ enum HermesTranscriptProjection {
         }
         flush(anchor: nil)
         return result
+    }
+
+    private static let unfinishedReasons: Set = [
+        "interrupted", "incomplete", "length", "error", "agent_error", "tool_calls", "content_filter"
+    ]
+
+    static func replyID(rowID: Int) -> String { "row-\(rowID)" }
+
+    private static func replyID(_ row: BotJSON, rowID: Int) -> String {
+        guard let uid = row["message_uid"].text, !uid.isEmpty else { return replyID(rowID: rowID) }
+        return uid
+    }
+
+    private static func isFinishedReply(_ row: BotJSON) -> Bool {
+        row["role"].text == "assistant" && row["display_kind"].text == nil
+            && row["tool_calls"].list?.isEmpty != false && row["display_metadata"]["interrupted"].flag != true
+            && !unfinishedReasons.contains(
+                (row["finish_reason"].text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
     static func callIDs(_ rows: [BotJSON], since startedAt: Double) -> Set<String> {
@@ -513,6 +537,23 @@ enum HermesTranscriptProjection {
             }
         }
         return ids
+    }
+
+    static func finishedCallIDs(_ rows: [BotJSON]) -> Set<String> {
+        var finished: Set<String> = []
+        for row in rows {
+            switch row["role"].text {
+            case "assistant":
+                for call in row["tool_calls"].list ?? [] {
+                    if let id = call["id"].text ?? call["call_id"].text { finished.remove(id) }
+                }
+            case "tool":
+                if let id = row["tool_call_id"].text, !id.isEmpty { finished.insert(id) }
+            default:
+                continue
+            }
+        }
+        return finished
     }
 
     static func unansweredCalls(_ rows: [BotJSON], since startedAt: Double?) -> [ToolCall] {

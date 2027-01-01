@@ -11,6 +11,7 @@ struct ArchivedSessionsView: View {
     @State private var sessionPendingDeletion: SessionSummary?
     @State private var searchText = ""
     @State private var isSearching = false
+    @State private var bulk = BulkSelection()
     @AppStorage(SessionRowDisplaySettings.showMessageCountKey) private var showsSessionMessageCount = true
     @AppStorage(SessionRowDisplaySettings.showWorkspaceKey) private var showsSessionWorkspace = true
 
@@ -25,10 +26,24 @@ struct ArchivedSessionsView: View {
     }
 
     var body: some View {
-        content
+        let list = bulkList
+        content(selectingIn: list)
+            .bulkSelectionPanel(list, actions: [.unarchive], showsClose: false)
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
             .themedPageBackground()
             .navigationTitle("Archived Sessions")
+            .toolbar {
+                if viewModel.isHermes {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if bulk.isActive {
+                            BulkSelectionCloseButton(selection: bulk)
+                        } else {
+                            Button("Select", action: beginSelecting)
+                                .disabled(viewModel.sessions.isEmpty)
+                        }
+                    }
+                }
+            }
             .searchable(text: $searchText, isPresented: $isSearching, prompt: "Search sessions")
             .preserveNavigationOnResize(while: isSearching || !searchText.isEmpty)
             .navigationDestination(item: $openedSession) { session in
@@ -45,12 +60,15 @@ struct ArchivedSessionsView: View {
                 await load()
             }
             .onDisappear {
+                bulk.end()
                 if viewModel.isHermes, openedHermesChat == nil { viewModel.close() }
             }
             .onChange(of: scenePhase) {
                 guard viewModel.isHermes else { return }
                 switch scenePhase {
-                case .background: viewModel.close()
+                case .background:
+                    bulk.stop()
+                    viewModel.close()
                 case .active where openedHermesChat == nil && !viewModel.isConnected: Task { await load() }
                 default: break
                 }
@@ -62,9 +80,28 @@ struct ArchivedSessionsView: View {
             .messageAlert("Action Failed", message: $viewModel.actionErrorMessage)
     }
 
+    private var shownSessions: [SessionSummary] {
+        SessionListViewModel.sortedSessions(viewModel.sessions, matching: searchText)
+    }
+
+    private var bulkList: BulkSelectionList? {
+        guard bulk.isActive else { return nil }
+        return BulkSelectionList(selection: bulk, candidates: viewModel.bulkCandidates(in: shownSessions))
+    }
+
+    private func beginSelecting() {
+        bulk.begin(BulkSource(
+            candidates: { viewModel.bulkCandidates(in: shownSessions) },
+            change: { await viewModel.changeArchived($0 == .archive, $1, permit: $2) },
+            stillApplies: { action, item in
+                action == .unarchive ? viewModel.canArchiveAgain(item) : viewModel.isListed(item)
+            }
+        ))
+    }
+
     @ViewBuilder
-    private var content: some View {
-        let sessions = SessionListViewModel.sortedSessions(viewModel.sessions, matching: searchText)
+    private func content(selectingIn list: BulkSelectionList?) -> some View {
+        let sessions = shownSessions
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if viewModel.isLoading && viewModel.sessions.isEmpty {
@@ -96,7 +133,11 @@ struct ArchivedSessionsView: View {
                     }
                     VStack(spacing: 2) {
                         ForEach(sessions) { session in
-                            archivedSessionRow(for: session)
+                            if let list {
+                                selectableRow(for: session, in: list)
+                            } else {
+                                archivedSessionRow(for: session)
+                            }
                         }
                     }
                     .padding(.horizontal, 12)
@@ -122,6 +163,25 @@ struct ArchivedSessionsView: View {
             .frame(maxWidth: .infinity, minHeight: 44)
     }
 
+    private func selectableRow(for session: SessionSummary, in list: BulkSelectionList) -> some View {
+        Button {
+            bulk.toggle(session.bulkItem)
+        } label: {
+            BulkSelectableLabel(item: session.bulkItem, list: list, contentInset: 12) { rowContent(for: session) }
+                .padding(.leading, 12)
+        }
+        .buttonStyle(.plain)
+        .bulkSelectable(session.bulkItem, in: list)
+    }
+
+    private func rowContent(for session: SessionSummary) -> some View {
+        SessionRowView(
+            session: session,
+            showsMessageCount: showsSessionMessageCount,
+            showsWorkspace: showsSessionWorkspace
+        )
+    }
+
     private func archivedSessionRow(for session: SessionSummary) -> some View {
         HStack(spacing: 0) {
             Button {
@@ -133,11 +193,7 @@ struct ArchivedSessionsView: View {
                     openedSession = session
                 }
             } label: {
-                SessionRowView(
-                    session: session,
-                    showsMessageCount: showsSessionMessageCount,
-                    showsWorkspace: showsSessionWorkspace
-                )
+                rowContent(for: session)
             }
             .buttonStyle(.plain)
 

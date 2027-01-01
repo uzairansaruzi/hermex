@@ -169,6 +169,7 @@ final class SessionListViewModel {
     private var activeLoadCount = 0
 
     private let hermes: HermesSessionListSource?
+    private let draftStore: ChatDraftStore
     private(set) var hermesProfile: String?
     private(set) var hermesShowsAllProfiles = false
     private(set) var hermesProfiles: [String] = [] {
@@ -204,6 +205,8 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesScheduledPages = HermesProfilePages.scheduled
     @ObservationIgnored private var hermesHeldRows: [SessionSummary] = []
     @ObservationIgnored private var hermesReadSerial = 0
+    @ObservationIgnored private var bulkReadSerial = 0
+    @ObservationIgnored private var bulkArchivedKeys: [BulkItem: String] = [:]
     @ObservationIgnored private var hermesPagesSerial = 0
     @ObservationIgnored private var hermesProjectsSerial = 0
     @ObservationIgnored private var hermesStatusSerial = 0
@@ -240,8 +243,9 @@ final class SessionListViewModel {
     @ObservationIgnored private var hermesCache: ModelContext?
 
     init(server: URL, client: APIClient? = nil, unreadStore: SessionUnreadStore = SessionUnreadStore(),
-         hermes: HermesSessionListSource? = nil) {
+         hermes: HermesSessionListSource? = nil, draftStore: ChatDraftStore? = nil) {
         self.server = server
+        self.draftStore = draftStore ?? .shared
         self.unreadStore = unreadStore
         self.hermes = hermes
         hermesProfile = hermes?.profile
@@ -2197,7 +2201,7 @@ final class SessionListViewModel {
     }
 
     private func forgetCachedHermesSession(_ session: SessionSummary) {
-        hermesHeldRows.removeAll { $0.id == session.id }
+        hermesHeldRows.removeAll { $0.bulkItem == session.bulkItem }
         guard let hermesCache, let root = session.hermes?.lineageRoot, let profile = session.profile?.nonEmpty else { return }
         do {
             try CacheStore.removeHermesSession(lineageRoot: root, profile: profile, serverURL: server, in: hermesCache)
@@ -2799,9 +2803,11 @@ final class SessionListViewModel {
         if rows != hermesSearchRows { hermesSearchRows = rows }
     }
 
-    private func applyToHermesSearch(_ change: HermesSessionChange?, key: String) {
+    private func applyToHermesSearch(_ change: HermesSessionChange?, key: String, item: BulkItem? = nil) {
         hermesSearchWrites += 1
-        guard let index = hermesSearchResults.firstIndex(where: { $0.row.id == key }) else { return }
+        guard let index = hermesSearchResults.firstIndex(where: { result in
+            item.map { $0 == BulkItem(profile: result.profile, id: result.row.identity) } ?? (result.row.id == key)
+        }) else { return }
         var results = hermesSearchResults
         switch change {
         case nil: results.remove(at: index)
@@ -2883,6 +2889,77 @@ final class SessionListViewModel {
         }
     }
 
+    func bulkCandidates(in rows: [SessionSummary]) -> BulkCandidates {
+        guard isHermes else { return .none }
+        guard isHermesLive else { return .offline }
+        return BulkCandidates(rows.compactMap { session in
+            guard SessionRowActionPolicy.offersArchive(for: session), session.sessionId?.nonEmpty != nil,
+                  session.profile?.nonEmpty != nil else { return nil }
+            return (session.bulkItem, .archive)
+        })
+    }
+
+    func bulkSession(_ item: BulkItem) -> SessionSummary? {
+        (sessions.first { $0.bulkItem == item } ?? hermesSearchRows.first { $0.bulkItem == item })
+            .flatMap { SessionRowActionPolicy.offersArchive(for: $0) ? $0 : nil }
+    }
+
+    func canUnarchive(_ item: BulkItem) -> Bool {
+        bulkArchivedKeys[item] != nil && bulkSession(item) == nil
+    }
+
+    func changeArchived(_ archived: Bool, _ item: BulkItem, permit: BulkPermit) async -> BulkResult {
+        let session = bulkSession(item)
+        guard let key = archived ? session?.sessionId?.nonEmpty : (canUnarchive(item) ? bulkArchivedKeys[item] : nil) else {
+            return .unchanged
+        }
+        guard let wire = hermesWire else {
+            return .failed(hermesActionFailure(BotFailure.transport), endsRun: true)
+        }
+        guard beginSessionMutation(key) else { return .unchanged }
+        defer { endSessionMutation(key) }
+        let shown = hermesPagesSerial
+        do {
+            try await wire.updateSession(.archived(archived), key: key, profile: item.profile, validateDispatch: permit.validate)
+        } catch is BulkStopped {
+            return .unchanged
+        } catch {
+            return .failure(error, message: hermesActionFailure)
+        }
+        bulkArchivedKeys[item] = archived ? key : nil
+        let isNewest = hermesPagesSerial == shown
+        if archived, let session { forgetCachedHermesSession(session) }
+        guard hermesWire === wire else { return .changed }
+        guard isNewest, permit.isCurrent() else {
+            hermesReadSerial += 1
+            hermesSearchWrites += 1
+            if activeRemoteSearchQuery?.isEmpty == false { hermesSearchAwaitsConnect = true }
+            requestHermesReload()
+            return .changed
+        }
+        applyToHermesSearch(.archived(archived), key: key, item: item)
+        let interruptsRead = isLoadingMoreSessions || isLoadingMoreScheduledSessions
+            || ![hermesPagesSerial, bulkReadSerial].contains(hermesReadSerial)
+        hermesReadSerial += 1
+        bulkReadSerial = hermesReadSerial
+        if archived { removeArchivedRow(item) }
+        if interruptsRead { requestHermesReload() }
+        return .changed
+    }
+
+    func finishBulkChange() {
+        requestHermesReload()
+    }
+
+    private func removeArchivedRow(_ item: BulkItem) {
+        for scheduled in [false, true] {
+            var pages = scheduled ? hermesScheduledPages : hermesPages
+            guard let row = pages[item.profile].rows.first(where: { $0.identity == item.id }) else { continue }
+            pages[item.profile].remove(row.id)
+            showHermesPages(pages, scheduled: scheduled, animation: nil)
+        }
+    }
+
     private func deleteHermesSession(_ session: SessionSummary, animation: Animation?) async -> Bool {
         guard let target = hermesTarget(session), beginSessionMutation(target.key) else { return false }
         let (wire, key, profile) = target
@@ -2901,6 +2978,9 @@ final class SessionListViewModel {
             showHermesPages(pages, scheduled: session.isCronSession, animation: animation)
             applyToHermesSearch(nil, key: key)
             requestHermesReload()
+            if let hermes {
+                await draftStore.discardReplyDrafts(quoting: session, server: server, connectionID: hermes.connection.id, profile: profile)
+            }
             return true
         } catch {
             if !Task.isCancelled { showHermesActionFailure(error) }

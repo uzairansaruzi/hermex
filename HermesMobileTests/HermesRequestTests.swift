@@ -447,7 +447,7 @@ final class HermesRequestTests: XCTestCase {
              "POST", "https://hermes.example:9120/api/sessions/import",
              .object(try XCTUnwrap(imported.fields).merging(["request_id": .string(requestID.uuidString),
                                                              "expected_revision": .number(0)]) { $1 }), json),
-            (.cronJobs, "GET", "https://hermes.example:9120/api/cron/jobs", nil, [:]),
+            (.cronJobs(profile: nil), "GET", "https://hermes.example:9120/api/cron/jobs", nil, [:]),
             (.cronCreate(profile: "research", fields: ["schedule": .string("0 9 * * *")]), "POST",
              "https://hermes.example:9120/api/cron/jobs?profile=research", .object(["schedule": .string("0 9 * * *")]), json),
             (.cronCreate(profile: nil, fields: [:]), "POST", "https://hermes.example:9120/api/cron/jobs", .object([:]), json),

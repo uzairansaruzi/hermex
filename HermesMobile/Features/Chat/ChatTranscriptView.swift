@@ -120,6 +120,7 @@ struct ChatTranscriptView: View {
     let onEdit: (MessageActionContext) -> Void
     let onFork: (MessageActionContext) -> Void
     let onCopy: (MessageActionContext) -> Void
+    var newChatItem: (MessageActionContext) -> ChatMessageActionItem? = { _ in nil }
     var inlineCommitContext: ChatInlineCommitContext? = nil
     var onInlineCommit: () -> Void = {}
     var turnChangesSummary: TurnFileChangeSummary? = nil
@@ -494,7 +495,8 @@ struct ChatTranscriptView: View {
             onRegenerate: onRegenerate,
             onEdit: onEdit,
             onFork: onFork,
-            onCopy: onCopy
+            onCopy: onCopy,
+            newChatItem: newChatItem
         )
 
         return VStack(spacing: transcriptSpacing) {
@@ -955,6 +957,7 @@ private final class TranscriptRowActions {
         let onEdit: (MessageActionContext) -> Void
         let onFork: (MessageActionContext) -> Void
         let onCopy: (MessageActionContext) -> Void
+        let newChatItem: (MessageActionContext) -> ChatMessageActionItem?
     }
 
     var handlers: Handlers
@@ -1605,7 +1608,8 @@ private struct ChatTranscriptMessageRow: View {
             onRegenerate: { [actions] in actions.handlers.onRegenerate($0) },
             onEdit: { [actions] in actions.handlers.onEdit($0) },
             onFork: { [actions] in actions.handlers.onFork($0) },
-            onCopy: { [actions] in actions.handlers.onCopy($0) }
+            onCopy: { [actions] in actions.handlers.onCopy($0) },
+            newChatItem: { [actions, isTerminalReply] in isTerminalReply ? actions.handlers.newChatItem($0) : nil }
         )
     }
 }

@@ -23,6 +23,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
     let turnDuration: Double?
     let rowID: Int?
     let isCompacted: Bool
+    let replyID: String?
 
     init(
         role: String?,
@@ -42,7 +43,8 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         turnTps: Double? = nil,
         turnDuration: Double? = nil,
         rowID: Int? = nil,
-        isCompacted: Bool = false
+        isCompacted: Bool = false,
+        replyID: String? = nil
     ) {
         self.role = role
         self.content = content
@@ -62,6 +64,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         self.turnDuration = turnDuration
         self.rowID = rowID
         self.isCompacted = isCompacted
+        self.replyID = replyID
     }
 
     enum CodingKeys: String, CodingKey {
@@ -113,6 +116,7 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         turnDuration = container.decodeLossyDoubleIfPresent(forKey: .turnDuration)
         rowID = nil
         isCompacted = false
+        replyID = nil
     }
 
     static let backgroundWakeupRole = "background_wakeup"

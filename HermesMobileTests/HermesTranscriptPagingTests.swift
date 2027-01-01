@@ -718,9 +718,11 @@ import Observation
         await find.readEarlier(try XCTUnwrap(find.requestedEarlier), jump: jump, startingAt: chat.model.earlierHistoryOffset,
                                excluding: tail, hidesAttachmentPaths: true)
         serve(first + (231...290).map(alternating))
+        XCTAssertNotNil(chat.model.pushReadMark)
         await find.resolve(try XCTUnwrap(find.pendingSelection), with: jump)
         let page = try XCTUnwrap(jump.page)
         XCTAssertEqual(page.rows.first { $0.renderID == find.target?.renderID }?.message.rowID, 12)
+        XCTAssertNil(chat.model.pushReadMark, "the newest reply isn't on this page")
         let tool = try XCTUnwrap(page.tools.values.flatMap { $0 }.flatMap(\.toolCalls).last)
         XCTAssertEqual(tool.args?["path"], .string("notes"))
 

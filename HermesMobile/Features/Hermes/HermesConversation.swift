@@ -5,11 +5,11 @@ import OSLog
 enum ConversationTarget: Hashable, Sendable {
     case canonicalChat(profile: String)
     case session(profile: String, key: String)
-    case new(profile: String, cwd: String? = nil, model: HermesCall.Model? = nil)
+    case new(profile: String, cwd: String? = nil, model: HermesCall.Model? = nil, source: HermesNewChatSource? = nil)
 
     var profile: String {
         switch self {
-        case .canonicalChat(let profile), .session(let profile, _), .new(let profile, _, _): return profile
+        case .canonicalChat(let profile), .session(let profile, _), .new(let profile, _, _, _): return profile
         }
     }
 
@@ -18,7 +18,11 @@ enum ConversationTarget: Hashable, Sendable {
         case .canonicalChat(let profile): return .bot(server: server, connectionID: connectionID, profile: profile)
         case .session(let profile, let key):
             return .hermesSession(server: server, connectionID: connectionID, profile: profile, key: lineageRoot ?? key)
-        case .new(let profile, let cwd, _):
+        case .new(let profile, _, _, .reply(let reply)?):
+            return .hermesReply(server: server, connectionID: connectionID, profile: profile, reply: reply)
+        case .new(let profile, _, _, .taskRun(let run)?):
+            return .hermesTaskRun(server: server, connectionID: connectionID, profile: profile, run: run)
+        case .new(let profile, let cwd, _, nil):
             return .hermesSession(server: server, connectionID: connectionID, profile: profile, key: nil, cwd: cwd)
         }
     }
@@ -370,7 +374,7 @@ extension HermesConversationOwner {
         case .session(_, let key):
             root = key; storedKey = key
             owner?.conversationDidIdentify(root: key)
-        case .new(let profile, let cwd, let model):
+        case .new(let profile, let cwd, let model, _):
             let created = try await request(.sessionNew(profile: profile, cwd: cwd, model: model), attempt: attempt)
             guard let key = created["stored_session_id"].text, !key.isEmpty,
                   created["session_id"].text?.isEmpty == false else { throw BotFailure.unsupported }

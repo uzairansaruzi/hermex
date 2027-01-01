@@ -436,7 +436,8 @@ struct ChatView: View {
     @State private var showsChatSettings = false
     @Environment(\.sidebarFind) private var sidebarFind
     private var chatFind: ChatFind { continuity.find }
-    private var browsingPrompts: Bool { chatFind.isPromptList && sidebarFind !== chatFind && !chatFind.isReading }
+    private var findHidesTranscript: Bool { chatFind.isPresented && sidebarFind !== chatFind && !chatFind.isReading }
+    private var browsingPrompts: Bool { chatFind.isPromptList && findHidesTranscript }
     @State private var pinnedNoticeStackHeight: CGFloat = 0
     @State private var hostNoticeHeight: CGFloat = 0
     @State private var composerIsFocused = false
@@ -454,6 +455,8 @@ struct ChatView: View {
     @State private var lastHandledRunEndTrigger = 0
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
     @State private var isOnScreen = false
+    @State private var replyChatOpening: Task<Void, Never>?
+    @State private var forkOpening: UUID?
     @State private var responseCompletionBackgroundTask: UIBackgroundTaskIdentifier = .invalid
     @State private var activeStreamStatusRefreshTask: Task<Void, Never>?
     @State private var appearanceTask: Task<Void, Never>?
@@ -874,16 +877,23 @@ struct ChatView: View {
         }
     }
 
-    private func dropSessionReferenceOpen() {
+    private var mayOpenHermesSession: Bool {
+        isOnScreen && pushedHermesSession == nil && pushedHermesSessionList == nil
+    }
+
+    private func cancelSessionOpening() {
+        replyChatOpening?.cancel()
+        replyChatOpening = nil
         sessionReferenceOpen?.cancel()
         sessionReferenceOpen = nil
+        forkOpening = nil
     }
 
     private func openSessionReference(_ reference: HermesSessionReference) {
-        sessionReferenceOpen?.cancel()
+        cancelSessionOpening()
         sessionReferenceOpen = Task {
             let destination = await viewModel.destination(of: reference)
-            guard !Task.isCancelled, isOnScreen, pushedHermesSession == nil, pushedHermesSessionList == nil else { return }
+            guard !Task.isCancelled, mayOpenHermesSession else { return }
             sessionReferenceOpen = nil
             switch destination {
             case .session(let chat): pushedHermesSession = chat
@@ -1101,7 +1111,7 @@ struct ChatView: View {
         .toolbar(removing: viewModel.hermesBotChat == nil ? nil : .title)
         .modifier(ChatNavigationBackground())
         .accessibilityIdentifier("chat-detail:\(viewModel.displayTitle)")
-        .pushPresence(viewModel.pushPresence)
+        .pushPresence(viewModel.pushPresence, read: findHidesTranscript ? nil : viewModel.pushReadMark)
     }
 
     private var chatLifecycle: some View {
@@ -1165,9 +1175,9 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
+                cancelSessionOpening()
                 reconnectAttempt?.cancel()
                 reconnectAttempt = nil
-                dropSessionReferenceOpen()
                 followScrollGeneration += 1
                 watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
@@ -1559,6 +1569,11 @@ struct ChatView: View {
                 Task { await stopStream() }
             })
             .messageAlert("Message Action Failed", message: $viewModel.messageActionErrorMessage)
+            .alert("\(viewModel.replyChatOwner) Is Unavailable", isPresented: $viewModel.isReplyChatUnavailable) {
+                Button("OK") {}
+            } message: {
+                Text("The \(viewModel.replyChatOwner) Profile is missing or its server could not be reached.")
+            }
     }
 
     @ViewBuilder
@@ -2605,7 +2620,7 @@ struct ChatView: View {
                 if let live { return live.actionContext(for: message, visibleIndex: visibleIndex) }
                 guard !message.isSteerMessage else { return nil }
                 return MessageActionContext(message: message, visibleIndex: visibleIndex, messagesOffset: nil,
-                                            offersHistoryActions: false, offersFork: false)
+                                            offersHistoryActions: false, offersFork: false, replyID: message.replyID)
             },
             shouldRenderMessageRow: ChatViewModel.hasTranscriptMessageRowContent,
             onLoadMessages: {
@@ -2633,9 +2648,10 @@ struct ChatView: View {
             onRegenerate: beginRegenerateResponse,
             onEdit: beginEditMessage,
             onFork: { context in
-                Task { await forkFromMessage(context) }
+                forkFromMessage(context)
             },
             onCopy: copyTranscriptMessage,
+            newChatItem: newChatItem,
             inlineCommitContext: live == nil ? nil : inlineCommitContext,
             onInlineCommit: {
                 Task { await performQuickCommit(push: true) }
@@ -2698,7 +2714,7 @@ struct ChatView: View {
             viewModel.followLatch = .init(isFollowing: false)
         }
         .onChange(of: viewModel.promptJump?.page?.id) { oldID, pageID in
-            dropSessionReferenceOpen()
+            cancelSessionOpening()
             if let oldID, chatFind.target?.pageID == oldID, chatFind.pendingSelection == nil { chatFind.close() }
             followScrollGeneration += 1
             if pageID != nil { completedResponseRenderID = nil }
@@ -2723,7 +2739,7 @@ struct ChatView: View {
         .environment(\.composerChipCatalog, viewModel.composerChipCatalog.withSessions(viewModel.sessionReferences?.catalog))
         .environment(\.sessionReferences, viewModel.sessionReferences?.catalog)
         .transcriptLinks(perform: handleTranscriptLink)
-        .environment(\.chatWorkspaceRoot, viewModel.transcriptWorkspaceRoot(listedFolder: hermesRowWorkspace) ?? session.workspace)
+        .environment(\.chatWorkspaceRoot, transcriptWorkspaceRoot)
         .environment(\.resolvesBareMediaPaths, isHermesSession)
         .environment(\.previewsHermesDocuments, isHermesSession)
         .environment(\.toolCallImageContext, toolCallImageContext)
@@ -3162,7 +3178,8 @@ struct ChatView: View {
         let submittedDraft = submittedContent.text
         let outboundMessage = ComposerQuoteMessageFormatter.message(
             text: submittedDraft,
-            quotes: submittedContent.quotes
+            quotes: submittedContent.quotes,
+            forHermes: isHermesSession
         )
         let submittedDraftRevision = draftRevision
         let shouldRestoreFocusAfterSend = composerIsFocused
@@ -3308,6 +3325,9 @@ struct ChatView: View {
 
         let stagedIDs = Set(viewModel.pendingAttachments.map(\.id))
         let unstagedAttachments = lastSyncedDraftAttachments.filter { !stagedIDs.contains($0.id) }
+        let submittedKey = draftKey
+        draftStore.beginSourcedSend(for: submittedKey)
+        defer { draftStore.endSourcedSend(for: submittedKey) }
         draftStore.setContent(submittedContent, for: draftKey)
         draftMessage = ""
         draftQuotes = []
@@ -3324,7 +3344,8 @@ struct ChatView: View {
             current: ComposerDraftContent(text: draftMessage, quotes: draftQuotes),
             didStart: didStart,
             draftWasEdited: draftRevision != submittedDraftRevision,
-            preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated,
+            preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated
+                || submittedKey.isSourcedNewChat,
             for: draftKey
         )
         draftMessage = resolvedContent.text
@@ -3689,6 +3710,7 @@ struct ChatView: View {
     }
 
     private func flushDraftsBestEffort() {
+        viewModel.keepReplyChatFolder()
         Task {
             try? await draftStore.flush()
         }
@@ -3709,16 +3731,53 @@ struct ChatView: View {
         }
     }
 
-    private func forkFromMessage(_ context: MessageActionContext) async {
+    private func forkFromMessage(_ context: MessageActionContext) {
         if isHermesSession {
-            if let branch = await viewModel.forkHermesSession(from: context) { pushedHermesSession = branch }
+            cancelSessionOpening()
+            let opening = UUID()
+            forkOpening = opening
+            Task {
+                let branch = await viewModel.forkHermesSession(from: context, isCurrent: {
+                    forkOpening == opening && mayOpenHermesSession
+                })
+                if let branch { pushedHermesSession = branch }
+            }
             return
         }
-        let session = await viewModel.forkFromMessage(context, modelContext: modelContext)
+        Task {
+            let session = await viewModel.forkFromMessage(context, modelContext: modelContext)
 
-        if let session {
-            pushedSession = session
+            if let session {
+                pushedSession = session
+            }
         }
+    }
+
+    private var transcriptWorkspaceRoot: String? {
+        viewModel.transcriptWorkspaceRoot(listedFolder: hermesRowWorkspace) ?? session.workspace
+    }
+
+    private func newChatItem(for context: MessageActionContext) -> ChatMessageActionItem? {
+        guard let reply = viewModel.quotableReply(in: context, workspaceRoot: transcriptWorkspaceRoot) else { return nil }
+        return ChatMessageActionItem(
+            kind: .newChat,
+            title: viewModel.hasReplyChatDraft(for: context)
+                ? String(localized: "Resume New Chat") : String(localized: "New Chat from Reply"),
+            systemImage: "square.and.pencil",
+            isEnabled: viewModel.canOpenReplyChat(for: context),
+            perform: {
+                guard replyChatOpening == nil else { return }
+                cancelSessionOpening()
+                replyChatOpening = Task {
+                    let chat = await viewModel.openReplyChat(for: context, quoting: reply,
+                                                             listedFolder: hermesRowWorkspace,
+                                                             isCurrent: { mayOpenHermesSession })
+                    guard !Task.isCancelled else { return }
+                    replyChatOpening = nil
+                    if let chat { pushedHermesSession = chat }
+                }
+            }
+        )
     }
 
     private var shownForkOrigin: ForkOrigin? {
@@ -4010,7 +4069,7 @@ struct ChatView: View {
         case .background:
             reconnectAttempt?.cancel()
             reconnectAttempt = nil
-            dropSessionReferenceOpen()
+            cancelSessionOpening()
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
             } else if viewModel.activeStreamID != nil {

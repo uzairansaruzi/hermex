@@ -57,6 +57,7 @@ struct HermesSessionListView: View {
     @State private var viewModel: SessionListViewModel
     @State private var navigation: HermesSessionListNavigation
     @State private var actionToast = ActionToastState()
+    @State private var bulk = BulkSelection()
     @FocusState private var isSearchFieldFocused: Bool
     @State private var searchRequests = 0
     @State private var carriesSidebarSearch = false
@@ -134,6 +135,7 @@ struct HermesSessionListView: View {
 
     private var sessionRows: some View {
         let groups = scheduledSessionGroups
+        let bulkList = self.bulkList
         let canStartHere = selectedProjectID == nil || viewModel.hermesNewSessionFolder(lane: selectedProjectID) != nil
         let offersFirstChat = home != nil && !usesSplit && !isSearchExpanded && !isSearching && statusFilter == .all && canStartHere
             && groups.ordinary.isEmpty && groups.needsYou.isEmpty && groups.scheduled.isEmpty
@@ -234,7 +236,10 @@ struct HermesSessionListView: View {
         })
         .scrollContentBackground(.hidden)
         .background(Color(.appCanvas))
+        .environment(\.bulkSelectionList, bulkList)
+        .bulkSelectionPanel(bulkList, actions: [.archive])
         .modifier(chrome)
+        .toolbar(bulk.isActive ? .hidden : .automatic, for: .bottomBar)
         .modifier(HomeHeaderScroll(requests: searchRequests))
         .preserveNavigationOnResize(while: holdsSearch)
         .onChange(of: home?.isSidebar) { _, isSidebar in
@@ -411,6 +416,7 @@ struct HermesSessionListView: View {
             queueFailedShareAgain()
             declineShareChoice()
             actionToast.dismiss()
+            bulk.end()
             viewModel.listReaders.leave(listOwner) {
                 if usesSplit { viewModel.closeHermes() } else { covers.listDisappeared(viewModel) }
             }
@@ -423,6 +429,7 @@ struct HermesSessionListView: View {
         }
         .onChange(of: ProfileScope(profile: viewModel.hermesProfile, showsAll: viewModel.hermesShowsAllProfiles)) { old, new in
             if old.profile != nil || old.showsAll != new.showsAll {
+                bulk.end()
                 statusFilter = .all
                 selectedProjectID = nil
                 navigation.projectList = SessionProjectList()
@@ -454,6 +461,7 @@ struct HermesSessionListView: View {
             }
             switch scenePhase {
             case .background:
+                bulk.stop()
                 viewModel.listReaders.cancelOpening()
                 viewModel.closeHermes()
             case .active where covers.reopensOnForeground(usesSplit: usesSplit) && !viewModel.isHermesConnected:
@@ -563,11 +571,12 @@ struct HermesSessionListView: View {
         .navigationDestination(isPresented: $navigation.covers.showingArchived) {
             if let profile {
                 ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
+                    .id(profile)
             }
         }
         .navigationDestination(item: $navigation.covers.tasks) { entry in
             TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
-                      changes: entry.connection)
+                      activeProfile: profile, changes: entry.connection)
                 .id(entry.id)
         }
         .navigationDestination(item: $navigation.covers.skills) { entry in
@@ -620,7 +629,7 @@ struct HermesSessionListView: View {
             }
         } else if let entry = covers.tasks {
             TasksView(server: entry.server, client: entry.client, newTaskProfile: entry.newTaskProfile,
-                      changes: entry.connection).id(entry.id)
+                      activeProfile: profile, changes: entry.connection).id(entry.id)
         } else if let entry = covers.skills {
             SkillsView(client: entry.client, profile: entry.client.profile, changes: entry.connection).id(entry.id)
         } else if let entry = covers.memory {
@@ -636,6 +645,7 @@ struct HermesSessionListView: View {
                 .task { await viewModel.refreshReports() }
         } else if covers.showingArchived, let profile {
             ArchivedSessionsView(server: entry.server, hermes: .saved(entry.connection, server: entry.server, profile: profile))
+                .id(profile)
         } else {
             let groups = scheduledSessionGroups
             let needsYou = groups.needsYou.first { !viewModel.isAttentionStale(for: $0) }
@@ -801,6 +811,7 @@ struct HermesSessionListView: View {
         Menu {
             profilePicker
             statusSection
+            selectSection
         } label: {
             if viewModel.hermesShowsAllProfiles {
                 Text("All Profiles").lineLimit(1)
@@ -815,6 +826,7 @@ struct HermesSessionListView: View {
         Menu {
             profilePicker
             statusSection
+            selectSection
         } label: {
             Label("Filter", systemImage: statusFilter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
@@ -830,6 +842,42 @@ struct HermesSessionListView: View {
         HermesStatusFilterSection(viewModel: viewModel, selectedProjectID: selectedProjectID,
                                   automatedVisibility: automatedVisibility, statusFilter: statusFilter,
                                   pick: pickStatus, markAll: markAllRead)
+    }
+
+    private var selectSection: some View {
+        Section {
+            Button("Select Sessions", systemImage: "checkmark.circle", action: beginSelecting)
+                .disabled(viewModel.isViewingCachedData || viewModel.sessions.isEmpty)
+        }
+    }
+
+    private var bulkList: BulkSelectionList? {
+        guard bulk.isActive else { return nil }
+        return BulkSelectionList(selection: bulk, candidates: bulkCandidates)
+    }
+
+    private var bulkCandidates: BulkCandidates {
+        let groups = scheduledSessionGroups
+        let scheduled = isSearching ? groups.scheduled : scheduledSessionsAreExpanded ? groups.scheduledPreview : []
+        return viewModel.bulkCandidates(in: groups.needsYou + scheduled + groups.ordinary)
+    }
+
+    private func beginSelecting() {
+        actionToast.dismiss()
+        isSearchFieldFocused = false
+        bulk.begin(BulkSource(
+            candidates: { bulkCandidates },
+            change: { action, item, permit in
+                let session = viewModel.bulkSession(item)
+                let result = await viewModel.changeArchived(action == .archive, item, permit: permit)
+                if permit.isCurrent(), action == .archive, result == .changed, let session { covers.closeChat(for: session) }
+                return result
+            },
+            stillApplies: { action, item in
+                action == .archive ? viewModel.canUnarchive(item) : viewModel.bulkSession(item) != nil
+            },
+            finished: { viewModel.finishBulkChange() }
+        ))
     }
 
     private func pickStatus(_ picked: HermesSessionStatusFilter) {
@@ -1589,7 +1637,7 @@ struct HermesSessionListCovers {
     }
 
     func building(_ chat: HermesSessionChat) -> HermesSessionChat {
-        guard chat.id == self.chat?.id, case .new(let profile, _, _) = chat.target,
+        guard chat.id == self.chat?.id, case .new(let profile, _, _, _) = chat.target,
               case .hermesSession(_, _, let key?, _)? = chatDraftKey?.context else { return chat }
         var named = chat
         named.target = .session(profile: profile, key: key)
