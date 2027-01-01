@@ -549,11 +549,14 @@ struct InlineMathTextRequest: Equatable {
         return source.runs.compactMap { run in
             guard run.inlinePresentationIntent?.contains(.code) == true, run.link == nil,
                   let start = source.characters.index(run.range.lowerBound, offsetBy: -marker.count, limitedBy: source.startIndex),
+                  String(source.characters[start..<run.range.lowerBound]) == marker,
                   isProse(source[start..<run.range.lowerBound]) else { return nil }
-            let text = String(source.characters[..<run.range.lowerBound].suffix(marker.count + 1))
-                + "`\(String(source.characters[run.range]))`"
-            guard let match = HermesSessionReference.matches(in: text).last,
-                  match.range.upperBound == text.utf16.count else { return nil }
+            let value = String(source.characters[run.range])
+            guard !value.contains("`") else { return nil }
+            let before = String(source.characters[..<start].suffix(1))
+            let token = "\(marker)`\(value)`"
+            let whole = NSRange(location: before.utf16.count, length: token.utf16.count)
+            guard let match = HermesSessionReference.matches(in: before + token).first, match.range == whole else { return nil }
             return (start..<run.range.upperBound, match.reference)
         }
     }
@@ -567,7 +570,7 @@ struct InlineMathTextRequest: Equatable {
         }
         let matches = (unquoted + codeQuotedSessions(in: source)).sorted { $0.range.lowerBound < $1.range.lowerBound }
         for (range, reference) in matches {
-            guard let entry = sessions.entry(for: reference) else { continue }
+            guard range.lowerBound >= cursor, let entry = sessions.entry(for: reference) else { continue }
             var label = AttributedString(entry.label)
             if let attributes = source[range].runs.first?.attributes { label.mergeAttributes(attributes) }
             label.link = reference.url
