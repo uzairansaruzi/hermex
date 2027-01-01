@@ -48,15 +48,16 @@ def flaky_tests(nodes):
             failed = [run for run in children
                       if run.get("nodeType") == "Repetition" and run.get("result") == "Failed"]
             if failed:
-                yield node.get("nodeIdentifier") or node.get("name", "<unnamed>"), " ".join(
-                    message.get("name", "") for run in failed for message in run.get("children", [])
-                    if message.get("nodeType") == "Failure Message")
+                text = " ".join(message.get("name", "") for run in failed for message in run.get("children", [])
+                                if message.get("nodeType") == "Failure Message")
+                yield (node.get("nodeIdentifier") or node.get("name", "<unnamed>"),
+                       text if len(text) <= 500 else text[:500] + "… (shortened)")
         else:
             yield from flaky_tests(children)
 
 
 def annotation(name, message):
-    text = f"{name}: {message}"[:1000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    text = f"{name}: {message}".replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     return f"::warning title=Flaky test passed on retry::{text}"
 
 
@@ -101,7 +102,7 @@ def render(outcomes, logs, summary=None, tests=None):
         flaky = list(flaky_tests(tests.get("testNodes", [])))
         if flaky:
             lines += ["", "#### Flaky tests (failed once, passed on retry)", "", code_block("\n\n".join(
-                f"{name}: {message}" for name, message in flaky)[:20000])]
+                f"{name}: {message}" for name, message in flaky))]
         slowest = sorted(test_times(tests.get("testNodes", [])), reverse=True)[:20]
         lines += ["", "#### Slowest test cases", "", code_block("\n".join(
             f"{duration:8.3f}s  {name}" for duration, name in slowest
