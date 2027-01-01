@@ -52,7 +52,7 @@ Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Wo
 
 This Chat shows a file outside the workspace by its bare name, so that name could mention a different file at the top of the workspace. `ChatOutputs.Item.mention` therefore comes from the resolved absolute path and is missing for anything outside the folder.
 
-This Chat downloads outputs by session and never lists the workspace, so nothing there proves the Profile's backend is local or that a file the transcript names still exists. The action appears once the backend is confirmed. Choosing it lists the file's folder (`confirmMention`) and leaves the draft alone unless that listing has the file, which applies the backend check and hidden-file rules Workspace rows get (#2168).
+This Chat downloads outputs by session and never lists the workspace, so nothing there proves the Profile's backend is local or that a file the transcript names still exists. The action appears once the backend is confirmed. That answer lasts for one connection: a disconnect withdraws it, and the next connection asks again, so one failed read does not hide the action until Files is reopened. Choosing it lists the file's folder (`confirmMention`) and leaves the draft alone unless that listing has the file, which applies the backend check and hidden-file rules Workspace rows get (#2168).
 
 The host lists a link by its own type, so a link to a folder or to nothing looks like a file there. `GET /api/fs/stat` then has to accept the path as a regular file. Releases before 1.0 lack that route, so `GET /api/fs/read-text` makes the same check there.
 

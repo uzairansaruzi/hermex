@@ -18,6 +18,11 @@ struct ChatOutputsView: View {
         let pageID: ObjectIdentifier?
     }
 
+    private struct MentionScope: Equatable {
+        let workspace: String
+        let generation: Int
+    }
+
     private var snapshotID: SnapshotID {
         let streamingID = chat.streamingAssistantMessageID
         return SnapshotID(revision: chat.transcriptRevision, streamingAssistantID: streamingID,
@@ -32,7 +37,7 @@ struct ChatOutputsView: View {
     @State private var earlierFailed = false
     @State private var gallery: ImageLightboxGallery<ChatOutputs.Item>?
     @State private var openedFile: ChatOutputs.Item?
-    @State private var mentionScope: String?
+    @State private var mentionScope: MentionScope?
     @State private var mentionRequest: FileMentionRequest?
 
     var body: some View {
@@ -53,9 +58,12 @@ struct ChatOutputsView: View {
         .background(Color(.appGroupedCanvas))
         .task(id: snapshotID) { await refresh() }
         .task(id: requestedMentionScope) {
-            guard let scope = requestedMentionScope else { return }
+            guard let scope = requestedMentionScope else {
+                mentionScope = nil
+                return
+            }
             let allowed = (try? await files.allowsWorkspaceSearch()) == true
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, requestedMentionScope == scope else { return }
             mentionScope = allowed ? scope : nil
         }
         .modifier(confirmsMention(on: .list))
@@ -279,17 +287,20 @@ struct ChatOutputsView: View {
         !chat.isViewingCachedData && chat.hermesWorkspace == files.context && chat.hermesAttachmentCacheNamespace == namespace
     }
 
-    private var requestedMentionScope: String? {
-        onMention != nil && snapshot?.outputs.offersMention == true ? files.scope : nil
+    private var requestedMentionScope: MentionScope? {
+        guard onMention != nil, isCurrent, snapshot?.outputs.offersMention == true,
+              let generation = chat.attachmentLoadKey else { return nil }
+        return MentionScope(workspace: files.scope, generation: generation)
     }
 
     private func mentionAction(for item: ChatOutputs.Item, on surface: FileMentionRequest.Surface) -> (() -> Void)? {
-        guard let onMention, let mention = item.mention, isCurrent, mentionScope == files.scope else { return nil }
+        guard let onMention, let mention = item.mention, let scope = mentionScope,
+              scope == requestedMentionScope else { return nil }
         return {
-            guard let generation = chat.attachmentLoadKey else { return }
+            guard requestedMentionScope == scope else { return }
             pendingReveal = nil
             guard mentionRequest?.item != item else { return }
-            mentionRequest = FileMentionRequest(item: item, surface: surface, generation: generation,
+            mentionRequest = FileMentionRequest(item: item, surface: surface, generation: scope.generation,
                                                 insert: { onMention(mention) })
         }
     }
