@@ -5,6 +5,7 @@ import XCTest
     private let record = BotConnection(id: UUID(), name: "Host", address: URL(string: "https://hermes.example")!,
                                        username: "user", password: "secret")
     private let path = "/api/profiles/catalog"
+    private let nameTaken = HermesHostFixture.Reply.json(409, .object(["detail": .string("A profile with that name already exists.")]))
 
     override func tearDown() {
         HermesHostFixture.reset()
@@ -32,35 +33,38 @@ import XCTest
         XCTAssertEqual(wire.calls.first { $0.method == "session.create" }?.params["profile"], .string("x-pulse"))
     }
 
-    func testALostAnswerIsSettledFromTheHostsReceiptsWithoutAddingAgain() async throws {
-        let (model, agent) = try await market(receipts: [receipt("x-pulse")]) { _ in .fail(URLError(.networkConnectionLost)) }
+    func testALostAnswerOrAnEarlierCopyIsSettledFromTheHostsReceipts() async throws {
+        for reply in [HermesHostFixture.Reply.fail(URLError(.networkConnectionLost)), nameTaken] {
+            HermesHostFixture.reset()
+            let (model, agent) = try await market(receipts: [receipt("x-pulse")]) { _ in reply }
 
-        let added = await model.add(agent, usesModelKey: false)
+            let added = await model.add(agent, usesModelKey: false)
 
-        XCTAssertEqual(added?.profile, "x-pulse")
-        XCTAssertNil(model.failure)
-        XCTAssertEqual(try sentBodies().count, 1)
+            XCTAssertEqual(added?.profile, "x-pulse")
+            XCTAssertNil(model.namePrompt)
+            XCTAssertNil(model.failure)
+        }
     }
 
-    func testRetryingWhileTheHostStillAddsNeverAsksForASecondName() async throws {
+    func testRetryingALostAddAfterReopeningKeepsTheTypedName() async throws {
         var sends = 0
         let (model, agent) = try await market { _ in
             sends += 1
-            return sends == 1 ? .fail(URLError(.timedOut)) : .json(409, .object(["detail": .string("A profile with that name already exists.")]))
+            return sends == 1 ? .fail(URLError(.timedOut)) : .json(200, .object([:]))
         }
         _ = await model.add(agent, title: "News Desk", usesModelKey: false)
+        XCTAssertNotNil(model.failure)
         let reopened = AgentMarketModel(client: HermesAgentsClient(http: model.client.http))
 
         let retried = await reopened.add(agent, usesModelKey: false)
 
-        XCTAssertNil(retried)
-        XCTAssertNil(reopened.namePrompt)
+        XCTAssertEqual(retried?.profile, "news-desk")
         XCTAssertEqual(try sentBodies().map { $0["name"].text }, ["news-desk", "news-desk"])
     }
 
     func testATakenNameAsksForAnotherAndAddsUnderIt() async throws {
         let (model, agent) = try await market { body in
-            body["name"].text == "x-pulse" ? .json(409, .object(["detail": .string("A profile with that name already exists.")]))
+            body["name"].text == "x-pulse" ? self.nameTaken
                 : .json(200, .object(["name": .string("news-desk")]))
         }
         let refused = await model.add(agent, usesModelKey: false)

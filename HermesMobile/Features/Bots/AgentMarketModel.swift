@@ -97,18 +97,22 @@ import Observation
         defer { activity = nil }
         failure = nil
         let earlier = Self.unanswered[pending(agent.id)]
-        if let earlier, let copy = await confirmed(earlier) { return await finish(agent, copy, warnings: []) }
+        if let earlier, let copy = try? await client.added().first(where: earlier.isSameCopy) { return await finish(agent, copy, warnings: []) }
         let title = title ?? agent.title
         let slug = BotProfileName.slug(from: title)
         let copy = earlier ?? HermesAddedAgent(agent, profile: BotProfileName.isValid(slug) ? slug : agent.id, title: title)
         do {
             let warnings = try await client.add(agent, profile: copy.profile, title: copy.title, usesModelKey: usesModelKey)
             return await finish(agent, copy, warnings: warnings)
-        } catch HermesAgentsFailure.nameTaken where earlier == nil {
-            namePrompt = agent
-        } catch HermesAgentsFailure.noAnswer, HermesAgentsFailure.nameTaken {
+        } catch let refusal as HermesAgentsFailure where refusal == .noAnswer || refusal == .nameTaken {
             Self.unanswered[pending(agent.id)] = copy
-            if let copy = await confirmed(copy) { return await finish(agent, copy, warnings: []) }
+            let added = try? await client.added()
+            if let found = added?.first(where: copy.isSameCopy) { return await finish(agent, found, warnings: []) }
+            if refusal == .nameTaken, added != nil {
+                Self.unanswered[pending(agent.id)] = nil
+                namePrompt = agent
+                return nil
+            }
             failure = String(localized: "Hermes didn’t confirm that it added this agent. It may still be working. Try again in a moment.")
         } catch HermesAgentsFailure.changed {
             failure = String(localized: "This agent changed since you opened it. Review it, then add it again.")
@@ -148,10 +152,6 @@ import Observation
     }
 
     private func pending(_ agentID: String) -> PendingAdd { PendingAdd(connection: client.http.connection.id, agent: agentID) }
-
-    private func confirmed(_ copy: HermesAddedAgent) async -> HermesAddedAgent? {
-        (try? await client.added())?.first { $0.agentID == copy.agentID && $0.profile == copy.profile }
-    }
 
     private func finish(_ agent: HermesAgent, _ copy: HermesAddedAgent, warnings: [String]) async -> HermesAddedAgent {
         Self.unanswered[pending(agent.id)] = nil

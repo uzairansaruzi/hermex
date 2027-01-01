@@ -6,7 +6,9 @@ The marketplace routes, `/api/profiles/catalog` and `/api/profiles/catalog/setup
 
 ## Settle a lost Add from the host's receipts
 
-Adding an agent copies files and installs skills, so the connection can drop after the host has finished. `AgentMarketModel.add` then reads the host's `installed` list and counts the agent as added only if that list has the same agent under the same Profile name. Until it does, the model remembers the name for that connection, even if the marketplace is closed and reopened. It checks the list again before the next try and sends the same name, including one the person typed. The host refuses a name that is in use, so a retry can't make a second copy. That refusal then means the first Add is still running, so it must not open the name prompt: a second name would add the agent twice.
+Adding an agent copies files and installs skills, so the connection can drop after the host has finished. `AgentMarketModel.add` then reads the host's `installed` list and counts the agent as added only if that list has the same agent under the same Profile name. Until it does, the model remembers the name for that connection, even if the marketplace is closed and reopened, and the next try sends the same name, including one the person typed.
+
+Hermes prepares the Profile in a hidden folder, writes its `catalog_id` there and then renames the folder into place, so a name and its receipt appear together. That makes a taken name safe to act on. If the list has this agent under that name, an earlier Add finished, so it is opened and not added again. If a list read after the refusal doesn't, the name belongs to another Bot, no earlier Add can still claim it, and the app asks for a new name. If the list can't be read, the app doesn't ask, because a second name could add the agent twice.
 
 Lives in: `HermesMobile/Features/Bots/AgentMarketModel.swift`
 

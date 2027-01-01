@@ -98,6 +98,8 @@ struct HermesAddedAgent: Identifiable, Equatable, Sendable {
         removalReason = row["recalled"].text
         hasPausedTasks = row["recalled_paused"].flag == true
     }
+
+    func isSameCopy(_ other: HermesAddedAgent) -> Bool { agentID == other.agentID && profile == other.profile }
 }
 
 struct HermesAgentCatalog: Equatable, Sendable {
@@ -164,7 +166,7 @@ enum HermesAgentsFailure: Error, Equatable {
             }
         } catch BotFailure.transport, BotFailure.rejected(502...504), BotFailure.rejected(520...530) {
             throw HermesAgentsFailure.noAnswer
-        } catch let error as URLError where error.code != .cancelled {
+        } catch let error as URLError where ![.cancelled, .notConnectedToInternet].contains(error.code) {
             throw HermesAgentsFailure.noAnswer
         }
     }

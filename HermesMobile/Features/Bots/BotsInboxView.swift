@@ -713,6 +713,7 @@ extension BotsInboxView {
                     AgentMarketView(server: server, connection: connection) { revision = UUID() } onOpen: { profile in
                         guard inbox.connection?.id == connection.id else { return }
                         addedAgent = BotDestination(server: server, connectionID: connection.id, profile: profile)
+                        if !inbox.profiles.contains(where: { $0.id == profile }) { revision = UUID() }
                     }
                     .preserveNavigationOnResize()
                 }
