@@ -3321,8 +3321,8 @@ struct ChatView: View {
         let stagedIDs = Set(viewModel.pendingAttachments.map(\.id))
         let unstagedAttachments = lastSyncedDraftAttachments.filter { !stagedIDs.contains($0.id) }
         let submittedKey = draftKey
-        draftStore.beginReplySend(for: submittedKey)
-        defer { draftStore.endReplySend(for: submittedKey) }
+        draftStore.beginSourcedSend(for: submittedKey)
+        defer { draftStore.endSourcedSend(for: submittedKey) }
         draftStore.setContent(submittedContent, for: draftKey)
         draftMessage = ""
         draftQuotes = []
@@ -3340,7 +3340,7 @@ struct ChatView: View {
             didStart: didStart,
             draftWasEdited: draftRevision != submittedDraftRevision,
             preserveRejectedSubmission: sendingHermesAttachments || viewModel.isCompressionRotated
-                || submittedKey.isReplyDraft,
+                || submittedKey.isSourcedNewChat,
             for: draftKey
         )
         draftMessage = resolvedContent.text

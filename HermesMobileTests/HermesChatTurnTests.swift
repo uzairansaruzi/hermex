@@ -786,7 +786,7 @@ import SwiftUI
         chat.host.expect(asked, onNext: "profiles.list")
         let opening = Task { await chat.model.openReplyChat(for: reply, quoting: "Done") }
         await fulfillment(of: [asked], timeout: 3)
-        drafts.beginReplySend(for: rowKey)
+        drafts.beginSourcedSend(for: rowKey)
         drafts.setContent(followUp, for: rowKey)
         chat.host.allow("profiles.list")
         chat.host.releaseWithheld("profiles.list")
@@ -797,7 +797,7 @@ import SwiftUI
 
         _ = drafts.resolveSubmission(submitted: submitted, current: followUp, didStart: false, draftWasEdited: true,
                                      preserveRejectedSubmission: true, for: rowKey)
-        drafts.endReplySend(for: rowKey)
+        drafts.endSourcedSend(for: rowKey)
         XCTAssertTrue(chat.model.canOpenReplyChat(for: reply))
         let opened = await chat.model.openReplyChat(for: reply, quoting: "Done")
         let target = try XCTUnwrap(opened)
