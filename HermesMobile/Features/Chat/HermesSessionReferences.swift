@@ -198,7 +198,9 @@ final class HermesSessionReferences {
     @ObservationIgnored private var recents: [HermesSessionRow]?
     @ObservationIgnored private var recentsLoad: Task<(rows: [HermesSessionRow], asked: Int)?, Never>?
     @ObservationIgnored private var withdrawals: [String: Int] = [:]
-    @ObservationIgnored private var lastWithdrawal = 0
+    @ObservationIgnored private var confirmations: [String: Int] = [:]
+    @ObservationIgnored private var clock = 0
+    @ObservationIgnored private var connectedAt = 0
     @ObservationIgnored private var pending: [String] = []
     @ObservationIgnored private var unread: Set<String> = []
     @ObservationIgnored private var worker: Task<Void, Never>?
@@ -235,7 +237,11 @@ final class HermesSessionReferences {
     func resolve(_ references: [HermesSessionReference], connectionEpoch: Int? = nil) -> Task<Void, Never>? {
         var refreshes = false
         if let connectionEpoch, connectionEpoch != self.connectionEpoch {
-            refreshes = self.connectionEpoch != nil && !resolved.isEmpty
+            if self.connectionEpoch != nil {
+                refreshes = recents != nil || !resolved.isEmpty
+                clock += 1
+                connectedAt = clock
+            }
             self.connectionEpoch = connectionEpoch
             pending += unread.subtracting(pending)
             unread = []
@@ -274,14 +280,14 @@ final class HermesSessionReferences {
         found = (query, offered(query, from: recents ?? []))
 
         guard !query.isEmpty, (try? await Task.sleep(for: searchDelay)) != nil else { return }
-        let asked = lastWithdrawal
+        let asked = clock
         guard let results = try? await wire.searchSessions(query: query, profile: profile),
               !Task.isCancelled, search == searchGeneration else { return }
         let archived = results.map(\.row).filter { $0.archived == true && $0.belongs(to: profile) }
         if !archived.isEmpty { withdraw(Set(archived.flatMap { [$0.id, $0.identity] })) }
         let visible = await visibleRows(in: results, matching: query)
         guard !Task.isCancelled, search == searchGeneration else { return }
-        found = (query, offered(query, from: (recents ?? []) + visible.filter { !isWithdrawn($0, since: asked) }))
+        found = (query, offered(query, from: (recents ?? []) + upToDate(visible, asked: asked)))
         publish()
     }
 
@@ -296,7 +302,7 @@ final class HermesSessionReferences {
         guard (reference.profile ?? profile) == profile else { return nil }
         let destination = HermesSessionDestination(server: server, profile: profile, key: reference.key)
         let session: SessionSummary?
-        let asked = lastWithdrawal
+        let asked = clock
         do {
             if case .found(let row) = try await HermesSessionLookup.resolve(destination, on: wire) { session = row } else { session = nil }
         } catch BotFailure.rejected(let status) where [400, 404, 410, 422].contains(status) {
@@ -311,6 +317,8 @@ final class HermesSessionReferences {
         }
         if case .unavailable = resolved[reference.key], withdrawals[reference.key, default: 0] > asked { return session }
         learn(card)
+        clock += 1
+        confirmations[card.key] = clock
         resolved[reference.key] = .card(lineageRoot: card.lineageRoot)
         if session?.archived == true, withdrawals[reference.key, default: 0] <= asked { withdraw([card.key, card.lineageRoot]) }
         if let index = recents?.firstIndex(where: { $0.id == card.key }) { recents?[index].title = card.title }
@@ -324,31 +332,41 @@ final class HermesSessionReferences {
     }
 
     private func withdraw(_ keys: Set<String>) {
-        lastWithdrawal += 1
-        for key in keys { withdrawals[key] = lastWithdrawal }
+        clock += 1
+        for key in keys { withdrawals[key] = clock }
         recents?.removeAll { !keys.isDisjoint(with: [$0.id, $0.identity]) }
         found.cards.removeAll { !keys.isDisjoint(with: [$0.key, $0.lineageRoot]) }
     }
 
-    private func isWithdrawn(_ row: HermesSessionRow, since asked: Int) -> Bool {
-        [row.id, row.identity].contains { withdrawals[$0, default: 0] > asked }
+    private func upToDate(_ rows: [HermesSessionRow], asked: Int) -> [HermesSessionRow] {
+        rows.compactMap { row in
+            guard max(withdrawals[row.id, default: 0], withdrawals[row.identity, default: 0]) <= asked else { return nil }
+            var row = row
+            if confirmations[row.id, default: 0] > asked, let card = cards.values.first(where: { $0.key == row.id }) {
+                row.title = card.title
+            }
+            return row
+        }
     }
 
     private func loadRecents(reloading: Bool) async {
         guard reloading || recents == nil else { return }
-        let load = recentsLoad ?? Task { [wire, profile, lastWithdrawal] in
+        let load = recentsLoad ?? Task { [wire, profile, clock] in
             guard let page = try? await wire.sessionPage(profile: profile, offset: 0, limit: Self.recentLimit,
                                                          archived: false, scheduled: false) else { return nil }
-            return (page.rows, lastWithdrawal)
+            return (page.rows, clock)
         }
         recentsLoad = load
         let page = await load.value
         guard recentsLoad == load else { return }
         recentsLoad = nil
         guard let page else { return }
-        let rows = page.rows.filter { $0.belongs(to: profile) && !isWithdrawn($0, since: page.asked) }
+        let rows = upToDate(page.rows.filter { $0.belongs(to: profile) }, asked: page.asked)
         recents = rows
-        for card in rows.compactMap({ HermesSessionCard($0.summary(in: profile)) }) { learn(card) }
+        for card in rows.compactMap({ HermesSessionCard($0.summary(in: profile)) }) {
+            learn(card)
+            confirmations[card.key] = max(confirmations[card.key, default: 0], page.asked)
+        }
         publish()
     }
 
@@ -363,7 +381,8 @@ final class HermesSessionReferences {
     private func resolveKnown() {
         let unresolved = pending.filter { key in
             guard resolved[key] == nil else { return false }
-            guard let card = cards.values.first(where: { $0.key == key || $0.lineageRoot == key }) else { return true }
+            guard let card = cards.values.first(where: { $0.key == key || $0.lineageRoot == key }),
+                  let confirmed = confirmations[card.key], confirmed >= connectedAt else { return true }
             resolved[key] = .card(lineageRoot: card.lineageRoot)
             return false
         }

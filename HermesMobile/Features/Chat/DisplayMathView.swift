@@ -536,18 +536,41 @@ struct InlineMathTextRequest: Equatable {
         return attributed
     }
 
+    private func isProse(_ text: AttributedSubstring) -> Bool {
+        text.runs.allSatisfy {
+            $0.link == nil && $0.imageURL == nil && $0.inlinePresentationIntent?.contains(.code) != true
+        }
+    }
+
+    private func codeQuotedSessions(
+        in source: AttributedString
+    ) -> [(range: Range<AttributedString.Index>, reference: HermesSessionReference)] {
+        let marker = HermesSessionReference.marker
+        return source.runs.compactMap { run in
+            guard run.inlinePresentationIntent?.contains(.code) == true, run.link == nil,
+                  let start = source.characters.index(run.range.lowerBound, offsetBy: -marker.count, limitedBy: source.startIndex),
+                  isProse(source[start..<run.range.lowerBound]) else { return nil }
+            let text = String(source.characters[..<run.range.lowerBound].suffix(marker.count + 1))
+                + "`\(String(source.characters[run.range]))`"
+            guard let match = HermesSessionReference.matches(in: text).last,
+                  match.range.upperBound == text.utf16.count else { return nil }
+            return (start..<run.range.upperBound, match.reference)
+        }
+    }
+
     private func linkingSessions(in source: AttributedString) -> AttributedString {
         guard let sessions else { return source }
         var linked = AttributedString()
         var cursor = source.startIndex
-        for match in HermesSessionReference.matches(in: String(source.characters)) {
-            guard let entry = sessions.entry(for: match.reference), let range = Range(match.range, in: source),
-                  source[range].runs.allSatisfy({
-                      $0.link == nil && $0.imageURL == nil && $0.inlinePresentationIntent?.contains(.code) != true
-                  }) else { continue }
+        let unquoted = HermesSessionReference.matches(in: String(source.characters)).compactMap { match in
+            Range(match.range, in: source).flatMap { isProse(source[$0]) ? (range: $0, reference: match.reference) : nil }
+        }
+        let matches = (unquoted + codeQuotedSessions(in: source)).sorted { $0.range.lowerBound < $1.range.lowerBound }
+        for (range, reference) in matches {
+            guard let entry = sessions.entry(for: reference) else { continue }
             var label = AttributedString(entry.label)
             if let attributes = source[range].runs.first?.attributes { label.mergeAttributes(attributes) }
-            label.link = match.reference.url
+            label.link = reference.url
             linked.append(source[cursor..<range.lowerBound])
             linked.append(label)
             cursor = range.upperBound
