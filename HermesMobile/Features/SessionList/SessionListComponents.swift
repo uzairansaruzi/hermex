@@ -1264,7 +1264,7 @@ struct SessionListRowsSection: View {
                 .padding(.horizontal, 24)
                 .sessionsScreenListRow()
         } else {
-            ForEach(sessions) { session in
+            ForEach(sessions, id: \.rowIdentity) { session in
                 SessionInteractiveRow(
                     viewModel: viewModel,
                     session: session,
@@ -1379,6 +1379,7 @@ struct SessionListRowsSection: View {
 
 struct SessionInteractiveRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.bulkSelectionList) private var bulkList
     @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     let viewModel: SessionListViewModel
     let session: SessionSummary
@@ -1387,30 +1388,52 @@ struct SessionInteractiveRow: View {
     let selectedSessionID: String?
     let actions: SessionListRowActions
     var searchText: String = ""
+    var approvalPreview: SessionApprovalPreview?
 
     var body: some View {
+        if let bulkList {
+            Button {
+                bulkList.selection.toggle(session.bulkItem)
+            } label: {
+                BulkSelectableLabel(item: session.bulkItem, list: bulkList, contentInset: 12) { rowContent(isOpen: false) }
+                    .padding(.leading, 12)
+            }
+            .buttonStyle(.plain)
+            .bulkSelectable(session.bulkItem, in: bulkList)
+            .sessionsScreenListRow(insets: EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        } else {
+            openableRow
+        }
+    }
+
+    private func rowContent(isOpen: Bool) -> some View {
+        SessionRowView(
+            session: session,
+            showsMessageCount: showsMessageCount,
+            showsWorkspace: showsWorkspace,
+            isViewingCachedData: viewModel.isViewingCachedData,
+            isCachedCopyProvisional: viewModel.isCachedCopyProvisional,
+            isUnread: viewModel.isUnread(session),
+            hasDraft: !isOpen && actions.hasDraft(session),
+            attentionState: viewModel.attentionState(for: session),
+            isAttentionStale: viewModel.isAttentionStale(for: session),
+            approvalPreview: approvalPreview,
+            searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?
+                .preview(hidingAttachmentPaths: hidesAttachmentPaths),
+            labelsArchived: true,
+            profileTag: viewModel.hermesShowsAllProfiles ? session.profile : nil
+        )
+    }
+
+    private var openableRow: some View {
         let isSelected = selectedSessionID.map { $0 == session.sessionId || $0 == session.hermes?.lineageRoot } ?? false
-        Button {
+        return Button {
             actions.open(session)
         } label: {
-            SessionRowView(
-                session: session,
-                showsMessageCount: showsMessageCount,
-                showsWorkspace: showsWorkspace,
-                isViewingCachedData: viewModel.isViewingCachedData,
-                isCachedCopyProvisional: viewModel.isCachedCopyProvisional,
-                isUnread: viewModel.isUnread(session),
-                hasDraft: !isSelected && actions.hasDraft(session),
-                attentionState: viewModel.attentionState(for: session),
-                isAttentionStale: viewModel.attentionStatesAreStale,
-                searchExcerpt: viewModel.searchExcerpt(for: session, searchText: searchText)?
-                    .preview(hidingAttachmentPaths: hidesAttachmentPaths),
-                labelsArchived: true,
-                profileTag: viewModel.hermesShowsAllProfiles ? session.profile : nil
-            )
+            rowContent(isOpen: isSelected)
         }
         .buttonStyle(.plain)
-        .id(session.id)
+        .id(session.rowIdentity)
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 16)
@@ -1553,7 +1576,7 @@ struct ScheduledSessionsDisclosure: View {
         .sessionsScreenListRow()
 
         if isExpanded {
-            ForEach(displayedSessions) { session in
+            ForEach(displayedSessions, id: \.rowIdentity) { session in
                 SessionInteractiveRow(
                     viewModel: viewModel,
                     session: session,
@@ -1619,14 +1642,15 @@ struct NeedsYouSessionsSection: View {
         .accessibilityAddTraits(.isHeader)
         .sessionsScreenListRow()
 
-        ForEach(sessions) { session in
+        ForEach(sessions, id: \.rowIdentity) { session in
             SessionInteractiveRow(
                 viewModel: viewModel,
                 session: session,
                 showsMessageCount: showsMessageCount,
                 showsWorkspace: showsWorkspace,
                 selectedSessionID: selectedSessionID,
-                actions: actions
+                actions: actions,
+                approvalPreview: viewModel.approvalPreview(for: session)
             )
         }
     }
@@ -1673,7 +1697,7 @@ struct ScheduledSessionsView: View {
                 .padding(.horizontal, 24)
                 .sessionsScreenListRow()
             } else {
-                ForEach(sessions) { session in
+                ForEach(sessions, id: \.rowIdentity) { session in
                     SessionInteractiveRow(
                         viewModel: viewModel,
                         session: session,

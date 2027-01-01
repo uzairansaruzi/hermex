@@ -114,6 +114,15 @@ host's plugin enabled while another entry is paired or still registering its
 device; only the last one disables it (`HermexPushProvisioner.disable`). Their preferences are that one
 registration too, so the last choice saved under either entry applies to both.
 
+## Clearing delivered alerts
+
+Reading a Hermes chat's history from the host clears its delivered `reply` alert if that
+arrived before the read began. An `approval` or `clarify` alert clears once that history
+holds the result of the tool call that asked, whichever client answered. Both need an opened preview, because only that
+names the Profile. With previews off, and for webui chats, alerts stay until the user
+clears them. The matching rules and their limits are in
+[ADR 0189](../adr/0189-clearing-delivered-alerts.md) (#2162).
+
 ## Moved webui servers
 
 After Move to Hermes (#707), the Hermes destination holds the webui server's

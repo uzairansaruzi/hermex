@@ -51,6 +51,47 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         return try await checkedBackend() == "local"
     }
 
+    func confirmMention(_ mention: WorkspaceFileMention) async throws {
+        do {
+            let folder = try await directoryList(path: FileTree.parentPath(of: mention.path))
+            let isListed = folder.entries?.contains {
+                $0.path?.hasSameBytes(as: mention.path) == true && !$0.isBrowsableDirectory
+            } == true
+            guard isListed, supportsFileMentions else { throw BotArtifactFailure.unavailable }
+        } catch is WorkspaceFolderReadFailure {
+            throw BotArtifactFailure.unavailable
+        }
+        let path = try Self.hostPath(mention.path, in: context.cwd)
+        var reply = try await answer(.fsStat(path: path, profile: context.profile))
+        if reply.status == 404, (try? Self.json(reply.body))?.isMissingRoute == true {
+            reply = try await answer(.fsReadText(path: path, profile: context.profile))
+        }
+        let file: BotJSON
+        do { file = try Self.json(HermesConnection.accepted(reply)) } catch is HermesRefusal { throw BotArtifactFailure.unavailable }
+        guard let resolved = file["path"].text, try await workspaceContains(resolvedPath: resolved) else {
+            throw BotArtifactFailure.unavailable
+        }
+    }
+
+    private func workspaceContains(resolvedPath: String) async throws -> Bool {
+        if Self.isPath(resolvedPath, inside: context.cwd) { return true }
+        let root = try Self.hostPath(FileTree.rootPath, in: context.cwd)
+        let listing = try Self.json(try await send(.fsList(path: root, profile: context.profile)))
+        let resolvedRoot = listing["entries"].list?.lazy.compactMap { row -> String? in
+            guard let name = row["name"].text, Self.isName(name),
+                  let path = row["path"].text, path.hasSuffix("/" + name) else { return nil }
+            return String(path.dropLast(name.count))
+        }.first
+        return resolvedRoot.map { Self.isPath(resolvedPath, inside: $0) } ?? false
+    }
+
+    nonisolated private static func isPath(_ path: String, inside folder: String) -> Bool {
+        guard path.hasPrefix("/"), folder.hasPrefix("/") else { return false }
+        let parts = path.split(separator: "/"), folderParts = folder.split(separator: "/")
+        return !parts.contains("..") && parts.count > folderParts.count
+            && parts.starts(with: folderParts, by: { $0.utf8.elementsEqual($1.utf8) })
+    }
+
     private func workspacePath(_ path: String) async throws -> String {
         let resolved = try Self.hostPath(path, in: context.cwd)
         if context.supportsFileBrowser { _ = try await checkedBackend() }
@@ -144,10 +185,14 @@ struct HermesWorkspaceContext: Hashable, Sendable {
         }
     }
 
-    private func send(_ rest: HermesREST) async throws -> Data {
+    private func answer(_ rest: HermesREST) async throws -> (body: Data, status: Int) {
         var request = try rest.request(base: http.connection.address)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let reply = try await http.answer(request)
+        return try await http.answer(request)
+    }
+
+    private func send(_ rest: HermesREST) async throws -> Data {
+        let reply = try await answer(rest)
         do { return try HermesConnection.accepted(reply) } catch let refusal as HermesRefusal {
             throw refusal.detail.contains(where: { $0 == "/" || $0 == "\\" }) ? BotArtifactFailure.unavailable : refusal
         }

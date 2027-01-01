@@ -258,6 +258,10 @@ struct MessageComposerView: View {
     let chipFilePaths: Set<String>
     var botMentions: BotMentions? = nil
     var mentionAvatars: [String: UIImage] = [:]
+    var sessionReferences: HermesSessionReferences?
+    var onOpenSessionReference: (HermesSessionReference) -> Void = { _ in }
+    var offersGitReferences = false
+    var checkGitReferences: (() async -> Void)?
     let filePathSearch: ComposerFilePathSearch
     let uploadAttachmentErrorMessage: String?
     let steerFailure: ComposerRetryableStatus?
@@ -322,6 +326,7 @@ struct MessageComposerView: View {
     @State private var expandsDraft = false
     @State private var toolSearch: ComposerToolSearch?
     @State private var dismissedSuggestionsAnchor: SuggestionAnchor?
+    @State private var mentionHighlight: (row: BotAtPanelSection.RowID, search: MentionSearch)?
     @State private var noticeMessage: String?
     @State private var showsWorkspaceSheet = false
     @State private var showsGitBranchPicker = false
@@ -385,10 +390,40 @@ struct MessageComposerView: View {
     }
 
     private var fileTrigger: ComposerFileTrigger? {
-        guard !holdsHostControls, !areSuggestionsDismissed, searchFilePaths != nil || botMentions != nil else {
+        guard !holdsHostControls, !areSuggestionsDismissed, searchFilePaths != nil || showsMentionSections,
+              let trigger = ComposerFileTrigger.detect(in: draftMessage, selection: composerSelection.range),
+              !showsMentionSections || !trigger.text.hasPrefix(HermesSessionReference.marker) else {
             return nil
         }
-        return ComposerFileTrigger.detect(in: draftMessage, selection: composerSelection.range)
+        return trigger
+    }
+
+    private var showsMentionSections: Bool { botMentions != nil || sessionReferences != nil }
+
+    private struct MentionSearch: Equatable {
+        let query: String
+        let location: Int
+        let fileScope: Int
+    }
+
+    private var mentionSearch: MentionSearch? {
+        guard showsMentionSections, let fileTrigger else { return nil }
+        return MentionSearch(query: fileTrigger.query, location: fileTrigger.range.location, fileScope: filePathSearch.scopeRevision)
+    }
+
+    private var gitReferenceCheck: [Int]? {
+        guard showsGitControls, checkGitReferences != nil, let mentionSearch else { return nil }
+        return [mentionSearch.location, mentionSearch.fileScope]
+    }
+
+    private func gitReferences(matching query: String) -> [HermesGitReference] {
+        offersGitReferences && showsGitControls ? HermesGitReference.matching(query) : []
+    }
+
+    private func searchMentions(_ query: String) async {
+        async let files: Void? = searchFilePaths?(query)
+        await sessionReferences?.search(query)
+        _ = await files
     }
 
     private var showsFileAutocomplete: Bool {
@@ -433,24 +468,80 @@ struct MessageComposerView: View {
         }
     }
 
-    private func botAutocomplete(_ trigger: ComposerFileTrigger, mentions: BotMentions) -> some View {
-        let bots = mentions.completions(query: trigger.query)
+    private var mentionSections: [BotAtPanelSection] {
+        guard let mentionSearch else { return [] }
+        return BotAtPanelSection.sections(
+            botCompletions: botMentions?.completions(query: mentionSearch.query) ?? [],
+            gitReferences: gitReferences(matching: mentionSearch.query),
+            sessionMatches: sessionReferences?.matches(for: mentionSearch.query) ?? [],
+            fileMatches: filePathSearch.matches, isLoadingFiles: filePathSearch.isLoading
+        )
+    }
+
+    private func highlightedMention(in sections: [BotAtPanelSection]) -> BotAtPanelSection.RowID? {
+        guard let mentionHighlight, mentionHighlight.search == mentionSearch,
+              sections.contains(where: { $0.rowIDs.contains(mentionHighlight.row) }) else { return nil }
+        return mentionHighlight.row
+    }
+
+    private func moveMentionHighlight(by step: Int) {
+        let sections = mentionSections
+        guard let mentionSearch,
+              let row = sections.row(after: highlightedMention(in: sections), movingBy: step) else { return }
+        mentionHighlight = (row, mentionSearch)
+    }
+
+    private func acceptHighlightedMention() {
+        let sections = mentionSections
+        guard let row = highlightedMention(in: sections) else { return }
+        for section in sections {
+            switch section {
+            case .bots(let completions): completions.first { .bot($0.id) == row }.map(applyBotCompletion)
+            case .git(let references): references.first { .git($0) == row }.map(applyGitCompletion)
+            case .sessions(let cards): cards.first { .session($0.id) == row }.map(applySessionCompletion)
+            case .files(let matches): matches.first { .file($0.id) == row }.map(applyFileCompletion)
+            }
+        }
+    }
+
+    private func applyBotCompletion(_ item: BotMentions.Completion) {
+        guard let trigger = fileTrigger else { return }
+        let completed = trigger.applying("@" + item.tag + " ", to: draftMessage)
+        editDraft(completed.draft)
+        composerSelection = composerSelection.moved(to: completed.selection)
+        AppHaptics.play(.selection)
+    }
+
+    private func applyGitCompletion(_ reference: HermesGitReference) {
+        guard let trigger = fileTrigger, gitReferences(matching: trigger.query).contains(reference) else { return }
+        let completed = trigger.applying(reference.rawValue + " ", to: draftMessage)
+        editDraft(completed.draft)
+        composerSelection = composerSelection.moved(to: completed.selection)
+        AppHaptics.play(.selection)
+    }
+
+    private var mentionAutocomplete: some View {
+        let sections = mentionSections
         return Group {
-            if !bots.isEmpty || !filePathSearch.matches.isEmpty || filePathSearch.isLoading {
+            if !sections.isEmpty {
                 BotAtAutocompleteView(
-                    botCompletions: bots, avatars: mentionAvatars,
-                    fileMatches: filePathSearch.matches, isLoadingFiles: filePathSearch.isLoading,
-                    onSelectBot: { item in
-                        let completed = trigger.applying("@" + item.tag + " ", to: draftMessage)
-                        editDraft(completed.draft)
-                        composerSelection = composerSelection.moved(to: completed.selection)
-                        AppHaptics.play(.selection)
-                    },
+                    sections: sections, avatars: mentionAvatars, highlighted: highlightedMention(in: sections),
+                    onSelectBot: applyBotCompletion,
+                    onSelectGit: applyGitCompletion,
+                    onSelectSession: applySessionCompletion,
                     onSelectFile: applyFileCompletion
                 )
             }
         }
-        .task(id: trigger.query) { await searchFilePaths?(trigger.query) }
+    }
+
+    private func applySessionCompletion(_ card: HermesSessionCard) {
+        guard let trigger = fileTrigger, let sessionReferences,
+              let card = sessionReferences.matches(for: trigger.query).first(where: { $0.id == card.id }) else { return }
+        let completed = trigger.applying(sessionReferences.reference(to: card).source + " ", to: draftMessage)
+        editDraft(completed.draft)
+        composerSelection = composerSelection.moved(to: completed.selection)
+        AppHaptics.play(.selection)
     }
 
     private func applyFileCompletion(_ match: ComposerFilePathSearch.Match) {
@@ -510,8 +601,8 @@ struct MessageComposerView: View {
     }
 
     @ViewBuilder private var suggestions: some View {
-        if let fileTrigger, let botMentions {
-            botAutocomplete(fileTrigger, mentions: botMentions)
+        if mentionSearch != nil {
+            mentionAutocomplete
         } else if let fileQuery, let searchFilePaths {
             FilePathAutocompleteView(
                 query: fileQuery,
@@ -724,6 +815,16 @@ struct MessageComposerView: View {
         }
         .task(id: ComposerChipTokenizer.fileReferenceCandidates(in: draftMessage)) {
             await onFileReferenceCandidatesChange(draftMessage)
+        }
+        .onChange(of: mentionSearch) { mentionHighlight = nil }
+        .task(id: mentionSearch) {
+            if let mentionSearch { await searchMentions(mentionSearch.query) }
+        }
+        .task(id: gitReferenceCheck) {
+            if gitReferenceCheck != nil { await checkGitReferences?() }
+        }
+        .onChange(of: HermesSessionReference.references(in: draftMessage, isComplete: !isFocused), initial: true) { _, references in
+            sessionReferences?.resolve(references)
         }
         .task(id: SlashSuggestionLoad(list: slashSuggestionList, isOffline: access.isOffline)) {
             await loadSlashSuggestions()
@@ -1099,11 +1200,15 @@ struct MessageComposerView: View {
                     chipSkills: skillSuggestions,
                     chipFilePaths: chipFilePaths,
                     chipBots: botMentions?.chipReferences(avatars: mentionAvatars) ?? [:],
+                    chipSessions: sessionReferences?.catalog,
                     quotes: quotes,
                     onAttach: onAttach,
                     onTapChip: { token in
-                        guard let path = token.filePath else { return }
-                        onOpenFileReference(path)
+                        if let path = token.filePath {
+                            onOpenFileReference(path)
+                        } else if let reference = token.sessionReference {
+                            onOpenSessionReference(reference)
+                        }
                     },
                     onTapQuote: presentQuote,
                     onRemoveQuote: removeQuote,
@@ -1912,6 +2017,11 @@ struct MessageComposerView: View {
             }
         } else if isWaitingForStream, !isReadOnly, !isCancellingStream {
             commands.escape = .init(title: String(localized: "Stop response"), perform: onCancel)
+        }
+        let mentions = choosingSendBehavior ? [] : mentionSections
+        if mentions.contains(where: { !$0.rowIDs.isEmpty }) {
+            commands.moveHighlight = moveMentionHighlight
+            if highlightedMention(in: mentions) != nil { commands.acceptHighlight = acceptHighlightedMention }
         }
         return commands
     }

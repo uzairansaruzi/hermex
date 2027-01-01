@@ -11,10 +11,10 @@ import XCTest
     }
 
     private func row(_ id: String, _ profile: String, title: String? = "Plan", parent: String? = nil,
-                     endReason: String? = nil, hidden: Bool = false, delegatedFrom: String? = nil) -> BotJSON {
+                     endReason: String? = nil, hidden: Bool = false, archived: Bool = false, delegatedFrom: String? = nil) -> BotJSON {
         .object(["id": .string(id), "source": .string("tui"), "title": title.map(BotJSON.string) ?? .null,
                  "parent_session_id": parent.map(BotJSON.string) ?? .null, "end_reason": endReason.map(BotJSON.string) ?? .null,
-                 "hidden": .bool(hidden), "archived": .bool(false), "profile": .string(profile),
+                 "hidden": .bool(hidden), "archived": .bool(archived), "profile": .string(profile),
                  "is_default_profile": .bool(profile == "default"),
                  "model_config": delegatedFrom.map { BotJSON.string(#"{"_delegate_from": "\#($0)"}"#) } ?? .null])
     }
@@ -173,6 +173,292 @@ import XCTest
         XCTAssertEqual(gone, .gone)
     }
 
+    private func references(on wire: LookupWire, current: String = "now") -> HermesSessionReferences {
+        HermesSessionReferences(server: server, profile: "research", wire: wire, searchDelay: .zero, currentKeys: { [current] })
+    }
+
+    func testReferencesTitleOnlyThisProfilesSessionsAndSeparateNamesakes() async throws {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route cache", cwd: "/work/trail-app"),
+                        HermesSessionRow(id: "b", title: "Route cache", cwd: "/work/map-tiles")]
+        wire.rows = ["research": ["old": row("old", "research", title: "Archived plan")],
+                     "default": ["secret": row("secret", "default", title: "Private")]]
+        let references = references(on: wire)
+        let written = ["a", "old", "gone"].map { HermesSessionReference(profile: nil, key: $0) }
+            + [HermesSessionReference(profile: "default", key: "secret")]
+
+        await references.resolve(written)?.value
+
+        let entries = written.map { references.catalog.entry(for: $0) }
+        XCTAssertEqual(entries.map { $0?.isAvailable }, [true, true, false, false])
+        XCTAssertEqual(entries[0]?.label, "Route cache · trail-app")
+        XCTAssertEqual(entries[1]?.label, "Archived plan")
+        XCTAssertEqual(wire.reads, ["research/old", "research/gone"], "Listed Sessions and other Profiles need no read")
+    }
+
+    func testRowsOwnedByAnotherProfileNeverReachAReferenceOrThePicker() async throws {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "listed", title: "Route secret", profile: "default"),
+                        HermesSessionRow(id: "mine", title: "Route plan", profile: "")]
+        wire.found = [.init(row: HermesSessionRow(id: "searched", title: "Route secret", profile: "default"))]
+        wire.rows = ["research": ["listed": row("listed", "default", title: "Route secret"),
+                                  "odd": .object(["id": .string("odd"), "title": .string("Route secret"), "profile": .number(42)]),
+                                  "child": row("child", "research", title: nil, parent: "parent"),
+                                  "parent": row("parent", "default", title: "Route secret", endReason: "compression")]]
+        let references = references(on: wire)
+        let bare = ["listed", "odd", "child", "mine"].map { HermesSessionReference(profile: nil, key: $0) }
+
+        await references.resolve(bare)?.value
+        await references.search("route")
+
+        XCTAssertEqual(bare.map { references.catalog.entry(for: $0)?.isAvailable }, [false, false, true, true])
+        XCTAssertFalse(references.catalog.entries.values.contains { $0.spokenLabel.contains("secret") })
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["mine"])
+        let opened = try await references.lookUp(bare[0])
+        XCTAssertNil(opened)
+    }
+
+    func testALookupCancelledWhileReadingChangesNothing() async {
+        let wire = LookupWire()
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "gone")
+        let open = Task { try await references.lookUp(reference) }
+        wire.onRead = { open.cancel() }
+
+        let result = await open.result
+
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertNil(references.catalog.entry(for: reference))
+    }
+
+    func testNamesakesWithTheSameFolderAndTimeShowTheirIDs() async {
+        let wire = LookupWire()
+        wire.recents = ["a1", "b2"].map { HermesSessionRow(id: $0, title: "Route cache", lastActive: 1_000, cwd: "/work/trail-app") }
+        let references = references(on: wire)
+
+        await references.search("route")
+        let offered = references.matches(for: "route")
+        let chosen = offered.map { references.reference(to: $0) }.map { references.catalog.entry(for: $0)?.label }
+
+        XCTAssertEqual(Set(offered.map(\.subtitle)).count, 2)
+        XCTAssertEqual(Set(offered.map(\.spokenLabel)).count, 2)
+        XCTAssertEqual(Set(chosen.compactMap { $0 }).count, 2)
+    }
+
+    func testAReferenceFollowsARenameWhenOpened() async throws {
+        let wire = LookupWire()
+        wire.rows = ["research": ["a": row("a", "research", title: "Before")]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: "research", key: "a")
+        await references.resolve([reference])?.value
+        wire.rows = ["research": ["a": row("a", "research", title: "After")]]
+
+        let opened = try await references.lookUp(reference)
+
+        XCTAssertEqual(opened?.sessionId, "a")
+        XCTAssertEqual(references.catalog.entry(for: reference)?.label, "After")
+    }
+
+    func testAListLoadedBeforeARenameOrDeletionNeverBringsTheOldSessionBack() async throws {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route old")]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route new")]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        await references.resolve([reference])?.value
+
+        _ = try await references.lookUp(reference)
+        await references.search("route")
+        XCTAssertEqual(references.matches(for: "route").map(\.title), ["Route new"])
+        XCTAssertEqual(references.catalog.entry(for: reference)?.label, "Route new")
+
+        wire.rows = [:]
+        _ = try await references.lookUp(reference)
+        XCTAssertEqual(references.matches(for: "route"), [], "A shown suggestion goes once its Session is gone")
+    }
+
+    func testASearchAnsweredAfterADeletionDoesNotOfferTheSession() async {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route plan"), HermesSessionRow(id: "b", title: "Route map")]
+        wire.found = [.init(row: HermesSessionRow(id: "a", title: "Route plan"))]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onSearch = { _ = try? await references.lookUp(reference) }
+
+        await references.search("route")
+
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["b"])
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, false)
+    }
+
+    func testOpeningAReferenceWithdrawsArchivedSuggestionsAndKeepsOtherKeys() async throws {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "tip", title: "Route plan", lineageRootID: "root"),
+                        HermesSessionRow(id: "a", title: "Route map"),
+                        HermesSessionRow(id: "end", title: "Route end", lineageRootID: "start"),
+                        HermesSessionRow(id: "s", title: "Route search")]
+        wire.found = [.init(row: HermesSessionRow(id: "s", title: "Route search", archived: true))]
+        wire.rows = ["research": ["root": row("root", "research", title: "Route start", endReason: "compression"),
+                                  "a": row("a", "research", title: "Route map", archived: true),
+                                  "start": row("start", "research", endReason: "compression", archived: true),
+                                  "middle": row("middle", "research", parent: "start", endReason: "compression", archived: true)]]
+        let references = references(on: wire)
+        let archived = HermesSessionReference(profile: nil, key: "a")
+        await references.search("route")
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["tip", "a", "end"], "A search that finds one archived withdraws it")
+
+        _ = try await references.lookUp(HermesSessionReference(profile: nil, key: "root"))
+        _ = try await references.lookUp(HermesSessionReference(profile: nil, key: "middle"))
+        _ = try await references.lookUp(archived)
+
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["tip"])
+        XCTAssertEqual(references.catalog.entry(for: archived)?.isAvailable, true)
+    }
+
+    func testASearchFindingAnArchivedSessionDuringItsReadLeavesTheReferenceAvailable() async {
+        let wire = LookupWire()
+        wire.recents = []
+        wire.found = [.init(row: HermesSessionRow(id: "a", title: "Route plan", archived: true))]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route plan", archived: true)]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onRead = { await references.search("route") }
+
+        await references.resolve([reference])?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, true)
+        XCTAssertEqual(references.matches(for: "route"), [])
+    }
+
+    func testAReconnectNeverTitlesANewReferenceFromTheOldList() async {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route old")]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route new")]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        references.resolve([], connectionEpoch: 1)
+        await references.search("")
+        wire.recents = []
+
+        await references.resolve([reference], connectionEpoch: 2)?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.label, "Route new")
+    }
+
+    func testAListAnsweredAfterALookupKeepsTheNewTitle() async {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route old")]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route new")]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onPage = { _ = try? await references.lookUp(reference) }
+
+        await references.search("route")
+
+        XCTAssertEqual(references.matches(for: "route").map(\.title), ["Route new"])
+        XCTAssertEqual(references.catalog.entry(for: reference)?.label, "Route new")
+    }
+
+    func testAReadLostToAReconnectIsAskedAgainOnTheNewConnection() async {
+        let wire = LookupWire()
+        wire.rows = ["research": ["a": row("a", "research")]]
+        wire.failures = ["research": BotFailure.stale]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onRead = {
+            guard wire.reads.count == 1 else { return wire.failures = [:] }
+            references.resolve([], connectionEpoch: 2)
+        }
+
+        await references.resolve([reference], connectionEpoch: 1)?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, true)
+    }
+
+    func testAReconnectNeverRestoresASessionDeletedAfterAnEarlierFailedRead() async throws {
+        let wire = LookupWire()
+        wire.failures = ["research": BotFailure.transport]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        await references.resolve([reference], connectionEpoch: 1)?.value
+        wire.failures = [:]
+        wire.rows = ["research": ["a": row("a", "research")]]
+        await references.resolve([reference], connectionEpoch: 1)?.value
+        wire.rows = [:]
+        _ = try await references.lookUp(reference)
+
+        await references.resolve([], connectionEpoch: 2)?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, false)
+    }
+
+    func testMessageHitsAreConfirmedWithinALimitThatNeverCostsATitleHit() async throws {
+        let wire = LookupWire()
+        wire.recents = []
+        let hits = ["older", "h1", "h2", "h3", "h4", "late"].map {
+            #"{"session_id": "\#($0)", "title": "Offline \#($0)", "role": "user", "snippet": "offline", "profile": "research"}"#
+        }
+        let body = #"{"session_id": "body", "title": "Colors", "role": "user", "snippet": "offline", "profile": "research"}"#
+        let titled = #"{"session_id": "titled", "title": "Going offline", "role": null, "profile": "research"}"#
+        wire.found = try JSONDecoder().decode(
+            HermesSessionSearch.self, from: Data("{\"results\": [\(([body] + hits + [titled]).joined(separator: ","))]}".utf8)
+        ).results
+        wire.rows = ["research": ["older": row("older", "research"), "late": row("late", "research"),
+                                  "h1": row("h1", "research", hidden: true), "h2": row("h2", "research", hidden: true),
+                                  "h3": row("h3", "research", hidden: true), "h4": row("h4", "research", archived: true)]]
+        let references = references(on: wire)
+
+        await references.search("off")
+
+        XCTAssertEqual(references.matches(for: "off").map(\.key), ["older", "titled"])
+        XCTAssertEqual(wire.reads.count, 5)
+    }
+
+    func testAFailedReadLeavesAReferenceUndecidedAndIsTriedAgain() async {
+        let wire = LookupWire()
+        wire.rows = ["research": ["a": row("a", "research")]]
+        wire.failures = ["research": BotFailure.transport]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        await references.resolve([reference])?.value
+        XCTAssertNil(references.catalog.entry(for: reference))
+
+        wire.failures = [:]
+        await references.resolve([], connectionEpoch: 2)?.value
+        XCTAssertEqual(references.catalog.entry(for: reference)?.isAvailable, true)
+    }
+
+    func testThePickerOffersMatchingTitlesButNotThisChatArchivedOrHiddenSessions() async {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "tip", title: "Offline now", lineageRootID: "now"),
+                        HermesSessionRow(id: "a", title: "Offline cache", cwd: "/work/trail-app"),
+                        HermesSessionRow(id: "c", title: "Colors")]
+        wire.found = [HermesSessionRow(id: "a", title: "Offline cache"),
+                      HermesSessionRow(id: "b", title: "Going offline"),
+                      HermesSessionRow(id: "d", title: "Mentions it in a message"),
+                      HermesSessionRow(id: "e", title: "Offline archive", archived: true),
+                      HermesSessionRow(id: "f", title: "Offline hidden", hidden: true)].map { .init(row: $0) }
+        let references = references(on: wire)
+
+        await references.search("")
+        XCTAssertEqual(references.matches(for: "").map(\.key), ["a"])
+        await references.search("off")
+        XCTAssertEqual(references.matches(for: "off").map(\.key), ["a", "b"])
+        XCTAssertEqual(references.matches(for: "off").first?.workspace, "trail-app")
+        XCTAssertEqual(references.matches(for: "offl").count, 0, "Another query's matches never show")
+    }
+
+    func testThePickerSkipsIDsThatCannotBeOpenedOrSentSafely() async {
+        let wire = LookupWire()
+        let ids = ["report-@staged", "note-@diff.patch", "a`b", "my notes", "20261110_090000-ab"]
+        wire.recents = ids.map { HermesSessionRow(id: $0, title: "Route") }
+        let references = references(on: wire)
+
+        await references.search("route")
+
+        XCTAssertEqual(references.matches(for: "route").map(\.key), ["20261110_090000-ab"])
+    }
+
     func testACompressedSubagentLinkOpensItsDelegator() async throws {
         let wire = LookupWire()
         wire.rows = ["research": [
@@ -256,7 +542,23 @@ import XCTest
     var profiles: [(name: String, isDefault: Bool)] = []
     var rows: [String: [String: BotJSON]] = [:]
     var failures: [String: Error] = [:]
+    var recents: [HermesSessionRow]?
+    var onRead: (() async -> Void)?
+    var onSearch: (() async -> Void)?
+    var onPage: (() async -> Void)?
+    var found: [HermesSessionSearchResult] = []
     private(set) var reads: [String] = []
+
+    override func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
+        guard let recents else { throw BotFailure.transport }
+        await onPage?()
+        return HermesSessionPage(rows: recents)
+    }
+
+    override func searchSessions(query: String, profile: String, limit: Int, scheduled: Bool) async throws -> [HermesSessionSearchResult] {
+        await onSearch?()
+        return found
+    }
 
     override func reply(_ method: String, _ params: [String: BotJSON]) async throws -> BotJSON {
         guard method == "profiles.list", params["include_sessions"] == .bool(false) else { throw BotFailure.unsupported }
@@ -265,6 +567,7 @@ import XCTest
 
     override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
         reads.append("\(profile)/\(key)")
+        await onRead?()
         if let failure = failures[profile] { throw failure }
         return rows[profile]?[key]
     }

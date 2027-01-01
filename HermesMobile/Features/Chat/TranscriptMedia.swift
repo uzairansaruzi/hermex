@@ -247,8 +247,8 @@ enum TranscriptMediaParser {
         }
         return referenceRange(
             in: line, markerStart: cursor, from: line.index(cursor, offsetBy: fileURLMarker.count), syntax: .fileURL
-        ).map {
-            let path = normalizedLocalPath(fromFileURL: String(line[cursor..<$0.upperBound]))
+        ).flatMap {
+            guard let path = normalizedLocalPath(fromFileURL: String(line[cursor..<$0.upperBound])) else { return nil }
             return (TranscriptMediaReference(rawReference: path), $0.upperBound)
         }
     }
@@ -598,8 +598,9 @@ enum TranscriptMediaParser {
         index == line.startIndex || line[line.index(before: index)].isWhitespace
     }
 
-    private static func normalizedLocalPath(fromFileURL rawURL: String) -> String {
+    private static func normalizedLocalPath(fromFileURL rawURL: String) -> String? {
         if let components = URLComponents(string: rawURL) {
+            guard FileReference.isLocalFileHost(components.host) else { return nil }
             let encodedPath = components.percentEncodedPath
             if !encodedPath.isEmpty {
                 return encodedPath.removingPercentEncoding ?? encodedPath

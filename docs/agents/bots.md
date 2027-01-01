@@ -1169,7 +1169,9 @@ the list moves to the server's pick or the dashboard's `current`.
 while changes keep coming (until then a change reads only the live states), one read
 in flight and at most one more queued, and only the newest read applies; one whose `profiles`
 (1.0.0) names only known Profiles the list isn't showing is skipped. Each read is followed by
-`session.active_list`, mapped onto listed rows by `session_key`: `waiting` shows Input (an
+`session.active_list` (one per listed Profile with rows on a gateway, ADR 0093), mapped onto
+that Profile's rows by `session_key`; without a gateway a `waiting` item counts only once no
+other Profile holds its id (ADR 0093). `waiting` shows Input (an
 approval or a question, which the item can't tell apart), `starting`, `working` and
 `streaming` show Working, and the rest nothing; while a row is busy it re-reads every 5 s, as
 the inbox does. The socket listens while the list is on screen, rests while a chat covers it
@@ -1464,6 +1466,13 @@ workspace read establishes which filesystem the Profile uses, and every later re
   flight, and the chat checks again in the new folder; an open panel asks again there (a
   webui switch does not reload it: that switch is optimistic). A `complete.path` with no
   reply fails only that lookup, never the chat's connection.
+- **Session references (#2164).** `HermesSessionReferences` belongs to one chat, so its server and
+  Profile never change. It titles every `@session:<profile>/<id>` in the transcript and draft, once
+  per Session, and reads the recent list again after a reconnect to pick up renames; a tap always
+  resolves the exact ID again before opening. The `@` panel's order is Bots (a bot's chat only), Git
+  (`@diff` and `@staged` inside a repository, ADR 0199), Sessions, Files (`BotAtPanelSection`). Up and Down on a hardware keyboard highlight a row and Return picks
+  it; with none highlighted Return keeps sending or typing a newline. `@session:`, `@diff` and `@staged` are never asked of
+  `complete.path` as chips. See ADR 0195.
 - **Files search (#1389).** A Files query the `@` panel would send as `@file:name` also asks
   that search, debounced, and lists the host's file hits (never folders) in a Workspace
   section above the loaded tree's matches ("Open Folders"), minus paths the tree already
@@ -1872,17 +1881,18 @@ returning marks the next roster read seen once so activity that was on screen
 during the visit does not come back as unread. Removing the connection deletes
 its marks with its drafts.
 
-Live status comes from `session.active_list` with `{}` params (verified at the
-`d337b736` pin: handler `tui_gateway/methods_session.py`, item `server.py`
+Live status comes from `session.active_list`, on a gateway once per bot with its Profile
+named and otherwise once with `{}` params (ADR 0093; the latter verified at the
+`d337b736` pin, where a waiting bot shows only once no other Profile holds its chat: handler `tui_gateway/methods_session.py`, item `server.py`
 `_session_live_item`, enum `contracts/sessions.py` `LiveSessionStatus`). The
 roster row carries no turn state for the canonical chat, and its
 `worker_session` heartbeats describe kanban and tool workers rather than the
-conversation. `session.active_list` lists every non-finalized runtime in the
+conversation. Without a gateway, `session.active_list` lists every non-finalized runtime in the
 host process, across Profiles, as `{id, session_key, status, ...}`, and is
 read-only. The inbox reads it after every `profiles.list` and matches an item to
 a bot when its `session_key` equals the canonical chat's root
 (`canonical_session.id`) or the tip the roster read (`resolved_id`). A key two
-bots share marks neither, since stored ids can repeat across Profiles; several
+bots share there marks neither, since stored ids can repeat across Profiles; several
 items on one bot keep the most urgent. `waiting` (an open approval, question, or
 other server request) shows "Waiting for you"; `working`, `starting` and
 `streaming` show "Working"; idle, `resuming` (deferred hydration, not a turn), a
@@ -1891,7 +1901,7 @@ and sits under a pinned tile's name, tinted like the Sessions list's attention
 states, and never animates. Inside every group (each tile group and each
 section) chats sort waiting, then working, then unread, then newest (in Activity;
 Manual keeps the user's order); rooms rank with idle bots. `-32601` hides statuses until the next socket; any other failed
-read shows none rather than old ones, and never drops the socket (the read is
+read keeps that bot's last known status, marked stale, and never drops the socket (the read is
 cancellation-safe and a stall fails only it). The read runs beside the room
 read: the inbox goes live without waiting for it. A dropped socket, a changed
 connection, or a failed connection read clears them; leaving the screen keeps

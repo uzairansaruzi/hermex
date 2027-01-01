@@ -43,6 +43,66 @@ import XCTest
         XCTAssertFalse(client.supportsFileMentions)
     }
 
+    func testAMentionNeedsAFileTheLocalWorkspaceStillLists() async throws {
+        let context = Self.context(cwd: "/Users/agent/caf\u{e9}", terminalBackend: nil)
+        let otherSpelling = "/Users/agent/cafe\u{301}"
+        var hostHasStat = true
+        let resolvedPaths = [
+            "/reports/ridge.html": "/private\(context.cwd)/reports/ridge.html",
+            "/reports/inner-link.html": "/private\(context.cwd)/drafts/final.html",
+            "/reports/outer-link.html": "/private\(context.cwd)-other/reports/outer-link.html",
+            "/reports/twin-link.html": "\(otherSpelling)/reports/twin-link.html",
+            "/reports/linked-twin.html": "/private\(otherSpelling)/reports/linked-twin.html",
+            "/reports/r\u{e9}sum\u{e9}.html": "\(context.cwd)/reports/r\u{e9}sum\u{e9}.html"
+        ]
+        let client = Self.client(context: context) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string("local")])]))
+            case "/api/fs/stat" where !hostHasStat:
+                return .json(404, .object(["detail": .string("No such API endpoint: /api/fs/stat")]))
+            case "/api/fs/stat", "/api/fs/read-text":
+                let path = Self.queryPath(request).map { String($0.dropFirst(context.cwd.count)) }
+                guard let resolved = path.flatMap({ resolvedPaths[$0] }) else {
+                    return .json(404, .object(["detail": .string("File not found")]))
+                }
+                return .json(200, .object(["path": .string(resolved)]))
+            case "/api/fs/list" where Self.queryPath(request) == context.cwd:
+                return Self.listing(context.cwd, [("reports", true)])
+            case "/api/fs/list" where Self.queryPath(request) == context.cwd + "/reports":
+                return Self.listing(context.cwd + "/reports", [
+                    ("ridge.html", false), ("inner-link.html", false), ("outer-link.html", false),
+                    ("broken-link.html", false), ("drafts", true), ("twin-link.html", false), ("linked-twin.html", false),
+                    ("re\u{301}sume\u{301}.html", false)
+                ])
+            case "/api/fs/list": return .json(200, .object(["entries": .array([]), "error": .string("ENOENT")]))
+            default: return nil
+            }
+        }
+        let report = try XCTUnwrap(WorkspaceFileMention(path: "reports/ridge.html"))
+        let innerLink = try XCTUnwrap(WorkspaceFileMention(path: "reports/inner-link.html"))
+        for hasStat in [true, false] {
+            hostHasStat = hasStat
+            try await client.confirmMention(report)
+            try await client.confirmMention(innerLink)
+
+            for path in ["reports/deleted.html", "reports/broken-link.html", "reports/outer-link.html", "reports/drafts", "gone/ridge.html",
+                         "reports/twin-link.html", "reports/linked-twin.html", "reports/r\u{e9}sum\u{e9}.html"] {
+                let mention = try XCTUnwrap(WorkspaceFileMention(path: path))
+                await XCTAssertThrowsErrorAsync(try await client.confirmMention(mention), BotArtifactFailure.unavailable, path)
+            }
+        }
+
+        let reopened = Self.client(context: context) { request in
+            switch request.url?.path {
+            case "/api/config": return .json(200, .object(["terminal": .object(["backend": .string("ssh")])]))
+            case "/api/fs/list": return Self.listing(context.cwd + "/reports", [("ridge.html", false)])
+            default: return nil
+            }
+        }
+        await XCTAssertThrowsErrorAsync(try await reopened.confirmMention(report), BotArtifactFailure.unavailable,
+                                        "An SSH file has no local reference")
+    }
+
     func testMissingSessionBackendCannotExposeHostFilesFromASandbox() async {
         let client = Self.client(context: Self.context(terminalBackend: nil)) { request in
             request.url?.path == "/api/config" ? .json(200, .object(["terminal": .object(["backend": .string("docker")])])) : nil

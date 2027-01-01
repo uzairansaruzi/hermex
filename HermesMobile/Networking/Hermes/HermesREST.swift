@@ -86,7 +86,7 @@ enum HermesREST: Equatable, Sendable {
     case sessionRow(key: String, profile: String)
     case importSessions(body: Data, identity: HermesSessionWriteIdentity)
     case sessionSearch(query: String, profile: String, limit: Int = sessionSearchLimit, scheduled: Bool = false)
-    case cronJobs
+    case cronJobs(profile: String?)
     case cronCreate(profile: String?, fields: [String: BotJSON])
     case cronUpdate(id: String, profile: String?, updates: [String: BotJSON])
     case cronPause(id: String, profile: String?)
@@ -101,6 +101,7 @@ enum HermesREST: Equatable, Sendable {
     case skillContent(name: String, profile: String?)
     case fsList(path: String, profile: String? = nil)
     case fsReadText(path: String, profile: String? = nil)
+    case fsStat(path: String, profile: String)
     case gitRoot(path: String, profile: String? = nil)
     case gitStatus(repository: String)
     case gitWorktrees(repository: String)
@@ -130,6 +131,7 @@ enum HermesREST: Equatable, Sendable {
     case filesUpload(path: String, text: String)
     case config(profile: String, includeDefaults: Bool = true)
     case setPlatformNote(profile: String)
+    case setModelRouting(HermesModelRouting.Edit, profile: String)
     case profileSoul(name: String)
     case setProfileSoul(name: String, content: String)
     case analyticsUsage(days: Int, profile: String)
@@ -364,7 +366,7 @@ enum HermesREST: Equatable, Sendable {
                 "q": query, "profile": profile, "limit": String(limit), "sources": scheduled ? "cron" : nil,
                 "exclude_sources": (scheduled ? "" : "cron,") + "kanban,oneshot,subagent,tool"
             ], when: !query.isEmpty && !profile.isEmpty)
-        case .cronJobs: return .get("api/cron/jobs")
+        case .cronJobs(let profile): return .get("api/cron/jobs", query: ["profile": present(profile)])
         case .cronCreate(let profile, let fields):
             return .send("POST", "api/cron/jobs", query: ["profile": present(profile)], body: fields)
         case .cronUpdate(let id, let profile, let updates):
@@ -388,6 +390,7 @@ enum HermesREST: Equatable, Sendable {
         case .skillContent(let name, let profile):
             return .get("api/skills/content", query: ["name": name, "profile": present(profile)])
         case .fsList(let path, let profile): return .get("api/fs/list", query: ["path": path, "profile": profile])
+        case .fsStat(let path, let profile): return .get("api/fs/stat", query: ["path": path, "profile": profile])
         case .fsReadText(let path, let profile): return .get("api/fs/read-text", query: ["path": path, "profile": profile])
         case .gitRoot(let path, let profile): return .get("api/fs/git-root", query: ["path": path, "profile": profile])
         case .gitStatus(let repository): return .get("api/git/status", query: ["path": repository])
@@ -441,6 +444,9 @@ enum HermesREST: Equatable, Sendable {
             let note: BotJSON = .object([HermesCall.source: .object(["append": .string(platformNote)])])
             return .send("PUT", "api/config", query: ["profile": profile], body: ["config": .object(["platform_hints": note])],
                         when: !profile.isEmpty)
+        case .setModelRouting(let edit, let profile):
+            return .send("PUT", "api/config", query: ["profile": profile], body: ["config": .object(edit.config)],
+                         when: !profile.isEmpty)
         case .profileSoul(let name): return .get("api/profiles", name, "soul")
         case .setProfileSoul(let name, let content):
             return .send("PUT", "api/profiles", name, "soul", body: ["content": .string(content)])
@@ -609,7 +615,7 @@ enum HermesREST: Equatable, Sendable {
         } && !["--", "//", ".."].contains { name.contains($0) }
     }
 
-    private static func isSegment(_ value: String) -> Bool {
+    static func isSegment(_ value: String) -> Bool {
         !value.isEmpty && value.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "_-".unicodeScalars.contains($0) }
     }
 }

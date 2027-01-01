@@ -197,6 +197,7 @@ private struct ChatMarkdownView: View {
     let isStreaming: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.sessionReferences) private var sessionReferences
 
     var body: some View {
         let signpost = performanceSignposter.beginInterval("Markdown Parse")
@@ -205,6 +206,7 @@ private struct ChatMarkdownView: View {
 
         return Markdown(parsedContent)
             .environment(\.containsInlineMath, content.contains(InlineMathSource.marker)
+                || (sessionReferences != nil && content.contains(HermesSessionReference.marker))
                 || MarkdownContentRenderingPolicy.hasTooManyInlineElements(content))
             .markdownTheme(MarkdownUI.Theme.chat(
                 colorScheme: colorScheme,

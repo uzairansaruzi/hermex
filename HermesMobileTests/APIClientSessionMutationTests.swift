@@ -229,6 +229,37 @@ final class APIClientSessionMutationTests: APIClientTestCase {
     }
 
     @MainActor
+    func testAnOwnerCheckTrustsOnlyTheHostsOwnWordThatASessionIsMissing() async throws {
+        let answers: [String: (Int, String)] = [
+            "gone": (404, "Session not found"),
+            "unused": (503, "Session store is not initialized. Start this profile's gateway to initialize it."),
+            "deleted": (404, "Profile 'research' does not exist."),
+            "crossed": (404, "Profile 'other' does not exist."),
+            "unrouted": (404, "No such API endpoint: /api/sessions/unrouted"),
+            "corrupt": (503, "Session store is not initialized: disk I/O error")
+        ]
+        let client = try await hermesClient { request in
+            guard let (status, detail) = answers[request.url?.lastPathComponent ?? ""] else { return nil }
+            return .json(status, .object(["detail": .string(detail)]))
+        }
+
+        for key in ["gone", "unused", "deleted"] {
+            let row = try await client.sessionRowProvingAbsence(key: key, profile: "Research")
+            XCTAssertNil(row, key)
+        }
+        for (key, status) in [("crossed", 404), ("unrouted", 404), ("corrupt", 503)] {
+            do {
+                _ = try await client.sessionRowProvingAbsence(key: key, profile: "research")
+                XCTFail("The host couldn't say: \(key)")
+            } catch {
+                XCTAssertEqual(error as? BotFailure, .rejected(status))
+            }
+        }
+        let ordinary = try await client.sessionRow(key: "unrouted", profile: "research")
+        XCTAssertNil(ordinary, "an ordinary read takes any 404 as missing")
+    }
+
+    @MainActor
     private func hermesClient(_ answer: @escaping (URLRequest) -> HermesHostFixture.Reply?) async throws -> BotClient {
         let record = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
                                    username: "user", password: "secret")

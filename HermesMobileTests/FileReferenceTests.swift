@@ -68,6 +68,25 @@ final class FileReferenceTests: XCTestCase {
         XCTAssertNil(parse("~/other/file.swift"))
     }
 
+    func testAFolderWithAnotherUnicodeSpellingIsOutsideTheWorkspace() throws {
+        let composed = "/srv/caf\u{e9}", decomposed = "/srv/cafe\u{301}"
+        for (root, other) in [(composed, decomposed), (decomposed, composed)] {
+            for isFileURL in [false, true] {
+                func link(_ path: String) throws -> String {
+                    guard isFileURL else { return path }
+                    return "file://" + (try XCTUnwrap(path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)))
+                }
+                let own = try link(root + "/ridge.html"), outside = try link(other + "/ridge.html")
+                XCTAssertEqual(parse(own, root: root)?.path, "ridge.html")
+                XCTAssertNil(parse(outside, root: root))
+                XCTAssertEqual(FileReference.resolvedLocalFile(own, workspaceRoot: root)?.isInWorkspace, true)
+                let file = try XCTUnwrap(FileReference.resolvedLocalFile(outside, workspaceRoot: root))
+                XCTAssertFalse(file.isInWorkspace)
+                XCTAssertEqual(Array(file.absolute.utf8), Array((other + "/ridge.html").utf8))
+            }
+        }
+    }
+
     func testRejectsTheWorkspaceItselfAndTheFilesystemRoot() {
         XCTAssertNil(parse("/Users/hermes/projects/app"))
         XCTAssertNil(parse("./"))
@@ -91,7 +110,21 @@ final class FileReferenceTests: XCTestCase {
         XCTAssertNil(WorkspaceFileMention(path: "Maps/../outside.txt"))
         XCTAssertNil(WorkspaceFileMention(path: "diff.patch"))
         XCTAssertNil(WorkspaceFileMention(path: "staged/notes.md"))
+        XCTAssertNil(WorkspaceFileMention(path: "Maps/notes-@diff.patch"))
         XCTAssertNotNil(WorkspaceFileMention(path: "diffs/notes.md"))
+        XCTAssertNotNil(WorkspaceFileMention(path: "Maps/sam@staged.example.md"))
+    }
+
+    func testPickedPathsNeverCarryAHostDirective() {
+        let paths = ["diff.txt", "staged/old.md", "./diff/new.md", "git:3", "notes-@diff.patch", "demo-@staged.md",
+                     "cafe\u{301}@diff.md", "copy-@file:a.txt", "me@diff.md", "icons/@diff.svg", "logo@2x.png", "diffs/notes.md"]
+        let reply = BotJSON.object(["items": .array(paths.map { .object(["text": .string($0)]) })])
+
+        XCTAssertEqual(BotFilePathSearch.matches(from: reply).map(\.path),
+                       ["./diff.txt", "./staged/old.md", "./diff/new.md", "./git:3",
+                        "me@diff.md", "icons/@diff.svg", "logo@2x.png", "diffs/notes.md"])
+        XCTAssertEqual(BotFilePathSearch.matches(from: reply, browsing: true).map(\.path), paths)
+        XCTAssertNil(WorkspaceFileMention(path: "notes-@diff.patch"))
     }
 
     func testRejectsWebAndAmbiguousRelativeLinks() {

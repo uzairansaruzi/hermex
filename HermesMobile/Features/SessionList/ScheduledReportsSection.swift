@@ -77,7 +77,7 @@ private struct ScheduledReportRow: View {
             SessionRowView(
                 session: session, showsMessageCount: false, showsWorkspace: false, isUnread: isUnread,
                 attentionState: viewModel.attentionState(for: session) ?? (report.isRunning ? .working : nil),
-                isAttentionStale: viewModel.attentionStatesAreStale,
+                isAttentionStale: viewModel.isAttentionStale(for: session),
                 isReport: true, reportPreview: report.preview, profileTag: report.id.profile
             )
         }

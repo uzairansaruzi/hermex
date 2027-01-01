@@ -2,6 +2,12 @@ import XCTest
 import Observation
 @testable import HermesMobile
 
+extension SessionListViewModel {
+    func states(in profile: String = "default") -> [String: SessionRowAttentionState] {
+        Dictionary(uniqueKeysWithValues: hermesAttentionStates.filter { $0.key.profile == profile }.map { ($0.key.key, $0.value) })
+    }
+}
+
 @MainActor class HermesSessionListTestCase: XCTestCase {
     let server = URL(string: "https://hermes.example")!
     let connection = BotConnection(id: UUID(), name: "Mac", address: URL(string: "https://hermes.example")!,
@@ -30,6 +36,8 @@ import Observation
             reconnectDelays: reconnectDelays, isNetworkAvailable: isNetworkAvailable
         ))
     }
+
+    func owned(_ key: String, by profile: String = "default") -> Set<HermesSessionOwner> { [.init(profile: profile, key: key)] }
 }
 
 @MainActor final class HermesSessionListTests: HermesSessionListTestCase {
@@ -468,6 +476,76 @@ import Observation
         XCTAssertEqual(groups.ordinary.compactMap(\.sessionId), ["ordinary"])
     }
 
+    func testBulkArchiveRemovesOnlyItsProfilesRowAndOnlyOnceTheHostAgrees() async {
+        let wire = HermesSessionListWire()
+        for profile in ["default", "research"] {
+            wire.pages[profile] = [0: page([HermesSessionRow(id: "tip", lastActive: 1, lineageRootID: "same")])]
+        }
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        let item = BulkItem(profile: "research", id: "same")
+
+        wire.changeFailure = .rejected(500)
+        let refused = await list.changeArchived(true, item, permit: .always)
+        XCTAssertNotEqual(refused, .changed)
+        XCTAssertEqual(Set(list.sessions.map(\.profile)), ["default", "research"])
+
+        wire.changeFailure = nil
+        let archived = await list.changeArchived(true, item, permit: .always)
+        XCTAssertEqual(archived, .changed)
+        XCTAssertEqual(list.sessions.map(\.profile), ["default"])
+        XCTAssertTrue(list.canUnarchive(item))
+
+        let left = BulkPermit(isCurrent: { false }, maySend: { true })
+        let late = await list.changeArchived(true, BulkItem(profile: "default", id: "same"), permit: left)
+        XCTAssertEqual(late, .changed)
+        XCTAssertEqual(list.sessions.map(\.profile), ["default"], "Only a new read may remove a row after leaving")
+
+        wire.onDisconnect?(BotFailure.transport)
+        XCTAssertTrue(list.bulkCandidates(in: list.sessions).isOffline)
+    }
+
+    func testALateArchiveReplyLeavesANewerSearchAloneAndSearchesAgain() async {
+        let wire = HermesSessionListWire()
+        let match = HermesSessionRow(id: "far", title: "Plan")
+        wire.searchResults = [HermesSessionSearchResult(row: match)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.searchSessions(query: "plan", debounceNanoseconds: 0)
+        let item = BulkItem(profile: "default", id: "far")
+        wire.duringChange = {
+            await list.refreshHermes()
+            var archived = match
+            archived.archived = true
+            wire.searchResults = [HermesSessionSearchResult(row: archived)]
+        }
+
+        let reply = await list.changeArchived(true, item, permit: .always)
+
+        XCTAssertEqual(reply, .changed)
+        XCTAssertNotNil(list.bulkSession(item), "The newer search still lists it")
+        await waitUntil("the search ran again") { list.bulkSession(item) == nil }
+    }
+
+    func testBulkArchiveHidesASearchMatchFoundBeforeCompressionChangedItsKey() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "new", title: "Plan", lastActive: 1, lineageRootID: "root")])]
+        wire.searchResults = [HermesSessionSearchResult(row: HermesSessionRow(id: "tip", title: "Plan", lineageRootID: "root"))]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.searchSessions(query: "plan", debounceNanoseconds: 0)
+        let item = BulkItem(profile: "default", id: "root")
+
+        let archived = await list.changeArchived(true, item, permit: .always)
+
+        XCTAssertEqual(archived, .changed)
+        XCTAssertTrue(list.canUnarchive(item))
+    }
+
     func testPagesLoadInTurnAndAShortPageEndsTheList() async {
         let wire = HermesSessionListWire()
         let pinsTheFirstReadBrings = rows(30..<100).map { row in
@@ -506,7 +584,7 @@ import Observation
         wire.release()
         await open.value
 
-        await waitUntil("the new row's state was read") { list.attentionStatesBySessionID["s35"] == .input }
+        await waitUntil("the new row's state was read") { list.states()["s35"] == .input }
     }
 
     func testPinnedBackFillShowsOnceAndArchivedPinnedRowsNever() async {
@@ -692,9 +770,7 @@ import Observation
         let list = makeList(wire)
 
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
-
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working, "b": .input])
+        await waitUntil("states read") { list.states() == ["a": .working, "b": .input] }
     }
 
     func testWaitingRowsTellApprovalFromInput() async {
@@ -707,13 +783,12 @@ import Observation
         defer { list.closeHermes() }
 
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
-        XCTAssertEqual(list.attentionStatesBySessionID, ["approve": .input, "ask": .input, "work": .working])
+        await waitUntil("states read") { list.states() == ["approve": .input, "ask": .input, "work": .working] }
 
         wire.holdsApprovals = false
         wire.release()
-        await waitUntil("approvals read") { list.attentionStatesBySessionID["approve"] == .approval }
-        XCTAssertEqual(list.attentionStatesBySessionID, ["approve": .approval, "ask": .input, "work": .working])
+        await waitUntil("approvals read") { list.states()["approve"] == .approval }
+        XCTAssertEqual(list.states(), ["approve": .approval, "ask": .input, "work": .working])
         XCTAssertEqual(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).needsYou.compactMap(\.sessionId),
                        ["approve", "ask"])
 
@@ -722,8 +797,410 @@ import Observation
         wire.approvals = ["runtime-ask": [.object(["request_id": .string("r2")])]]
         wire.failingApprovals = ["runtime-approve-2"]
         wire.emit("sessions.changed")
-        await waitUntil("approvals read again") { list.attentionStatesBySessionID["ask"] == .approval }
-        XCTAssertEqual(list.attentionStatesBySessionID["approve"], .approval)
+        await waitUntil("approvals read again") { list.states()["ask"] == .approval }
+        XCTAssertEqual(list.states()["approve"], .approval)
+    }
+
+    func testAGatewaysWaitingRowsBelongToTheProfileThatOwnsThem() async throws {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]]
+        wire.activeByProfile = ["default": [],
+                                "research": [live("twin", "waiting", runtime: "twin"), live("ask", "waiting", runtime: "ask")]]
+        wire.approvals["twin"] = [.object(["request_id": .string("r1")])]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func needsYou() -> [HermesSessionOwner] {
+            list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).needsYou
+                .map { HermesSessionOwner(profile: $0.profile ?? "", key: $0.sessionId ?? "") }
+        }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("research's approval read") { list.states(in: "research") == ["twin": .approval, "ask": .input] }
+        XCTAssertEqual(list.states(), [:])
+        XCTAssertEqual(Set(needsYou()), owned("twin", by: "research").union(owned("ask", by: "research")))
+        XCTAssertEqual(list.sessionNeedingYou(excluding: owned("twin"))?.profile, "research")
+        XCTAssertEqual(list.sessionNeedingYou(excluding: owned("twin", by: "research"))?.sessionId, "ask")
+
+        wire.failingActive = ["research"]
+        wire.activeByProfile["default"] = [live("twin", "working", runtime: "twin")]
+        wire.emit("sessions.changed")
+        await waitUntil("default read past research's failure") { list.states() == ["twin": .working] && !list.hermesStaleProfiles.isEmpty }
+        XCTAssertEqual(list.hermesStaleProfiles, ["research"])
+        XCTAssertEqual(list.states(in: "research"), ["twin": .approval, "ask": .input], "the last known states stay")
+
+        wire.failingActive = []
+        wire.activeByProfile["research"] = []
+        wire.emit("sessions.changed")
+        await waitUntil("answered on another client") { needsYou().isEmpty }
+        XCTAssertEqual(list.hermesStaleProfiles, [])
+        XCTAssertEqual(list.states(), ["twin": .working])
+        XCTAssertEqual(wire.rowReads, [], "a gateway already names the owner")
+    }
+
+    func testAnApprovalReplyForTheProfileTheListLeftIsDropped() async {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]]
+        wire.activeByProfile = ["default": [live("twin", "waiting", runtime: "twin")]]
+        wire.activeByProfile["research"] = [live("ask", "waiting", runtime: "ask")]
+        wire.approvals = ["twin": [.object(["request_id": .string("r1")])], "ask": [.object(["request_id": .string("r2")])]]
+        wire.holdsApprovals = true
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func parked() -> Int { wire.requested.filter { $0.method == "approval.pending" }.count }
+        await list.openHermes()
+        await waitUntil("default's approval read parked") { parked() == 1 }
+
+        await list.selectHermesProfile("research")
+        await waitUntil("research's parked behind it") { parked() == 2 }
+        wire.release()
+        await waitUntil("research's approval read") { list.states(in: "research")["ask"] == .approval }
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .approval])
+    }
+
+    func testANeedsYouRowDescribesOnlyItsOwnCurrentRecognizedApproval() async {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        func approval(_ id: String, _ description: String) -> BotJSON {
+            .object(["request_id": .string(id), "command": .string("deploy --token hunter2"), "description": .string(description)])
+        }
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page(["twin", "many", "plugin", "odd", "ask"].map { HermesSessionRow(id: $0) })]]
+        wire.activeByProfile = ["default": [live("twin", "waiting", runtime: "r-default")],
+                                "research": ["twin", "many", "plugin", "odd", "ask"].map { live($0, "waiting", runtime: "r-\($0)") }]
+        wire.approvals = ["r-default": [approval("1", "package manager uninstall")],
+                          "r-twin": [approval("2", "recursive delete")],
+                          "r-many": [approval("3", "recursive delete"), approval("4", "send hunter2 to the vendor")],
+                          "r-plugin": [approval("5", "send hunter2 to the vendor")],
+                          "r-odd": [.object(["request_id": .string("6"), "description": .string("recursive delete"), "kind": .number(1)])]]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func preview(_ key: String, in profile: String = "research") -> SessionApprovalPreview? {
+            list.sessions.first { $0.sessionId == key && $0.profile == profile }.flatMap(list.approvalPreview)
+        }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("approvals read") {
+            preview("twin", in: "default") != nil && list.states(in: "research")["plugin"] == .approval
+        }
+        XCTAssertEqual(preview("twin", in: "default"), .action(.uninstallPackages))
+        XCTAssertEqual(preview("twin"), .action(.deleteRecursively))
+        XCTAssertEqual(preview("many"), .several(2))
+        XCTAssertNil(preview("plugin"))
+        XCTAssertNil(preview("odd"))
+        XCTAssertNil(preview("ask"))
+
+        wire.activeByProfile["research"] = [live("twin", "waiting", runtime: "r-next"), live("many", "waiting", runtime: "r-many")]
+        wire.failingApprovals = ["r-next"]
+        wire.emit("sessions.changed")
+        await waitUntil("another runtime waits") { preview("twin") == nil }
+        XCTAssertEqual(list.states(in: "research")["twin"], .approval)
+        XCTAssertEqual(preview("many"), .several(2))
+
+        wire.failingActive = ["research"]
+        wire.emit("sessions.changed")
+        await waitUntil("research went stale") { list.hermesStaleProfiles == ["research"] }
+        XCTAssertNil(preview("many"))
+        XCTAssertEqual(preview("twin", in: "default"), .action(.uninstallPackages))
+
+        let asked = wire.requested.filter { $0.method == "approval.pending" }.count
+        wire.holdsApprovals = true
+        wire.emit("sessions.changed")
+        await waitUntil("the next lookup parked") { wire.requested.filter { $0.method == "approval.pending" }.count > asked }
+        XCTAssertEqual(preview("twin", in: "default"), .action(.uninstallPackages))
+        list.coverHermes(byChat: owned("twin"))
+        wire.holdsApprovals = false
+        wire.release()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertNil(preview("twin", in: "default"), "an answer given in the chat leaves no old description")
+    }
+
+    func testAHostListingEveryProfileDescribesAProvedApprovalWhileOtherOwnersAreChecked() async {
+        let wire = HermesSessionListWire()
+        wire.pages = ["default": [0: page(["twin", "push", "slow"].map { HermesSessionRow(id: $0) })],
+                      "research": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.active = ["twin", "push", "slow"].map { live($0, "waiting") }
+        for key in ["twin", "push", "slow"] {
+            wire.approvals["runtime-\(key)"] = [.object(["request_id": .string(key), "description": .string("recursive delete")])]
+        }
+        wire.heldRows = owned("slow", by: "research")
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func described() -> Set<String> {
+            Set(list.sessions.filter { list.approvalPreview(for: $0) == .action(.deleteRecursively) }.compactMap(\.sessionId))
+        }
+
+        await list.openHermes()
+        await waitUntil("described while another owner is checked") { described() == ["push"] }
+        wire.release()
+        await waitUntil("the slow check answered") { described() == ["push", "slow"] }
+    }
+
+    func testARefusedApprovalLookupEndsEveryDescriptionWhileOthersArePending() async {
+        let wire = HermesSessionListWire()
+        wire.speaksCanonicalProtocol = true
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "push"), HermesSessionRow(id: "ask")])],
+                      "research": [0: page([HermesSessionRow(id: "clean")])]]
+        wire.activeByProfile = ["default": [live("push", "waiting", runtime: "push")], "research": [live("clean", "waiting", runtime: "clean")]]
+        for key in ["push", "clean"] {
+            wire.approvals[key] = [.object(["request_id": .string(key), "description": .string("recursive delete")])]
+        }
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func previews() -> [SessionApprovalPreview] { list.sessions.compactMap(list.approvalPreview) }
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("described") { previews() == [.action(.deleteRecursively), .action(.deleteRecursively)] }
+
+        wire.holdsApprovals = true
+        wire.unsupportedApprovals = ["ask"]
+        wire.activeByProfile["default"]?.append(live("ask", "waiting", runtime: "ask"))
+        wire.emit("sessions.changed")
+        await waitUntil("one refused with the others parked") { previews().isEmpty }
+        wire.release()
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(previews(), [])
+    }
+
+    func testAHostListingEveryProfileMarksNoRowOfAnIDTwoProfilesShare() async {
+        let wire = HermesSessionListWire()
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])],
+                      "research": [0: page([HermesSessionRow(id: "ask")])]]
+        wire.active = [live("twin", "waiting"), live("ask", "waiting")]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("states read") { list.states() == ["twin": .input] && list.states(in: "research") == ["ask": .input] }
+
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])]
+        wire.failingActive = ["default"]
+        wire.emit("sessions.changed")
+        await waitUntil("the shared id listed past a failed read") { list.sessions.count == 3 && !list.hermesStaleProfiles.isEmpty }
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
+
+        wire.failingActive = []
+        wire.emit("sessions.changed")
+        await waitUntil("states read again") { list.hermesStaleProfiles.isEmpty }
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
+        XCTAssertEqual(wire.requested.filter { $0.method == "session.active_list" }.compactMap(\.profile), [])
+    }
+
+    func testAHostListingEveryProfileMarksNoRowWhoseTwinWaitsPastThePage() async {
+        let wire = HermesSessionListWire()
+        wire.pages = ["default": [0: page(rows(0..<100))], "research": [0: page([HermesSessionRow(id: "s1", lastActive: 1)])]]
+        wire.active = [live("s1", "waiting"), live("s2", "waiting")]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        await waitUntil("states read") { !list.hermesAttentionStates.isEmpty }
+        XCTAssertFalse(list.sessions.contains { $0.profile == "research" })
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "default", key: "s2"): .input])
+    }
+
+    func testAHostListingEveryProfileMarksAWaitOnlyWhileNoUnlistedProfileHoldsItsChat() async {
+        let wire = HermesSessionListWire()
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "ask")])],
+                      "research": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.active = [live("twin", "waiting"), live("ask", "waiting")]
+        let list = makeList(wire, statusPollInterval: .milliseconds(1))
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await waitUntil("the unseen twin checked") { wire.rowReads.count { $0 == .init(profile: "research", key: "twin") } > 1 }
+        XCTAssertEqual(list.states(), ["ask": .input])
+        XCTAssertEqual(list.sessionNeedingYou(excluding: [])?.sessionId, "ask")
+        XCTAssertEqual(wire.rowReads.count { $0.key == "ask" }, 1, "a proved wait isn't looked up again")
+
+        await list.showAllHermesProfiles()
+        await list.selectHermesProfile("default")
+        let reads = wire.rowReads.count
+        await waitUntil("checked again after All Profiles") { wire.rowReads.count > reads + 1 }
+        XCTAssertEqual(list.states(), ["ask": .input])
+
+        wire.pages["research"] = [0: page([])]
+        await waitUntil("the twin deleted") { list.states() == ["twin": .input, "ask": .input] }
+
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting", runtime: "runtime-research"), live("ask", "waiting")]
+        await waitUntil("the twin's own run waits") { list.states() == ["ask": .input] }
+    }
+
+    func testAWaitWhoseOwnerCouldNotBeCheckedShowsOnceTheCheckSucceeds() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "ask"), HermesSessionRow(id: "work")])]
+        wire.active = [live("ask", "waiting"), live("work", "idle")]
+        wire.failingRows = ["research"]
+        let list = makeList(wire, statusPollInterval: .milliseconds(1))
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await waitUntil("the failed check repeated") { wire.rowReads.count > 1 }
+        XCTAssertEqual(list.states(), [:])
+
+        for unusable: [String: BotJSON] in [["profile": .string("research")],
+                                            ["id": .string("ask-2"), "profile": .string("default")]] {
+            wire.rowReplies["research"] = .object(unusable)
+            wire.failingRows = []
+            let reads = wire.rowReads.count
+            await waitUntil("the unusable reply repeated") { wire.rowReads.count > reads + 1 }
+            XCTAssertEqual(list.states(), [:])
+        }
+
+        wire.rowReplies["research"] = .object(["id": .string("ask-2"), "profile": .string("research")])
+        await waitUntil("the host matched only a longer id") { list.states() == ["ask": .input] }
+    }
+
+    func testAWaitIsCheckedAgainWhenAnotherProfileAppears() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default"]
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting")]
+        wire.approvals["runtime-twin"] = [.object(["request_id": .string("r1")])]
+        wire.holdsApprovals = true
+        let list = makeList(wire, statusPollInterval: .milliseconds(1))
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("marked with its approval read parked") {
+            list.states() == ["twin": .input] && wire.requested.contains { $0.method == "approval.pending" }
+        }
+
+        wire.profiles = ["default", "research"]
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.failingActive = ["default"]
+        await list.openHermes()
+        await waitUntil("unmarked") { list.states() == [:] }
+        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
+        let failed = activeReads()
+        await waitUntil("still read past failures") { activeReads() > failed + 1 }
+        wire.failingActive = []
+        await waitUntil("the new Profile checked") { wire.rowReads.contains(.init(profile: "research", key: "twin")) }
+        wire.release()
+        let answered = activeReads()
+        await waitUntil("read on past the late approval") { activeReads() > answered + 1 }
+        XCTAssertEqual(list.states(), [:])
+    }
+
+    func testAnOlderProfileListCannotReplaceANewerOne() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default"]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        func reads() -> Int { wire.requested.filter { $0.method == "profiles.list" }.count }
+        let before = reads()
+
+        wire.holdsProfiles = true
+        async let older = list.readHostProfiles()
+        await waitUntil("the older read parked") { reads() == before + 1 }
+        wire.holdsProfiles = false
+        wire.profiles = ["default", "research"]
+        _ = await list.readHostProfiles()
+        wire.release()
+        _ = await older
+        XCTAssertEqual(list.hermesProfiles, ["default", "research"])
+    }
+
+    func testARestartedOwnerCheckGoesOnWhereItStopped() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default", "ops", "research"]
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "ask")])]
+        wire.active = [live("ask", "waiting")]
+        wire.heldRows = owned("ask", by: "research")
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        func reads(_ profile: String) -> Int { wire.rowReads.count { $0.profile == profile } }
+
+        await list.openHermes()
+        await waitUntil("the last Profile parked") { reads("research") == 1 }
+        await list.openHermes()
+        await waitUntil("restarted") { wire.requested.filter { $0.method == "session.active_list" }.count == 2 }
+        wire.release()
+        await waitUntil("proved") { list.states() == ["ask": .input] }
+        XCTAssertEqual([reads("ops"), reads("research")], [1, 1])
+    }
+
+    func testAWaitNeverMovesToAnotherProfileWhenItsOwnIsDeleted() async {
+        let wire = HermesSessionListWire()
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting"), live("in-default", "waiting"), live("in-added", "waiting")]
+        let list = makeList(wire, profile: "research", statusPollInterval: .milliseconds(1))
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
+
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "in-default")])],
+                      "added": [0: page([HermesSessionRow(id: "twin"), HermesSessionRow(id: "in-added")])]]
+        func activeReads() -> Int { wire.requested.filter { $0.method == "session.active_list" }.count }
+        for listed in [["default", "research", "added"], ["default", "added"]] {
+            wire.profiles = listed
+            _ = await list.readHostProfiles()
+            wire.profiles = ["default", "added"]
+            for profile in wire.profiles {
+                await list.selectHermesProfile(profile)
+                await waitUntil("\(profile)'s own wait shown") { list.states(in: profile)["in-\(profile)"] == .input }
+                let reads = activeReads()
+                await waitUntil("checked once more") { activeReads() > reads + 1 }
+                XCTAssertEqual(list.states(in: profile), ["in-\(profile)": .input])
+            }
+        }
+    }
+
+    func testAWaitReachesItsOwnerOnceAnOutdatedGuessIsDeleted() async {
+        let wire = HermesSessionListWire()
+        wire.profiles = ["default"]
+        wire.pages = ["default": [0: page([HermesSessionRow(id: "twin")])], "research": [0: page([HermesSessionRow(id: "twin")])]]
+        wire.active = [live("twin", "waiting")]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("credited to the only Profile known") { list.states() == ["twin": .input] }
+        wire.profiles = ["default", "research"]
+        _ = await list.readHostProfiles()
+        await waitUntil("unmarked") { list.states() == [:] }
+
+        wire.pages["default"] = [0: page([])]
+        await list.selectHermesProfile("research")
+        await waitUntil("research owns it") { list.states(in: "research") == ["twin": .input] }
+    }
+
+    func testAnAmbiguousSecondRunLeavesTheProvedOnesApprovalCurrent() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active = [live("twin", "waiting")]
+        wire.approvals["runtime-twin"] = [.object(["request_id": .string("r1")])]
+        let list = makeList(wire, statusPollInterval: .milliseconds(1))
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await waitUntil("approval read") { list.states() == ["twin": .approval] }
+
+        wire.pages["research"] = [0: page([HermesSessionRow(id: "twin")])]
+        wire.active.append(live("twin", "waiting", runtime: "runtime-research"))
+        wire.approvals = ["runtime-research": [.object(["request_id": .string("r2")])]]
+        await waitUntil("the first run asks a question now") { list.states() == ["twin": .input] }
+    }
+
+    func testASlowOwnerCheckHoldsBackNoOtherWait() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "slow"), HermesSessionRow(id: "ask")])]
+        wire.active = [live("slow", "waiting"), live("ask", "waiting")]
+        wire.approvals["runtime-ask"] = [.object(["request_id": .string("r1")])]
+        wire.heldRows = owned("slow", by: "research")
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+
+        await list.openHermes()
+        await waitUntil("the other wait settled") { list.states() == ["ask": .approval] }
+        wire.release()
+        await waitUntil("the slow check answered") { list.states() == ["slow": .input, "ask": .approval] }
     }
 
     func testTheArchivedRowCountsTheListedProfile() async {
@@ -835,7 +1312,7 @@ import Observation
 
         await list.openHermes()
         await waitUntil("first status read") { reads() == 1 }
-        list.coverHermes(byChat: ["open"])
+        list.coverHermes(byChat: owned("open"))
         wire.release()
         await waitUntil("still reading while another chat works") { reads() == 2 }
         XCTAssertNil(list.sessionNeedingYou)
@@ -866,8 +1343,8 @@ import Observation
         await waitUntil("first status read") { activeReads() == 1 }
         let initialListReads = listReads()
         wire.release()
-        await waitUntil("working states loaded") { list.attentionStatesBySessionID["other"] == .working }
-        list.coverHermes(byChat: ["open"])
+        await waitUntil("working states loaded") { list.states()["other"] == .working }
+        list.coverHermes(byChat: owned("open"))
 
         wire.active = [live("open", "working"), live("other", "waiting")]
         wire.holdsActive = false
@@ -878,21 +1355,21 @@ import Observation
         list.closeHermes()
         XCTAssertNil(list.sessionNeedingYou)
         wire.active = [live("open", "working"), live("other", "waiting")]
-        await list.resumeCoveredHermes(byChat: ["open"])
+        await list.resumeCoveredHermes(byChat: owned("open"))
         await waitUntil("foreground return restores covered banner") { list.sessionNeedingYou?.sessionId == "other" }
         XCTAssertEqual(listReads(), initialListReads)
 
         wire.onDisconnect?(BotFailure.transport)
         list.closeHermes()
-        XCTAssertTrue(list.attentionStatesBySessionID.isEmpty)
+        XCTAssertTrue(list.states().isEmpty)
         wire.active = [live("open", "working"), live("other", "waiting")]
-        await list.resumeCoveredHermes(byChat: ["open"])
+        await list.resumeCoveredHermes(byChat: owned("open"))
         await waitUntil("foreground return after stale disconnect restores covered banner") {
             list.sessionNeedingYou?.sessionId == "other"
         }
         XCTAssertEqual(listReads(), initialListReads)
-        XCTAssertEqual(list.sessionNeedingYou(excluding: ["open"])?.sessionId, "other")
-        XCTAssertNil(list.sessionNeedingYou(excluding: ["other"]))
+        XCTAssertEqual(list.sessionNeedingYou(excluding: owned("open"))?.sessionId, "other")
+        XCTAssertNil(list.sessionNeedingYou(excluding: owned("other")))
     }
 
     func testAHostWithoutTheRosterShowsOnlyTheActiveListStates() async {
@@ -1002,7 +1479,7 @@ import Observation
         let list = makeList(wire)
         defer { list.closeHermes() }
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { list.states()["waiting"] == .input }
         func ids(_ rows: [SessionSummary]) -> [String] { rows.compactMap(\.sessionId) }
 
         let groups = list.scheduledSessionGroups(searchText: "", selectedProjectID: nil)
@@ -1013,7 +1490,7 @@ import Observation
 
         wire.active = [live("working", "working")]
         wire.emit("sessions.changed")
-        await waitUntil("answered") { list.attentionStatesBySessionID["waiting"] == nil }
+        await waitUntil("answered") { list.states()["waiting"] == nil }
         XCTAssertEqual(ids(list.scheduledSessionGroups(searchText: "", selectedProjectID: nil).ordinary),
                        ["pinned-waiting", "pinned-idle", "working", "waiting", "idle"])
     }
@@ -1029,7 +1506,7 @@ import Observation
         let list = makeList(wire)
         defer { list.closeHermes() }
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
         var hidden = AutomatedSessionVisibility.showAll
         hidden.showsCli = false
 
@@ -1098,25 +1575,25 @@ import Observation
         wire.active = [live("a", "working")]
         let list = makeList(wire)
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
 
         wire.onDisconnect?(BotFailure.transport)
         XCTAssertTrue(list.isHermesReconnecting)
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working], "the last known states stay")
-        XCTAssertTrue(list.attentionStatesAreStale)
+        XCTAssertEqual(list.states(), ["a": .working], "the last known states stay")
+        XCTAssertFalse(list.hermesStaleProfiles.isEmpty)
 
         wire.holdsActive = true
         wire.active = [live("a", "waiting")]
         list.reconnectNow()
         await waitUntil("rows read") { wire.connects == 2 && !list.isHermesReconnecting }
-        XCTAssertTrue(list.attentionStatesAreStale, "rows vouch for no run")
+        XCTAssertFalse(list.hermesStaleProfiles.isEmpty, "rows vouch for no run")
         wire.holdsActive = false
         wire.release()
-        await waitUntil("states read") { !list.attentionStatesAreStale }
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .input])
+        await waitUntil("states read") { list.hermesStaleProfiles.isEmpty }
+        XCTAssertEqual(list.states(), ["a": .input])
 
         wire.onDisconnect?(BotFailure.outdated("0.20.0"))
-        XCTAssertEqual(list.attentionStatesBySessionID, [:], "a refusal leaves nothing to reconnect to")
+        XCTAssertEqual(list.states(), [:], "a refusal leaves nothing to reconnect to")
     }
 
     func testAFailedReadAfterAReconnectRecoversAsALostSocket() async {
@@ -1125,7 +1602,7 @@ import Observation
         wire.active = [live("a", "working")]
         let list = makeList(wire)
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
 
         wire.onDisconnect?(BotFailure.transport)
         wire.pageFailure = .rejected(503)
@@ -1136,7 +1613,7 @@ import Observation
         wire.pageFailure = .rejected(403)
         list.reconnectNow()
         await waitUntil("reconnected and refused") { wire.connects == 3 && !list.isHermesReconnecting }
-        XCTAssertEqual(list.attentionStatesBySessionID, [:])
+        XCTAssertEqual(list.states(), [:])
         XCTAssertNotNil(list.hermesRefusalOverRows, "the refusal shows over the rows")
     }
 
@@ -1147,12 +1624,12 @@ import Observation
         var online = true
         let list = makeList(wire, isNetworkAvailable: { online })
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
 
         online = false
         list.networkPathDidChange()
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working])
-        XCTAssertTrue(list.attentionStatesAreStale)
+        XCTAssertEqual(list.states(), ["a": .working])
+        XCTAssertFalse(list.hermesStaleProfiles.isEmpty)
         XCTAssertEqual(HomeConnectionStatus(list.hermesConnection, isOnline: false), .offline)
     }
 
@@ -1328,7 +1805,7 @@ import Observation
         await waitUntil("its approval is being checked") { wire.requested.contains { $0.method == "approval.pending" } }
         wire.emit("sessions.changed")
         wire.release()
-        await waitUntil("the next change left that check alone") { list.attentionStatesBySessionID["turn"] == .approval }
+        await waitUntil("the next change left that check alone") { list.states()["turn"] == .approval }
         XCTAssertEqual(wire.pageReads.count, 2)
 
         list.noteHermesReturn(from: "turn")
@@ -1553,7 +2030,7 @@ import Observation
         wire.active = [live("b", "streaming"), live("c", "streaming")]
         let list = makeList(wire)
         await list.openHermes()
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.states().isEmpty }
         func ids(_ filter: HermesSessionStatusFilter, drafts: Set<ChatDraftStore.DraftRow> = []) -> [String] {
             list.visibleSessions(searchText: "", selectedProjectID: "p_1", statusFilter: filter, draftRows: drafts)
                 .compactMap(\.sessionId)
@@ -1931,6 +2408,13 @@ import Observation
 
     var pages: [String: [Int: HermesSessionPage]] = [:]
     var active: [BotJSON] = []
+    var activeByProfile: [String: [BotJSON]] = [:]
+    var failingActive: Set<String> = []
+    var failingRows: Set<String> = []
+    var rowReplies: [String: BotJSON] = [:]
+    var heldRows: Set<HermesSessionOwner> = []
+    var holdsProfiles = false
+    private(set) var rowReads: [HermesSessionOwner] = []
     var archivedTotals: [String: Int] = [:]
     var approvals: [String: [BotJSON]] = [:]
     var roster: [String: [BotJSON]] = [:]
@@ -1950,6 +2434,7 @@ import Observation
     var holdsArchivedCount = false
     var holdsProjects: Set<String> = []
     var failingApprovals: Set<String> = []
+    var unsupportedApprovals: Set<String> = []
     var profiles = ["default", "research"]
     var current = "default"
     var removed: Set<String> = []
@@ -1977,6 +2462,8 @@ import Observation
     private(set) var answeredPages = 0
     private(set) var unreadWrites: [UnreadWrite] = []
     private(set) var changes: [HermesSessionChange] = []
+    var duringChange: (() async -> Void)?
+    var changeFailure: BotFailure?
     private(set) var requested: [(method: String, profile: String?)] = []
     @ObservationIgnored private var held: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldPages: [UUID: CheckedContinuation<Void, Never>] = [:]
@@ -2004,6 +2491,15 @@ import Observation
     }
     override func close() { closes += 1 }
 
+    override func sessionRow(key: String, profile: String) async throws -> BotJSON? {
+        rowReads.append(HermesSessionOwner(profile: profile, key: key))
+        if heldRows.contains(.init(profile: profile, key: key)) { await withCheckedContinuation { held.append($0) } }
+        if failingRows.contains(profile) { throw BotFailure.rejected(500) }
+        if let reply = rowReplies[profile] { return reply }
+        let isStored = pages[profile]?.values.contains { $0.rows.contains { $0.id == key } } == true
+        return isStored ? .object(["id": .string(key), "profile": .string(profile)]) : nil
+    }
+
     override func call(_ call: HermesCall, validateDispatch: (() throws -> Void)?) async throws -> BotJSON {
         let params = try call.params()
         requested.append((call.method, params["profile"]?.text))
@@ -2013,10 +2509,16 @@ import Observation
             return .object(["session_id": .null])
         case "session.active_list":
             if holdsActive { await withCheckedContinuation { held.append($0) } }
-            return .object(["sessions": .array(active)])
+            let profile = params["profile"]?.text ?? current
+            if failingActive.contains(profile) { throw BotFailure.rejected(4001) }
+            guard speaksCanonicalProtocol else { return .object(["sessions": .array(active)]) }
+            return .object(["sessions": .array(activeByProfile[profile] ?? [])])
         case "approval.pending":
-            if holdsApprovals { await withCheckedContinuation { held.append($0) } }
             let runtime = params["session_id"]?.text ?? ""
+            let isServed = activeByProfile[params["profile"]?.text ?? current]?.contains { $0["id"].text == runtime } == true
+            if unsupportedApprovals.contains(runtime) { throw BotFailure.rejected(-32601) }
+            if holdsApprovals { await withCheckedContinuation { held.append($0) } }
+            if speaksCanonicalProtocol, !isServed { throw BotFailure.rejected(4001) }
             if failingApprovals.contains(runtime) { throw BotFailure.rejected(500) }
             return .object(["approvals": .array(approvals[runtime] ?? [])])
         case "subagent.roster":
@@ -2047,7 +2549,10 @@ import Observation
             if refusesReportWrites { throw BotFailure.rejected(500) }
             if let index = inbox[profile]?.firstIndex(where: { $0.key == key }) { inbox[profile]?[index].unread = unread }
             return .object(["session_id": .string(key), "unread": .bool(unread)])
-        case "profiles.list": return .object(["profiles": .array(profiles.map { .object(["name": .string($0)]) })])
+        case "profiles.list":
+            let names = profiles
+            if holdsProfiles { await withCheckedContinuation { held.append($0) } }
+            return .object(["profiles": .array(names.map { .object(["name": .string($0)]) })])
         case "session.delete": return .object([:])
         case "projects.tree":
             if holdsProjects.contains(params["profile"]?.text ?? "") {
@@ -2087,7 +2592,12 @@ import Observation
     }
 
     override func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
-        guard case .unread(let unread) = change else { changes.append(change); return nil }
+        guard case .unread(let unread) = change else {
+            changes.append(change)
+            await duringChange?()
+            if let changeFailure { throw changeFailure }
+            return nil
+        }
         unreadWrites.append(UnreadWrite(key: key, profile: profile, unread: unread))
         if holdsUnread { await withCheckedContinuation { held.append($0) } }
         if unreadFails { throw BotFailure.rejected(500) }

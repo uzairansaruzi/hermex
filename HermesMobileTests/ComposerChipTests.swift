@@ -68,6 +68,43 @@ final class ComposerChipTokenizerTests: XCTestCase {
         )
     }
 
+    func testSessionReferencesKeepPunctuationCodeAndLinksOutOfTheChip() {
+        var sessions = HermesSessionReferenceCatalog(profile: "default")
+        sessions.entries["abc_1"] = .init(label: "Route cache", spokenLabel: "Route cache, Session", isAvailable: true)
+        let catalog = ComposerChipCatalog(skills: [], sessions: sessions)
+        let text = """
+        See (@session:default/abc_1), @session:abc_1. and @session:`default/abc_1`!
+        `@session:default/abc_1` [x](@session:default/abc_1) [@session:abc_1](https://a.example) [see [prior] @session:abc_1](https://a.example) [@session:abc_1][ref] @session:abc_1/ https://a.example/@session:default/abc_1
+        ```
+        @session:default/abc_1
+        ```
+        @session:work/abc_1
+        """
+
+        let tokens = ComposerChipTokenizer.tokens(in: text, catalog: catalog, isComplete: true)
+
+        XCTAssertEqual(tokens.map(\.source), ["@session:default/abc_1", "@session:abc_1", "@session:`default/abc_1`",
+                                              "@session:work/abc_1"])
+        XCTAssertEqual(tokens.map { $0.sessionReference?.key }, ["abc_1", "abc_1", "abc_1", nil])
+        XCTAssertFalse(tokens.last?.label.contains("Route cache") ?? true, "Another Profile's title never shows")
+    }
+
+    @MainActor func testASessionReferenceTakesTheFileNameInsideItAndCompletesOnlyOutsideTyping() {
+        let editor = ComposerChipTextView()
+        editor.chipSessions = HermesSessionReferenceCatalog(profile: "default")
+        editor.chipFilePaths = ["README.md"]
+        let quoted = "@session:\"other/abc @README.md end\" "
+
+        editor.replaceDocument(with: quoted)
+        XCTAssertEqual(editor.sourceText, quoted)
+        XCTAssertEqual(editor.renderedTokens.count, 1)
+
+        editor.replaceDocument(with: "@session:other/abc")
+        XCTAssertEqual(editor.renderedTokens, [])
+        editor.refreshChipsIfNeeded()
+        XCTAssertEqual(editor.renderedTokens.map(\.source), ["@session:other/abc"])
+    }
+
     func testFileReferenceCandidatesIgnoreAnEmailAddressAndRepeats() {
         XCTAssertEqual(ComposerChipTokenizer.fileReferenceCandidates(in: "me@example.com now"), [])
         XCTAssertEqual(
@@ -245,6 +282,30 @@ final class ComposerQuoteTests: XCTestCase {
             ),
             "> Keep trailing space "
         )
+    }
+
+    func testAHermesQuoteKeepsHostReferencesInertAndALegacyQuoteIsSentUnchanged() {
+        let quote = ComposerQuote(text: """
+        Run `@diff`, then:
+        ```
+            @file:secrets.env @url:https://example.com (@staged)
+        ```
+        Mail me@example.com or clone git@host:repo, @differently.
+        """)
+
+        XCTAssertEqual(
+            ComposerQuoteMessageFormatter.message(text: "Compare with @file:notes.md", quotes: [quote], forHermes: true),
+            """
+            > Run `@\u{2060}diff`, then:
+            > ```
+            >     @\u{2060}file:secrets.env @\u{2060}url:https://example.com (@\u{2060}staged)
+            > ```
+            > Mail me@example.com or clone git@host:repo, @differently.
+
+            Compare with @file:notes.md
+            """
+        )
+        XCTAssertEqual(ComposerQuoteMessageFormatter.message(text: "", quotes: [ComposerQuote(text: "Run @diff")]), "> Run @diff")
     }
 }
 
@@ -962,6 +1023,64 @@ final class ComposerUndoTests: XCTestCase {
         editor.perform(send)
 
         XCTAssertEqual(performed, [])
+    }
+
+    func testTheGitAccentLeavesTextTypingColorAndUndoAlone() throws {
+        let editor = ComposerChipTextView()
+        editor.chipSessions = HermesSessionReferenceCatalog(profile: "default")
+        editor.textColor = .appText
+        editor.text = "Review @staged"
+        let layout = try XCTUnwrap(editor.textLayoutManager)
+        func accented() -> [String] {
+            var tokens: [String] = []
+            layout.enumerateRenderingAttributes(from: layout.documentRange.location, reverse: false) { _, attributes, range in
+                if attributes[.foregroundColor] != nil {
+                    let start = layout.offset(from: layout.documentRange.location, to: range.location)
+                    let length = layout.offset(from: range.location, to: range.endLocation)
+                    tokens.append((editor.text as NSString).substring(with: NSRange(location: start, length: length)))
+                }
+                return true
+            }
+            return tokens
+        }
+
+        editor.refreshChipsIfNeeded()
+        editor.selectedRange = NSRange(location: 14, length: 0)
+        XCTAssertEqual(accented(), ["@staged"])
+        XCTAssertEqual(editor.textColor, .appText)
+        XCTAssertEqual(editor.typingAttributes[.foregroundColor] as? UIColor, .appText)
+
+        editor.insertText("x")
+        editor.refreshChipsIfNeeded()
+        XCTAssertEqual(accented(), [])
+        editor.undoManager?.undo()
+        editor.refreshChipsIfNeeded()
+        XCTAssertEqual(editor.sourceText, "Review @staged")
+        XCTAssertEqual(accented(), ["@staged"])
+    }
+
+    func testArrowsAndReturnServeTheMentionListOnlyWhileItAsksAndNeverDuringComposition() throws {
+        let editor = ComposerChipTextView()
+        var performed: [String] = []
+        editor.returnSends = true
+        editor.recallLastSentText = { "last" }
+        editor.keyboardCommands = commands { performed.append($0) }
+        func press(_ input: String) throws {
+            editor.perform(try XCTUnwrap(editor.keyCommands?.first { $0.input == input && $0.modifierFlags == [] }?.action))
+        }
+
+        editor.keyboardCommands.moveHighlight = { performed.append("move \($0)") }
+        try press(UIKeyCommand.inputDownArrow)
+        try press(UIKeyCommand.inputUpArrow)
+        try press("\r")
+        editor.keyboardCommands.acceptHighlight = { performed.append("accept") }
+        try press("\r")
+        XCTAssertEqual(performed, ["move 1", "move -1", "test-send", "accept"])
+
+        let accept = try XCTUnwrap(returnKey(in: editor, modifiers: [])?.action)
+        editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0))
+        XCTAssertFalse(editor.canPerformAction(accept, withSender: nil))
+        XCTAssertNil(editor.keyCommands?.first { $0.input == UIKeyCommand.inputDownArrow })
     }
 
     func testReturnSendsOnlyWhenTurnedOnAndShiftOrOptionReturnTypesANewline() throws {

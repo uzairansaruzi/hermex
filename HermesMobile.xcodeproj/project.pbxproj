@@ -115,6 +115,9 @@
 		BEF2D92C50F8A34C5CD199B2 /* EditReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEF2D92C50F8A34C5CD199B1 /* EditReview.swift */; };
 		C0DE512E0000000000000204 /* SectionCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE512E0000000000000203 /* SectionCard.swift */; };
 		C08650000000000000000002 /* ActionToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08650000000000000000001 /* ActionToast.swift */; };
+		C21700000000000000000002 /* BulkSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21700000000000000000001 /* BulkSelection.swift */; };
+		C21700000000000000000004 /* BulkSelectionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21700000000000000000003 /* BulkSelectionViews.swift */; };
+		C21700000000000000000006 /* BulkSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21700000000000000000005 /* BulkSelectionTests.swift */; };
 		C13730000000000000000002 /* DelayedStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C13730000000000000000001 /* DelayedStatus.swift */; };
 		879A00000000000000000002 /* QuickLookFilePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879A00000000000000000001 /* QuickLookFilePreview.swift */; };
 		0F69351CF12E6A987615355F /* RefreshFailedNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E053F33D84F5411F9A87AA /* RefreshFailedNotice.swift */; };
@@ -486,6 +489,7 @@
 		1F34ACB698972D916EFE78A8 /* ToolCallImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */; };
 		C0AA13760000000000000B02 /* ToolCallGroupSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */; };
 		C0AA13780000000000000B02 /* ClarifyResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA13780000000000000F02 /* ClarifyResultTests.swift */; };
+		216200000000000000000003 /* DeliveredPushAlertsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216200000000000000000004 /* DeliveredPushAlertsTests.swift */; };
 		C08640000000000000000003 /* ToolCallDiffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08640000000000000000004 /* ToolCallDiffTests.swift */; };
 		C0AA03000000000000000B02 /* TranscriptTurnFoldingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA03000000000000000F02 /* TranscriptTurnFoldingTests.swift */; };
 		C0AA07000000000000000B07 /* ChatTranscriptRowEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0AA07000000000000000F07 /* ChatTranscriptRowEntryTests.swift */; };
@@ -632,6 +636,7 @@
 		A1C0F2000000000000000002 /* ComposerQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0F2000000000000000001 /* ComposerQuote.swift */; };
 		A1C0F1000000000000000004 /* ComposerChipRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0F1000000000000000003 /* ComposerChipRendering.swift */; };
 		A1C0F1000000000000000008 /* ComposerChipTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0F1000000000000000007 /* ComposerChipTextView.swift */; };
+		A21640010000000000000001 /* HermesSessionReferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21640010000000000000002 /* HermesSessionReferences.swift */; };
 		D8FC4AB182545360A544E1FB /* ComposerFileTrigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB0B6C20A2A5612B0A3809E /* ComposerFileTrigger.swift */; };
 		2E9A26F315A959719F984023 /* FilePathSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE470A9851C57608379F9AF /* FilePathSearch.swift */; };
 		CAB298E458D85C9DAC9599EF /* FilePathAutocompleteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EE08E38F415FF38272C255 /* FilePathAutocompleteView.swift */; };
@@ -776,6 +781,7 @@
 		957000000000000000000001 /* PushSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000010 /* PushSender.swift */; };
 		957000000000000000000002 /* PushSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000010 /* PushSender.swift */; };
 		957000000000000000000003 /* PushAvatarPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957000000000000000000011 /* PushAvatarPublisher.swift */; };
+		216200000000000000000001 /* DeliveredPushAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216200000000000000000002 /* DeliveredPushAlerts.swift */; };
 		559000000000000000000003 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000011 /* NotificationService.swift */; };
 		559000000000000000000004 /* HermesNotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 559000000000000000000014 /* HermesNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		559000000000000000000005 /* PushNotificationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559000000000000000000015 /* PushNotificationRouter.swift */; };
@@ -1309,6 +1315,7 @@
 		942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallImageTests.swift; sourceTree = "<group>"; };
 		C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallGroupSummaryTests.swift; sourceTree = "<group>"; };
 		C0AA13780000000000000F02 /* ClarifyResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarifyResultTests.swift; sourceTree = "<group>"; };
+		216200000000000000000004 /* DeliveredPushAlertsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveredPushAlertsTests.swift; sourceTree = "<group>"; };
 		C08640000000000000000004 /* ToolCallDiffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolCallDiffTests.swift; sourceTree = "<group>"; };
 		C0AA03000000000000000F02 /* TranscriptTurnFoldingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptTurnFoldingTests.swift; sourceTree = "<group>"; };
 		C0AA07000000000000000F07 /* ChatTranscriptRowEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTranscriptRowEntryTests.swift; sourceTree = "<group>"; };
@@ -1391,6 +1398,9 @@
 		BEF2D92C50F8A34C5CD199B1 /* EditReview.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EditReview.swift; sourceTree = "<group>"; };
 		C0DE512E0000000000000203 /* SectionCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SectionCard.swift; sourceTree = "<group>"; };
 		C08650000000000000000001 /* ActionToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionToast.swift; sourceTree = "<group>"; };
+		C21700000000000000000001 /* BulkSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkSelection.swift; sourceTree = "<group>"; };
+		C21700000000000000000003 /* BulkSelectionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkSelectionViews.swift; sourceTree = "<group>"; };
+		C21700000000000000000005 /* BulkSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BulkSelectionTests.swift; sourceTree = "<group>"; };
 		C13730000000000000000001 /* DelayedStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelayedStatus.swift; sourceTree = "<group>"; };
 		879A00000000000000000001 /* QuickLookFilePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLookFilePreview.swift; sourceTree = "<group>"; };
 		B5E053F33D84F5411F9A87AA /* RefreshFailedNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshFailedNotice.swift; sourceTree = "<group>"; };
@@ -1466,6 +1476,7 @@
 		A1C0F2000000000000000001 /* ComposerQuote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerQuote.swift; sourceTree = "<group>"; };
 		A1C0F1000000000000000003 /* ComposerChipRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerChipRendering.swift; sourceTree = "<group>"; };
 		A1C0F1000000000000000007 /* ComposerChipTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerChipTextView.swift; sourceTree = "<group>"; };
+		A21640010000000000000002 /* HermesSessionReferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSessionReferences.swift; sourceTree = "<group>"; };
 		BDB0B6C20A2A5612B0A3809E /* ComposerFileTrigger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerFileTrigger.swift; sourceTree = "<group>"; };
 		BCE470A9851C57608379F9AF /* FilePathSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePathSearch.swift; sourceTree = "<group>"; };
 		73EE08E38F415FF38272C255 /* FilePathAutocompleteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePathAutocompleteView.swift; sourceTree = "<group>"; };
@@ -1609,6 +1620,7 @@
 		559000000000000000000010 /* PushPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushPreview.swift; sourceTree = "<group>"; };
 		957000000000000000000010 /* PushSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSender.swift; sourceTree = "<group>"; };
 		957000000000000000000011 /* PushAvatarPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushAvatarPublisher.swift; sourceTree = "<group>"; };
+		216200000000000000000002 /* DeliveredPushAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveredPushAlerts.swift; sourceTree = "<group>"; };
 		559000000000000000000011 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		559000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		559000000000000000000013 /* HermesNotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HermesNotificationService.entitlements; sourceTree = "<group>"; };
@@ -1875,6 +1887,7 @@
 					C15200000000000000000007 /* OnboardingFlowTests.swift */,
 				C0390000000000000000000F /* SessionListMutationTests.swift */,
 				C08650000000000000000003 /* ActionToastStateTests.swift */,
+				C21700000000000000000005 /* BulkSelectionTests.swift */,
 				C13730000000000000000003 /* DelayedStatusTests.swift */,
 				C03900000000000000000019 /* SessionRowAttentionStateTests.swift */,
 				A10900000000000000000012 /* SessionNavigationStateTests.swift */,
@@ -1948,6 +1961,7 @@
 				942350A61A834D45EEDBA017 /* ToolCallImageTests.swift */,
 				C0AA13760000000000000F02 /* ToolCallGroupSummaryTests.swift */,
 				C0AA13780000000000000F02 /* ClarifyResultTests.swift */,
+				216200000000000000000004 /* DeliveredPushAlertsTests.swift */,
 				C08640000000000000000004 /* ToolCallDiffTests.swift */,
 				C0AA020000000000000000F12 /* ReasoningSummaryFormatterTests.swift */,
 				C0AA020000000000000000F13 /* TranscriptLogRowBodyWindowTests.swift */,
@@ -2014,6 +2028,7 @@
 				559000000000000000000010 /* PushPreview.swift */,
 				957000000000000000000010 /* PushSender.swift */,
 				957000000000000000000011 /* PushAvatarPublisher.swift */,
+				216200000000000000000002 /* DeliveredPushAlerts.swift */,
 				559000000000000000000015 /* PushNotificationRouter.swift */,
 				A4790000000000000000F003 /* PushRelayClient.swift */,
 				A4790000000000000000F004 /* PushRegistrar.swift */,
@@ -2264,6 +2279,8 @@
 				BEF2D92C50F8A34C5CD199B1 /* EditReview.swift */,
 				C0DE512E0000000000000203 /* SectionCard.swift */,
 				C08650000000000000000001 /* ActionToast.swift */,
+				C21700000000000000000001 /* BulkSelection.swift */,
+				C21700000000000000000003 /* BulkSelectionViews.swift */,
 				C13730000000000000000001 /* DelayedStatus.swift */,
 				879A00000000000000000001 /* QuickLookFilePreview.swift */,
 				B5E053F33D84F5411F9A87AA /* RefreshFailedNotice.swift */,
@@ -2312,6 +2329,7 @@
 				A1C0F2000000000000000001 /* ComposerQuote.swift */,
 				A1C0F1000000000000000003 /* ComposerChipRendering.swift */,
 				A1C0F1000000000000000007 /* ComposerChipTextView.swift */,
+				A21640010000000000000002 /* HermesSessionReferences.swift */,
 				BDB0B6C20A2A5612B0A3809E /* ComposerFileTrigger.swift */,
 				BCE470A9851C57608379F9AF /* FilePathSearch.swift */,
 				73EE08E38F415FF38272C255 /* FilePathAutocompleteView.swift */,
@@ -2973,6 +2991,7 @@
 				559000000000000000000001 /* PushPreview.swift in Sources */,
 				957000000000000000000001 /* PushSender.swift in Sources */,
 				957000000000000000000003 /* PushAvatarPublisher.swift in Sources */,
+				216200000000000000000001 /* DeliveredPushAlerts.swift in Sources */,
 				559000000000000000000005 /* PushNotificationRouter.swift in Sources */,
 				A4790000000000000000E003 /* PushRelayClient.swift in Sources */,
 				A4790000000000000000E004 /* PushRegistrar.swift in Sources */,
@@ -3283,6 +3302,7 @@
 				A1C0F2000000000000000002 /* ComposerQuote.swift in Sources */,
 				A1C0F1000000000000000004 /* ComposerChipRendering.swift in Sources */,
 				A1C0F1000000000000000008 /* ComposerChipTextView.swift in Sources */,
+				A21640010000000000000001 /* HermesSessionReferences.swift in Sources */,
 				D8FC4AB182545360A544E1FB /* ComposerFileTrigger.swift in Sources */,
 				2E9A26F315A959719F984023 /* FilePathSearch.swift in Sources */,
 				CAB298E458D85C9DAC9599EF /* FilePathAutocompleteView.swift in Sources */,
@@ -3450,6 +3470,8 @@
 				BEF2D92C50F8A34C5CD199B2 /* EditReview.swift in Sources */,
 				C0DE512E0000000000000204 /* SectionCard.swift in Sources */,
 				C08650000000000000000002 /* ActionToast.swift in Sources */,
+				C21700000000000000000002 /* BulkSelection.swift in Sources */,
+				C21700000000000000000004 /* BulkSelectionViews.swift in Sources */,
 				C13730000000000000000002 /* DelayedStatus.swift in Sources */,
 				879A00000000000000000002 /* QuickLookFilePreview.swift in Sources */,
 				0F69351CF12E6A987615355F /* RefreshFailedNotice.swift in Sources */,
@@ -3589,6 +3611,7 @@
 					C15210000000000000000007 /* OnboardingFlowTests.swift in Sources */,
 				C0391000000000000000000F /* SessionListMutationTests.swift in Sources */,
 				C08650000000000000000004 /* ActionToastStateTests.swift in Sources */,
+				C21700000000000000000006 /* BulkSelectionTests.swift in Sources */,
 				C13730000000000000000004 /* DelayedStatusTests.swift in Sources */,
 				C03910000000000000000019 /* SessionRowAttentionStateTests.swift in Sources */,
 				A10900000000000000000002 /* SessionNavigationStateTests.swift in Sources */,
@@ -3662,6 +3685,7 @@
 				1F34ACB698972D916EFE78A8 /* ToolCallImageTests.swift in Sources */,
 				C0AA13760000000000000B02 /* ToolCallGroupSummaryTests.swift in Sources */,
 				C0AA13780000000000000B02 /* ClarifyResultTests.swift in Sources */,
+				216200000000000000000003 /* DeliveredPushAlertsTests.swift in Sources */,
 				C08640000000000000000003 /* ToolCallDiffTests.swift in Sources */,
 				C0AA020000000000000000B12 /* ReasoningSummaryFormatterTests.swift in Sources */,
 				C0AA020000000000000000B13 /* TranscriptLogRowBodyWindowTests.swift in Sources */,

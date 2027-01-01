@@ -40,13 +40,15 @@ struct HermesSessionRow: Decodable, Equatable {
     let lastReadAt: Double?
     let hidden: Bool?
     let model: String?
-    let cwd: String?
+    var cwd: String?
     let messageCount: Int?
     let profile: String?
     let parentSessionID: String?
     let lineageRootID: String?
 
     var identity: String { lineageRootID ?? id }
+
+    func belongs(to profile: String) -> Bool { (self.profile ?? "").isEmpty || self.profile == profile }
 
     var isBotChat: Bool { hidden == true && title == HermesCall.botChatTitle }
 
@@ -350,6 +352,10 @@ struct HermesProfilePages: Equatable {
                 return nil
             }
         }
+    }
+
+    var fetchedOwners: [HermesSessionOwner] {
+        pages.flatMap { profile, held in held.rows.map { HermesSessionOwner(profile: profile, key: $0.id) } }
     }
 
     func profile(holding id: String) -> String? {

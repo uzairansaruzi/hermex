@@ -17,7 +17,9 @@ struct FileReference: Hashable, Identifiable {
         return "\(name):\(line):\(column)"
     }
 
-    static func resolvedLocalFile(_ raw: String, workspaceRoot: String) -> (absolute: String, display: String)? {
+    static func resolvedLocalFile(
+        _ raw: String, workspaceRoot: String
+    ) -> (absolute: String, display: String, isInWorkspace: Bool)? {
         let path: String
         if let url = URL(string: raw), url.scheme != nil {
             guard let resolved = localLinkPath(url, workspaceRoot: workspaceRoot) else { return nil }
@@ -31,14 +33,18 @@ struct FileReference: Hashable, Identifiable {
               let last = path.split(separator: "/").last, last != ".", last != "..",
               let root = pathComponents(ofAbsolutePath: workspaceRoot),
               let parts = absolutePath(for: path, rootComponents: root),
-              let name = parts.last, parts != root else { return nil }
-        let display = !root.isEmpty && parts.starts(with: root)
-            ? parts.dropFirst(root.count).joined(separator: "/") : name
-        return ("/" + parts.joined(separator: "/"), display)
+              let name = parts.last, !parts.elementsEqual(root, by: { $0.hasSameBytes(as: $1) }) else { return nil }
+        let isInWorkspace = !root.isEmpty && parts.starts(with: root, by: { $0.hasSameBytes(as: $1) })
+        let display = isInWorkspace ? parts.dropFirst(root.count).joined(separator: "/") : name
+        return ("/" + parts.joined(separator: "/"), display, isInWorkspace)
+    }
+
+    static func isLocalFileHost(_ host: String?) -> Bool {
+        host?.nonEmpty.map { $0.lowercased() == "localhost" } ?? true
     }
 
     static func localLinkPath(_ url: URL, workspaceRoot: String) -> String? {
-        guard url.host?.isEmpty != false || url.isFileURL && url.host == "localhost",
+        guard url.isFileURL ? isLocalFileHost(url.host) : url.host?.isEmpty != false,
               !url.hasDirectoryPath, !url.path().isEmpty else { return nil }
         return parse(url.absoluteString, workspaceRoot: workspaceRoot)?.path
             ?? absoluteMediaPath(url.absoluteString, workspaceRoot: workspaceRoot, resolvesBarePaths: true)
@@ -49,6 +55,7 @@ struct FileReference: Hashable, Identifiable {
         if normalized.hasPrefix("<"), normalized.hasSuffix(">"), normalized.count >= 2 {
             normalized = String(normalized.dropFirst().dropLast())
         }
+        guard !normalized.hasPrefix("//") else { return nil }
         let bare = resolvesBarePaths && !normalized.contains(":") && !normalized.hasPrefix("#")
         guard let target = fileTarget(of: normalized) ?? (bare ? fileTarget(of: "./" + normalized) : nil) else { return nil }
 
@@ -75,7 +82,7 @@ struct FileReference: Hashable, Identifiable {
         let position = splitPosition(path: target.path, fragment: target.fragment)
         guard let absolute = absolutePath(for: position.path, rootComponents: rootComponents),
               absolute.count > rootComponents.count,
-              absolute.starts(with: rootComponents) else { return nil }
+              absolute.starts(with: rootComponents, by: { $0.hasSameBytes(as: $1) }) else { return nil }
 
         return FileReference(
             path: absolute.dropFirst(rootComponents.count).joined(separator: "/"),
@@ -106,7 +113,8 @@ struct FileReference: Hashable, Identifiable {
             return fileTarget(of: String(destination.dropFirst("sandbox:".count)))
         }
         if destination.lowercased().hasPrefix("file:") {
-            guard let url = URL(string: destination), url.scheme?.lowercased() == "file" else { return nil }
+            guard let url = URL(string: destination), url.scheme?.lowercased() == "file",
+                  isLocalFileHost(url.host) else { return nil }
             let path = url.path(percentEncoded: false)
             guard path.hasPrefix("/") else { return nil }
             return Target(path: path, fragment: url.fragment(percentEncoded: false) ?? "")
@@ -188,6 +196,36 @@ struct FileReference: Hashable, Identifiable {
     }
 }
 
+enum HermesGitReference: String, CaseIterable {
+    case unstaged = "@diff"
+    case staged = "@staged"
+
+    static func matching(_ query: String) -> [HermesGitReference] {
+        let typed = "@" + query.lowercased()
+        return allCases.filter { $0.rawValue.hasPrefix(typed) }
+    }
+}
+
+enum HermesReferenceSyntax {
+    private static let boundary = #"(?<![\p{L}\p{N}_/])"#
+    private static let git = #"@(?:diff|staged)(?![\p{L}\p{N}_])"#
+    private static let directive = boundary + "(?:" + git + "|@[a-zA-Z][a-zA-Z0-9_-]*:)"
+    private static let gitExpression = try! NSRegularExpression(pattern: boundary + git)
+
+    static func gitRanges(in text: String) -> [NSRange] {
+        guard text.contains("@") else { return [] }
+        return gitExpression.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
+    }
+
+    static func expands(in text: String) -> Bool {
+        text.range(of: directive, options: .regularExpression) != nil
+    }
+
+    static func inertPath(for path: String) -> String? {
+        [path, "./" + path].first { !expands(in: "@" + $0) }
+    }
+}
+
 struct WorkspaceFileMention: Equatable {
     let path: String
 
@@ -198,7 +236,7 @@ struct WorkspaceFileMention: Equatable {
                   $0.isEmpty || $0 == "." || $0 == ".."
               }),
               path.rangeOfCharacter(from: .controlCharacters) == nil,
-              path.range(of: #"^(diff|staged)\b"#, options: .regularExpression) == nil,
+              !HermesReferenceSyntax.expands(in: "@" + path),
               ComposerChipTokenizer.fileReferenceCandidates(in: "@\(path) ") == [path] else { return nil }
         self.path = path
     }

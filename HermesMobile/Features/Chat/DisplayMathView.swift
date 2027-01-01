@@ -314,11 +314,13 @@ struct MathMarkdownLabel<Label: View>: View {
     var weight: Font.Weight = .regular
     var tintImages = false
     @Environment(\.containsInlineMath) private var containsMath
+    @Environment(\.sessionReferences) private var sessionReferences
 
     var body: some View {
         if containsMath {
             let markdown = content.renderMarkdown()
             if markdown.contains(InlineMathSource.marker)
+                || (sessionReferences != nil && markdown.contains(HermesSessionReference.marker))
                 || MarkdownContentRenderingPolicy.hasTooManyInlineElements(markdown) {
                 MathInlineText(markdown: markdown.trimmingCharacters(in: .newlines),
                                separator: separator, tableColumn: tableColumn,
@@ -348,13 +350,15 @@ struct MathInlineText: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appAppearance) private var appearance
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.sessionReferences) private var sessionReferences
+    @Environment(\.openURL) private var openURL
     @State private var loaded: (style: InlineMathImageStyle, images: [URL: Image])?
 
     private var fontSize: CGFloat { ChatTypography(dynamicTypeSize: dynamicTypeSize).bodySize }
 
     private var request: InlineMathTextRequest {
         InlineMathTextRequest(markdown: markdown, fontSize: fontSize * fontScale,
-                              dark: colorScheme == .dark, theme: appearance.theme(for: colorScheme), scale: displayScale, tintImages: tintImages, fontWeight: weight)
+                              dark: colorScheme == .dark, theme: appearance.theme(for: colorScheme), scale: displayScale, tintImages: tintImages, fontWeight: weight, sessions: sessionReferences)
     }
 
     var body: some View {
@@ -367,6 +371,11 @@ struct MathInlineText: View {
                 rendered.text
                     .responseSelectableText(rendered.selectableText, separator: separator, tableColumn: tableColumn)
                     .accessibilityLabel(rendered.accessibilityText)
+                    .accessibilityActions {
+                        ForEach(rendered.sessions, id: \.url) { session in
+                            Button("Open \(session.label)") { openURL(session.url) }
+                        }
+                    }
             }
         }
         .font(AppFont.fixed(size: fontSize * fontScale, weight: weight))
@@ -384,6 +393,7 @@ struct InlineMathTextResult {
     let selectableText: String
     let accessibilityText: String
     let images: [URL: Image]
+    var sessions: [(url: URL, label: String)] = []
 }
 
 struct InlineMathImageStyle: Equatable {
@@ -411,6 +421,7 @@ struct InlineMathTextRequest: Equatable {
     let scale: CGFloat
     var tintImages = false
     var fontWeight: Font.Weight = .regular
+    var sessions: HermesSessionReferenceCatalog?
 
     var imageStyle: InlineMathImageStyle {
         InlineMathImageStyle(fontSize: fontSize, dark: dark, theme: theme, scale: scale, tintImages: tintImages)
@@ -525,7 +536,55 @@ struct InlineMathTextRequest: Equatable {
         return attributed
     }
 
-    private func compose(_ attributed: AttributedString, images: [URL: Image]) -> InlineMathTextResult {
+    private func isProse(_ text: AttributedSubstring) -> Bool {
+        text.runs.allSatisfy {
+            $0.link == nil && $0.imageURL == nil && $0.inlinePresentationIntent?.contains(.code) != true
+        }
+    }
+
+    private func codeQuotedSessions(
+        in source: AttributedString
+    ) -> [(range: Range<AttributedString.Index>, reference: HermesSessionReference)] {
+        let marker = HermesSessionReference.marker
+        return source.runs.compactMap { run in
+            guard run.inlinePresentationIntent?.contains(.code) == true, run.link == nil,
+                  let start = source.characters.index(run.range.lowerBound, offsetBy: -marker.count, limitedBy: source.startIndex),
+                  String(source.characters[start..<run.range.lowerBound]) == marker,
+                  isProse(source[start..<run.range.lowerBound]) else { return nil }
+            let value = String(source.characters[run.range])
+            guard !value.contains("`") else { return nil }
+            let before = String(source.characters[..<start].suffix(1))
+            let token = "\(marker)`\(value)`"
+            let whole = NSRange(location: before.utf16.count, length: token.utf16.count)
+            guard let match = HermesSessionReference.matches(in: before + token).first, match.range == whole else { return nil }
+            return (start..<run.range.upperBound, match.reference)
+        }
+    }
+
+    private func linkingSessions(in source: AttributedString) -> AttributedString {
+        guard let sessions else { return source }
+        var linked = AttributedString()
+        var cursor = source.startIndex
+        let unquoted = HermesSessionReference.matches(in: String(source.characters)).compactMap { match in
+            Range(match.range, in: source).flatMap { isProse(source[$0]) ? (range: $0, reference: match.reference) : nil }
+        }
+        let matches = (unquoted + codeQuotedSessions(in: source)).sorted { $0.range.lowerBound < $1.range.lowerBound }
+        for (range, reference) in matches {
+            guard range.lowerBound >= cursor, let entry = sessions.entry(for: reference) else { continue }
+            var label = AttributedString(entry.label)
+            if let attributes = source[range].runs.first?.attributes { label.mergeAttributes(attributes) }
+            label.link = reference.url
+            linked.append(source[cursor..<range.lowerBound])
+            linked.append(label)
+            cursor = range.upperBound
+        }
+        linked.append(source[cursor...])
+        return linked
+    }
+
+    private func compose(_ parsed: AttributedString, images: [URL: Image]) -> InlineMathTextResult {
+        let attributed = linkingSessions(in: parsed)
+        var openable: [(url: URL, label: String)] = []
         var text = Text("")
         var prose = AttributedString()
         var selectable = ""
@@ -547,8 +606,21 @@ struct InlineMathTextRequest: Equatable {
                 prose = AttributedString()
                 text = text + attachment.customAttribute(ResponseSelectionImageAttribute())
                 accessible += alt
+            } else if let url = run.link, let reference = HermesSessionReference(url: url),
+                      let entry = sessions?.entry(for: reference) {
+                let color = Color(entry.isAvailable ? .appLink : .appTextSecondary)
+                var span = AttributedString(attributed[run.range])
+                span.link = entry.isAvailable ? url : nil
+                span.foregroundColor = color
+                let glyph = (Text(Image(systemName: "text.bubble")) + Text(verbatim: "\u{00A0}")).foregroundStyle(color)
+                text = text + Text(prose) + glyph.customAttribute(ResponseSelectionImageAttribute())
+                prose = span
+                selectable += String(span.characters)
+                accessible += entry.spokenLabel
+                if entry.isAvailable, !openable.contains(where: { $0.url == url }) { openable.append((url, entry.spokenLabel)) }
             } else {
                 var span = AttributedString(attributed[run.range])
+                if run.link != nil { span.foregroundColor = Color(.appLink) }
                 if run.inlinePresentationIntent?.contains(.code) == true {
                     span.font = .system(size: fontSize * ChatMarkdownInlineStyle.codeFontScale, weight: fontWeight, design: .monospaced)
                     span.backgroundColor = ChatMarkdownInlineStyle.codeBackground
@@ -560,6 +632,7 @@ struct InlineMathTextRequest: Equatable {
             }
         }
         if !prose.characters.isEmpty { text = text + Text(prose) }
-        return InlineMathTextResult(text: text, selectableText: selectable, accessibilityText: accessible, images: retainedImages)
+        return InlineMathTextResult(text: text, selectableText: selectable, accessibilityText: accessible, images: retainedImages,
+                                    sessions: openable)
     }
 }

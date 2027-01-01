@@ -38,9 +38,20 @@ struct ComposerDraftContent: Equatable, Sendable {
 }
 
 enum ComposerQuoteMessageFormatter {
-    static func message(text: String, quotes: [ComposerQuote]) -> String {
+    private static let hostReference = try! NSRegularExpression(
+        pattern: #"(?<![\p{L}\p{N}_/])@(?=(?:diff|staged)(?![\p{L}\p{N}_])|[A-Za-z][A-Za-z0-9_-]*:\S)"#
+    )
+
+    private static func inert(_ passage: String) -> String {
+        guard passage.contains("@") else { return passage }
+        return hostReference.stringByReplacingMatches(
+            in: passage, range: NSRange(passage.startIndex..., in: passage), withTemplate: "@\u{2060}"
+        )
+    }
+
+    static func message(text: String, quotes: [ComposerQuote], forHermes: Bool = false) -> String {
         let quotedPassages = quotes.map { quote in
-            quote.text
+            (forHermes ? inert(quote.text) : quote.text)
                 .components(separatedBy: "\n")
                 .map { $0.isEmpty ? ">" : "> \($0)" }
                 .joined(separator: "\n")

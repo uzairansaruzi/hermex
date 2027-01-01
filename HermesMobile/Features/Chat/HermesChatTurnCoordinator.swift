@@ -189,6 +189,11 @@ struct HermesLostTurn: Equatable {
     @ObservationIgnored private var showsLiveActivityExcerpts = false
     @ObservationIgnored private var shownWaiting: AgentLiveActivityEvent?
     @ObservationIgnored private var turnToolIDs: Set<String> = []
+    private(set) var readMark: PushReadMark?
+    @ObservationIgnored private let pushAlerts: DeliveredPushAlerts?
+    @ObservationIgnored private var newestReadBeganAt: HistoryReadStart?
+    @ObservationIgnored private var unshownCalls: (ids: Set<String>, beganAt: HistoryReadStart)?
+    @ObservationIgnored private var unshownCallsRead: Task<Void, Never>?
 
     init(engine: HermesConversation, botChatRoot: String? = nil, lineageRoot: String? = nil,
          openedBot: BotProfile? = nil,
@@ -197,9 +202,11 @@ struct HermesLostTurn: Equatable {
          isNetworkAvailable: @escaping @MainActor () -> Bool = { NetworkPathMonitor.shared.isSatisfied },
          previewLimit: Int = BotArtifactBuffer.maximumBytes,
          ratingPromptState: RatingPromptState? = nil,
-         noticeTimer: HermesHostNotices.Timer? = nil) {
+         noticeTimer: HermesHostNotices.Timer? = nil,
+         pushAlerts: DeliveredPushAlerts? = nil) {
         self.engine = engine
         self.previewLimit = previewLimit
+        self.pushAlerts = pushAlerts
         self.ratingPromptState = ratingPromptState ?? .shared
         let policy = HermesChatPolicy(target: engine.target, botChatRoot: botChatRoot)
         self.policy = policy
@@ -255,7 +262,7 @@ struct HermesLostTurn: Equatable {
                                                              profile: chat.target.profile)),
                   botChatRoot: chat.botChatRoot, lineageRoot: chat.lineageRoot, openedBot: chat.bot,
                   liveActivities: AgentLiveActivityManager.shared,
-                  writeBotAvatar: BotLiveActivity.writeAvatar)
+                  writeBotAvatar: BotLiveActivity.writeAvatar, pushAlerts: .shared)
     }
 
     var transcriber: ComposerTranscriber? {
@@ -715,6 +722,18 @@ struct HermesLostTurn: Equatable {
         return BotFilePathSearch.matches(from: reply)
     }
 
+    func offersGitReferences() async -> Bool {
+        guard supportsFilePathCompletion, engine.connectionState == .connected, let workspace, let runtime = engine.runtime,
+              let http = (engine.wire as? BotClient)?.http else { return false }
+        async let isRepository = HermesGitClient(context: workspace, http: http).hasRepository()
+        async let root = engine.request(.completePath(word: "@", sessionID: runtime, profile: workspace.profile, timesOutLocally: true),
+                                        attempt: engine.generation)
+        guard let (found, reply) = try? await (isRepository, root), found, !Task.isCancelled,
+              self.workspace == workspace, engine.runtime == runtime else { return false }
+        let offered = Set((reply["items"].list ?? []).compactMap { $0["text"].text })
+        return offered.isSuperset(of: HermesGitReference.allCases.map(\.rawValue))
+    }
+
     func searchWorkspaceFiles(_ query: String, in workspace: HermesWorkspaceContext) async throws -> [ComposerFilePathSearch.Match] {
         guard let http = (engine.wire as? BotClient)?.http, !Task.isCancelled else { throw BotFailure.stale }
         let client = BotClient(http: http, profile: workspace.profile)
@@ -899,7 +918,7 @@ struct HermesLostTurn: Equatable {
         await readNewestRows(attempt: attempt)
         guard attempt == engine.generation, isIdle else { return }
         if let historyFailure { throw historyFailure }
-        delegate?.hermesReplaceTranscript(historyTranscript())
+        showReloadedHistory()
     }
 
     func restoreCheckpoint(_ hash: String, filePath: String?) async throws -> HermesRollbackOutcome {
@@ -912,7 +931,7 @@ struct HermesLostTurn: Equatable {
         await readNewestRows(attempt: attempt)
         guard attempt == engine.generation, isIdle else { return outcome }
         if let historyFailure { throw historyFailure }
-        delegate?.hermesReplaceTranscript(historyTranscript())
+        showReloadedHistory()
         return outcome
     }
 
@@ -983,8 +1002,13 @@ struct HermesLostTurn: Equatable {
         if let historyFailure {
             reportHistoryFailure(historyFailure)
         } else {
-            delegate?.hermesReplaceTranscript(historyTranscript())
+            showReloadedHistory()
         }
+    }
+
+    private func showReloadedHistory() {
+        delegate?.hermesReplaceTranscript(historyTranscript())
+        if !Task.isCancelled, engine.connectionState == .connected { settleAlertsFromHistory() }
     }
 
     private func pendingCompactionDidFinish() {
@@ -1089,6 +1113,34 @@ struct HermesLostTurn: Equatable {
         }
         startLiveActivity()
         deviceAccess?.turnDidStart()
+    }
+
+    private func settleAlertsFromHistory() {
+        guard historyFailure == nil, !history.rows.isEmpty, let key = engine.storedKey,
+              let beganAt = newestReadBeganAt ?? unshownCalls?.beganAt else { return }
+        let profile = engine.target.profile
+        if newestReadBeganAt != nil {
+            readMark = PushReadMark(server: engine.server, profile: profile, sessionID: key, through: beganAt)
+        }
+        let unshown = newestReadBeganAt == nil ? unshownCalls?.ids ?? [] : []
+        pushAlerts?.clearRequests(server: engine.server, profile: profile, sessionID: key,
+                                  finished: HermesTranscriptProjection.finishedCallIDs(history.rows).subtracting(unshown),
+                                  by: beganAt, stillOpen: Set(requests.open.map(\.method)))
+    }
+
+    private func settleAlerts(afterPrepending page: [BotJSON]) {
+        settleAlertsFromHistory()
+        guard newestReadBeganAt == nil, unshownCallsRead == nil,
+              pushAlerts?.isPaired(with: engine.server) == true,
+              !HermesTranscriptProjection.finishedCallIDs(page).isEmpty else { return }
+        let attempt = engine.generation, beganAt = HistoryReadStart.now
+        unshownCallsRead = Task { [weak self] in
+            let newest = try? await self?.page(at: 0, attempt: attempt)
+            guard let self, !Task.isCancelled, attempt == self.engine.generation,
+                  let newest, let unshown = self.history.rowsAfterNewest(in: newest) else { return }
+            self.unshownCalls = (HermesTranscriptProjection.callIDs(unshown, since: -.infinity), beganAt)
+            self.settleAlertsFromHistory()
+        }
     }
 
     private func ensureTurn() {
@@ -1603,13 +1655,14 @@ struct HermesLostTurn: Equatable {
     private var isIdle: Bool { activeStreamID == nil && submitsInFlight == 0 }
 
     private func readNewestRows(attempt: Int, through startedAt: Double? = nil, opensSettledChat: Bool = false) async {
-        let turns = turnsStarted
+        let turns = turnsStarted, beganAt = HistoryReadStart.now
         do {
             let fresh = opensSettledChat ? try await openingRows(attempt: attempt)
                 : try await newestRows(attempt: attempt, through: startedAt)
             history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
             historyRead = (attempt, turns)
             historyFailure = nil
+            newestReadBeganAt = beganAt
         } catch {
             guard attempt == engine.generation, !Task.isCancelled else { return }
             historyFailure = error
@@ -1626,7 +1679,7 @@ struct HermesLostTurn: Equatable {
     }
 
     private func refreshHistory(after startedAt: Double?, receipt: SavedTurn?, replacing liveReplyID: String?) {
-        let attempt = engine.generation, turns = turnsStarted
+        let attempt = engine.generation, turns = turnsStarted, beganAt = HistoryReadStart.now
         historyRefresh?.cancel()
         historyRefresh = Task { [weak self] in
             guard let fresh = try? await self?.settledRows(adding: receipt, attempt: attempt, turns: turns), let self,
@@ -1641,12 +1694,14 @@ struct HermesLostTurn: Equatable {
             }
             self.history = merged
             self.historyRead = (attempt, turns)
+            self.newestReadBeganAt = beganAt
             self.historyFailure = nil
             self.rebuiltRunningTurn = false
             if let liveReplyID {
                 self.moveSpeech(from: liveReplyID, after: startedAt, receipt: receipt, in: transcript)
             }
             self.delegate?.hermesReplaceTranscript(transcript)
+            if self.engine.connectionState == .connected { self.settleAlertsFromHistory() }
         }
     }
 
@@ -1696,12 +1751,15 @@ struct HermesLostTurn: Equatable {
         let attempt = engine.generation, turns = turnsStarted
         do {
             if historyRead.turns != turns || !isIdle || history.needsRecount {
+                let beganAt = HistoryReadStart.now
                 let fresh = try await newestRows(attempt: attempt)
                 if turns == turnsStarted, isIdle {
                     history.mergeNewest(fresh.rows, reachedStart: fresh.reachedStart)
                     historyRead = (attempt, turns)
+                    newestReadBeganAt = beganAt
                     historyFailure = nil
                     delegate?.hermesReplaceTranscript(historyTranscript())
+                    settleAlertsFromHistory()
                     guard history.hasOlder else { return false }
                 } else if !history.countNewer(in: fresh.rows) {
                     return false
@@ -1719,6 +1777,7 @@ struct HermesLostTurn: Equatable {
                 if turnToolIDs.count != previous { syncBotWorkSummary() }
             }
             delegate?.hermesPrependHistory(historyTranscript())
+            settleAlerts(afterPrepending: page)
             return added
         } catch {
             if attempt == engine.generation, !Task.isCancelled {
@@ -1737,6 +1796,7 @@ struct HermesLostTurn: Equatable {
             reportHistoryFailure(historyFailure)
         } else {
             delegate?.hermesReplaceTranscript(historyTranscript())
+            settleAlertsFromHistory()
         }
     }
 
@@ -2051,6 +2111,11 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
     }
 
     func conversationDidReset() {
+        readMark = nil
+        newestReadBeganAt = nil
+        unshownCalls = nil
+        unshownCallsRead?.cancel()
+        unshownCallsRead = nil
         resetAttachmentTransfer()
         endCompaction()
         delegate?.hermesFinishSpeech()
@@ -2107,6 +2172,9 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
         delegate?.hermesChainTipDidResolve()
         if let historyFailure {
             reportHistoryFailure(historyFailure)
+        }
+        if attempt == engine.generation, engine.connectionState == .connected {
+            settleAlertsFromHistory()
         }
         sideTasks.didConnect(runtime: runtime, attempt: attempt)
         Task { [settings] in await settings.connect(runtime: runtime, attempt: attempt) }

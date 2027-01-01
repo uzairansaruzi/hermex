@@ -150,7 +150,7 @@ import UIKit
     var suggestedChat: ChatRow? {
         func priority(_ chat: ChatRow) -> Int {
             guard case .bot(let profile) = chat else { return 2 }
-            if !liveStatusesAreStale, liveStatuses[profile.id] == .waiting { return 0 }
+            if liveStatuses[profile.id] == .waiting, !staleStatusBots.contains(profile.id) { return 0 }
             return isUnread(profile) ? 1 : 2
         }
         let bots = profiles.filter { !$0.hidden }.map(ChatRow.bot)
@@ -185,7 +185,9 @@ import UIKit
     let listReaders = HomeListReaders()
     let server: URL
     private(set) var connection: BotConnection?
-    private(set) var profiles: [BotProfile] = []
+    private(set) var profiles: [BotProfile] = [] {
+        didSet { runtimeOwners.profiles = Set(profiles.map(\.id)) }
+    }
     private(set) var rooms: [BotGroupRoom] = [] { didSet { adoptNewChats() } }
     private var hasRoomList = false
     private(set) var roomCapabilities = BotRoomCapabilities(.null)
@@ -226,7 +228,7 @@ import UIKit
     var roomExpiryToast: String?
     private(set) var seen: [String: Double] = [:]
     private(set) var liveStatuses: [String: BotLiveStatus] = [:]
-    private(set) var liveStatusesAreStale = false
+    private(set) var staleStatusBots: Set<String> = []
     private(set) var isReconnecting = false
     var homeConnection: HomeConnectionStatus.Facts {
         HomeConnectionStatus.Facts(keepsRows: !profiles.isEmpty && errorMessage == nil && routeAdvice == nil,
@@ -245,7 +247,8 @@ import UIKit
     private var avatarRefreshPending = false
     private var readsLiveStatus = true
     private var statusSerial = 0
-    private var retriesStatusRead = false
+    private let runtimeOwners = HermesRuntimeOwners()
+    private var hasUnprovenWaits = false
     private var statusPollTask: Task<Void, Never>?
     private var returnedFrom: String?
     private let store: BotConnectionStore
@@ -352,7 +355,7 @@ import UIKit
                 selection = BotInboxSelection()
                 roomExpiryToast = nil
                 profiles = []; avatars = [:]; seen = [:]; rooms = []; roomCapabilities = BotRoomCapabilities(.null)
-                roomFlags = BotRoomOrganizeStore.Flags(); sectionOrder = []; chatOrder = BotChatOrder(); setLiveStatuses([:])
+                roomFlags = BotRoomOrganizeStore.Flags(); sectionOrder = []; chatOrder = BotChatOrder(); clearLiveStatuses()
                 setReconnecting(false)
             }
             if let connection, saved.map({ connection.sharesRoomIdentity(with: $0) }) != true {
@@ -385,7 +388,7 @@ import UIKit
             }
             let opened = makeWire(saved)
             client = opened
-            wire = opened; link = .connecting; errorMessage = nil; notice = nil; readsLiveStatus = true; retriesStatusRead = false
+            wire = opened; link = .connecting; errorMessage = nil; notice = nil; readsLiveStatus = true; hasUnprovenWaits = false
             opened.onEvent = { [weak self] event in
                 guard let self, self.wire === opened, event["type"].text == "sessions.changed" else { return }
                 self.noteChange()
@@ -414,7 +417,7 @@ import UIKit
                 link = .disconnected; errorMessage = (error as? BotFailure ?? .transport).localizedDescription
                 needsSignIn = error as? BotFailure == .rejected(401)
                 needsAddress = error as? BotFailure == .gatewayListener
-                setLiveStatuses([:]); setReconnecting(false)
+                clearLiveStatuses(); setReconnecting(false)
             }
         }
     }
@@ -435,14 +438,14 @@ import UIKit
     func noteRejectedSignIn(_ rejected: BotConnection) {
         guard let connection, rejected.id == connection.id, rejected.address == connection.address,
               rejected.username == connection.username, rejected.password == connection.password else { return }
-        close(); setLiveStatuses([:]); link = .disconnected
+        close(); clearLiveStatuses(); link = .disconnected
         routeFailures = 0; routeAdvice = nil
         errorMessage = BotConnectionAdvice.message(for: BotFailure.rejected(401), address: rejected.address)
         needsSignIn = true; needsAddress = false
     }
 
     func networkPathDidChange() {
-        if !isNetworkAvailable(), !liveStatuses.isEmpty { setLiveStatuses(liveStatuses, stale: true) }
+        if !isNetworkAvailable() { markLiveStatusesStale() }
         reconnect.networkPathDidChange()
     }
 
@@ -451,7 +454,7 @@ import UIKit
     func close() {
         teardown()
         setReconnecting(false)
-        if liveStatusesAreStale { setLiveStatuses([:]) }
+        clearLiveStatuses(of: staleStatusBots)
     }
 
     private func teardown() {
@@ -589,6 +592,7 @@ import UIKit
             guard let rows = roster["profiles"].list else { throw BotFailure.unsupported }
             let previous = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
             profiles = Self.roster(rows)
+            dropStatusesTheRosterOutdates(replacing: previous, on: client)
             avatarRefreshPending = avatarRefreshPending || previous.count != profiles.count || profiles.contains { profile in
                 guard let prior = previous[profile.id] else { return true }
                 return prior.hasAvatar != profile.hasAvatar || prior.lookRevision != profile.lookRevision
@@ -643,6 +647,21 @@ import UIKit
         }
     }
 
+    private func dropStatusesTheRosterOutdates(replacing previous: [String: BotProfile], on client: any BotTransport) {
+        let roots = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0.canonicalID) })
+        var outdated = Set(liveStatuses.keys.filter { roots[$0] != previous[$0]?.canonicalID })
+        if !client.speaksCanonicalProtocol {
+            let shared = BotLiveStatus.botsSharingAChat(in: Array(previous.values))
+            for (key, bots) in BotLiveStatus.botsSharingAChat(in: profiles) where shared[key] == nil { outdated.formUnion(bots) }
+            if !roots.keys.allSatisfy({ previous[$0] != nil }) {
+                let waiting = liveStatuses.keys.filter { liveStatuses[$0] == .waiting }
+                outdated.formUnion(waiting)
+                hasUnprovenWaits = hasUnprovenWaits || !waiting.isEmpty
+            }
+        }
+        clearLiveStatuses(of: outdated)
+    }
+
     private func startLiveStatusRead(_ client: any BotTransport, after delay: Duration? = nil) {
         statusPollTask?.cancel(); statusPollTask = nil
         guard readsLiveStatus else { return }
@@ -659,23 +678,54 @@ import UIKit
         func current() -> Bool {
             !Task.isCancelled && wire === client && serial == statusSerial && roster == reloadSerial
         }
+        if client.speaksCanonicalProtocol {
+            let chats = profiles.filter { $0.canonicalID != nil || $0.canonicalTipID != nil }
+            clearLiveStatuses(of: Set(liveStatuses.keys).subtracting(chats.map(\.id)))
+            await withTaskGroup(of: Void.self) { group in
+                for chat in chats {
+                    group.addTask { @MainActor in
+                        await self.readLiveStatuses(naming: chat.id, on: client, while: current)
+                    }
+                }
+            }
+        } else {
+            await readLiveStatuses(naming: nil, on: client, while: current)
+        }
+        guard current() else { return }
+        if liveStatuses.isEmpty && !hasUnprovenWaits { statusPollTask = nil }
+        else { startLiveStatusRead(client, after: statusPollInterval) }
+    }
+
+    private func readLiveStatuses(naming profile: String?, on client: any BotTransport,
+                                  while current: @escaping @MainActor () -> Bool) async {
         do {
-            let reply = try await client.call(.sessionActiveList())
+            let reply = try await client.call(.sessionActiveList(profile: profile))
             guard current() else { return }
-            setLiveStatuses(BotLiveStatus.statuses(reply["sessions"].list ?? [], profiles: profiles))
-            retriesStatusRead = false
+            let items = reply["sessions"].list ?? []
+            if let profile {
+                return setLiveStatuses(BotLiveStatus.statuses(items, profiles: profiles.filter { $0.id == profile }), of: [profile])
+            }
+            runtimeOwners.update(listing: items)
+            showProvenStatuses(items)
+            let unproven = runtimeOwners.unproven(items, owners: BotLiveStatus.ownersByKey(in: profiles))
+            await runtimeOwners.prove(unproven, on: client) { _ in
+                if current(), self.staleStatusBots.isEmpty { self.showProvenStatuses(items) }
+            }
         } catch {
             guard current() else { return }
             if error as? BotFailure == .rejected(-32601) {
-                readsLiveStatus = false
-                setLiveStatuses([:])
+                readsLiveStatus = false; hasUnprovenWaits = false
+                clearLiveStatuses()
             } else {
-                retriesStatusRead = retriesStatusRead || !liveStatuses.isEmpty
-                setLiveStatuses(liveStatuses, stale: !liveStatuses.isEmpty)
+                markLiveStatusesStale(of: profile.map { [$0] })
             }
         }
-        if liveStatuses.isEmpty && !retriesStatusRead { statusPollTask = nil }
-        else { startLiveStatusRead(client, after: statusPollInterval) }
+    }
+
+    private func showProvenStatuses(_ items: [BotJSON]) {
+        let owners = BotLiveStatus.ownersByKey(in: profiles)
+        hasUnprovenWaits = !runtimeOwners.unproven(items, owners: owners).isEmpty
+        setLiveStatuses(BotLiveStatus.statuses(runtimeOwners.keepingProved(items, owners: owners), profiles: profiles))
     }
 
     private static func roster(_ rows: [BotJSON]) -> [BotProfile] {
@@ -683,9 +733,19 @@ import UIKit
         return rows.compactMap(BotProfile.init).filter { ids.insert($0.id).inserted }
     }
 
-    private func setLiveStatuses(_ statuses: [String: BotLiveStatus], stale: Bool = false) {
-        if statuses != liveStatuses { liveStatuses = statuses }
-        if stale != liveStatusesAreStale { liveStatusesAreStale = stale }
+    private func setLiveStatuses(_ statuses: [String: BotLiveStatus], of bots: Set<String>? = nil) {
+        let bots = bots ?? Set(liveStatuses.keys)
+        let merged = liveStatuses.filter { !bots.contains($0.key) }.merging(statuses) { $1 }
+        if merged != liveStatuses { liveStatuses = merged }
+        if !staleStatusBots.isDisjoint(with: bots) { staleStatusBots.subtract(bots) }
+    }
+
+    private func clearLiveStatuses(of bots: Set<String>? = nil) { setLiveStatuses([:], of: bots) }
+
+    private func markLiveStatusesStale(of bots: Set<String>? = nil) {
+        let known = Set(liveStatuses.keys)
+        let stale = staleStatusBots.union(bots.map(known.intersection) ?? known)
+        if stale != staleStatusBots { staleStatusBots = stale }
     }
 
     private func setReconnecting(_ reconnecting: Bool) {
@@ -992,7 +1052,7 @@ import UIKit
         link = .disconnected
         let address = connection?.address
         guard BotConnectionAdvice.isRetryable(error) else {
-            setLiveStatuses([:]); setReconnecting(false)
+            clearLiveStatuses(); setReconnecting(false)
             routeFailures = 0; routeAdvice = nil
             errorMessage = address.map { BotConnectionAdvice.message(for: error, address: $0) }
                 ?? (error as? BotFailure ?? .transport).localizedDescription
@@ -1004,7 +1064,7 @@ import UIKit
         if routeFailures >= Self.routeFailuresBeforeAdvice, profiles.isEmpty, let address {
             routeAdvice = BotConnectionAdvice.message(for: error, address: address)
         }
-        setLiveStatuses(liveStatuses, stale: !liveStatuses.isEmpty)
+        markLiveStatusesStale()
         if !profiles.isEmpty { setReconnecting(true) }
         reconnect.schedule { [weak self] in await self?.open() }
     }

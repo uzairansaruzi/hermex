@@ -107,6 +107,13 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         }
     }
 
+    var chipSessions: HermesSessionReferenceCatalog? {
+        didSet {
+            guard chipSessions != oldValue else { return }
+            rebuildChipCatalog()
+        }
+    }
+
     private var chipCatalog = ComposerChipCatalog.empty
     private(set) var renderedTokens: [ComposerChipToken] = []
     private(set) var renderedQuotes: [ComposerQuote] = []
@@ -191,7 +198,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         guard !renderedTokens.isEmpty || !renderedQuotes.isEmpty else { return false }
         guard let chip = tappableChip(at: touch.location(in: self)) else { return false }
         switch chip {
-        case .reference(let token): gestureRecognizer.cancelsTouchesInView = token.filePath != nil
+        case .reference(let token): gestureRecognizer.cancelsTouchesInView = token.openLabel != nil
         case .quote: gestureRecognizer.cancelsTouchesInView = true
         }
         return true
@@ -226,10 +233,10 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
             }
             var seen = Set<String>()
             for token in renderedTokens {
-                guard let path = token.filePath, seen.insert(path).inserted else { continue }
-                let name = String(localized: "Open \(path)")
-                actions.append(UIAccessibilityCustomAction(name: name) { [weak self] _ in
-                    guard let self, let current = renderedTokens.first(where: { $0.filePath == path }) else { return false }
+                guard let label = token.openLabel, seen.insert(token.source).inserted else { continue }
+                let name = String(localized: "Open \(label)")
+                actions.append(UIAccessibilityCustomAction(name: name) { [weak self, source = token.source] _ in
+                    guard let self, let current = renderedTokens.first(where: { $0.source == source && $0.openLabel != nil }) else { return false }
                     onTapChip(current)
                     return true
                 })
@@ -240,7 +247,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
     }
 
     private func rebuildChipCatalog() {
-        chipCatalog = ComposerChipCatalog(skills: chipSkills, filePaths: chipFilePaths, bots: chipBots)
+        chipCatalog = ComposerChipCatalog(skills: chipSkills, filePaths: chipFilePaths, bots: chipBots, sessions: chipSessions)
     }
 
     @objc private func handleChipTap(_ recognizer: UITapGestureRecognizer) {
@@ -288,14 +295,31 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         return nil
     }
 
+    private var hasGitAccent = false
+
+    private func accentGitReferences() {
+        let ranges = chipSessions == nil ? [] : HermesReferenceSyntax.gitRanges(in: textStorage.string)
+        guard hasGitAccent || !ranges.isEmpty, let layout = textLayoutManager, let content = layout.textContentManager else { return }
+        layout.removeRenderingAttribute(.foregroundColor, for: layout.documentRange)
+        for range in ranges {
+            guard let start = content.location(content.documentRange.location, offsetBy: range.location),
+                  let end = content.location(start, offsetBy: range.length),
+                  let token = NSTextRange(location: start, end: end) else { continue }
+            layout.addRenderingAttribute(.foregroundColor, value: UIColor.appLink, for: token)
+        }
+        hasGitAccent = !ranges.isEmpty
+    }
+
     func refreshChipsIfNeeded() {
         guard markedTextRange == nil else { return }
+        defer { accentGitReferences() }
 
         let source = sourceText
         let tokens = ComposerChipTokenizer.tokens(
             in: source,
             catalog: chipCatalog,
-            preservingTrailing: renderedTokens
+            preservingTrailing: renderedTokens,
+            completesSessions: !isFirstResponder
         )
         if tokens != renderedTokens || quotes != renderedQuotes || currentStyle != renderedStyle {
             render(source: source, tokens: tokens, quotes: quotes, sourceSelection: sourceSelection)
@@ -479,7 +503,8 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
             metrics: metrics,
             traits: traitCollection,
             isRightToLeft: isRightToLeft,
-            maximumWidth: metrics.inlineWidth(of: token.label) > limit ? limit : nil
+            maximumWidth: metrics.inlineWidth(of: token.label) > limit ? limit : nil,
+            isDimmed: token.isUnavailable
         )
         return ComposerChipAttachment(token: token, image: image, baselineOffset: metrics.baselineOffset)
     }
@@ -547,18 +572,35 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
+        if acceptsKeyboardCommands {
+            var highlightKeys: [(input: String, action: Selector)] = []
+            if keyboardCommands.moveHighlight != nil {
+                highlightKeys += [(UIKeyCommand.inputUpArrow, #selector(highlightPreviousFromKeyboard)),
+                                  (UIKeyCommand.inputDownArrow, #selector(highlightNextFromKeyboard))]
+            }
+            if keyboardCommands.acceptHighlight != nil {
+                highlightKeys.append(("\r", #selector(acceptHighlightFromKeyboard)))
+            }
+            for key in highlightKeys {
+                let command = UIKeyCommand(input: key.input, modifierFlags: [], action: key.action)
+                command.wantsPriorityOverSystemBehavior = true
+                commands.append(command)
+            }
+        }
         if let send = keyboardCommands.send {
             commands.append(UIKeyCommand(
                 title: send.title, action: #selector(sendFromKeyboard), input: "\r", modifierFlags: .command
             ))
         }
         if returnSends, acceptsKeyboardCommands {
-            let send = UIKeyCommand(
-                title: keyboardCommands.send?.title ?? String(localized: "Send Message"),
-                action: #selector(returnFromKeyboard), input: "\r", modifierFlags: []
-            )
-            send.wantsPriorityOverSystemBehavior = true
-            commands.append(send)
+            if keyboardCommands.acceptHighlight == nil {
+                let send = UIKeyCommand(
+                    title: keyboardCommands.send?.title ?? String(localized: "Send Message"),
+                    action: #selector(returnFromKeyboard), input: "\r", modifierFlags: []
+                )
+                send.wantsPriorityOverSystemBehavior = true
+                commands.append(send)
+            }
             let newlines = [
                 UIKeyCommand(
                     title: String(localized: "New Line"), action: #selector(newlineFromKeyboard),
@@ -591,7 +633,7 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
                 modifierFlags: [.command, .shift]
             ))
         }
-        guard recallLastSentText != nil else { return commands }
+        guard recallLastSentText != nil, keyboardCommands.moveHighlight == nil else { return commands }
         let recallCommand = UIKeyCommand(
             title: ComposerRecall.commandTitle,
             action: #selector(recallLastSentTextFromKeyboard),
@@ -609,6 +651,14 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
 
         if action == #selector(returnFromKeyboard) || action == #selector(newlineFromKeyboard) {
             return acceptsKeyboardCommands && returnSends
+        }
+
+        if action == #selector(highlightPreviousFromKeyboard) || action == #selector(highlightNextFromKeyboard) {
+            return acceptsKeyboardCommands && keyboardCommands.moveHighlight != nil
+        }
+
+        if action == #selector(acceptHighlightFromKeyboard) {
+            return acceptsKeyboardCommands && keyboardCommands.acceptHighlight != nil
         }
 
         if action == #selector(alternateSendFromKeyboard) {
@@ -650,6 +700,21 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
     @objc private func returnFromKeyboard() {
         guard acceptsKeyboardCommands, returnSends else { return }
         keyboardCommands.send?.perform()
+    }
+
+    @objc private func highlightPreviousFromKeyboard() {
+        guard acceptsKeyboardCommands else { return }
+        keyboardCommands.moveHighlight?(-1)
+    }
+
+    @objc private func highlightNextFromKeyboard() {
+        guard acceptsKeyboardCommands else { return }
+        keyboardCommands.moveHighlight?(1)
+    }
+
+    @objc private func acceptHighlightFromKeyboard() {
+        guard acceptsKeyboardCommands else { return }
+        keyboardCommands.acceptHighlight?()
     }
 
     @objc private func newlineFromKeyboard() {

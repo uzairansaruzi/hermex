@@ -75,6 +75,27 @@ final class BotMentionTests: XCTestCase {
         XCTAssertTrue(mentions.resolve("me@docs.io").isEmpty)
     }
 
+    func testASessionReferenceNeverNamesABotCalledSession() {
+        let mentions = BotMentions(roster: [bot("session")], excluding: "dev")
+        XCTAssertTrue(mentions.annotation(for: "see @session:work/abc and @session:`work/a b`").isEmpty)
+        XCTAssertEqual(mentions.resolve("@session: read @session:work/abc").map(\.id), ["session"])
+    }
+
+    func testABotNamedLikeAGitReferenceNeverTakesTheTokenOrAttachesADiff() {
+        let mentions = BotMentions(roster: [bot("diff"), bot("staged-helper", title: "Helper"),
+                                            bot("reviewer", title: "Review @staged"), bot("checker", title: "Check @file:notes")],
+                                   excluding: "dev")
+
+        XCTAssertTrue(mentions.annotation(for: "Review @diff and @staged").isEmpty)
+        XCTAssertEqual(mentions.completions(query: "dif").map(\.tag), ["Diff"])
+        XCTAssertEqual(mentions.resolve("ask @Diff and @helper").map(\.id), ["diff", "staged-helper"])
+        let text = "ask @Diff, @helper, @reviewer and @checker"
+        let note = mentions.annotation(for: text)
+        XCTAssertFalse(HermesReferenceSyntax.expands(in: note))
+        XCTAssertTrue(note.contains(#"@Staged-helper = agent profile "staged-helper" ("Helper"); @reviewer = agent profile "reviewer"; @checker"#))
+        XCTAssertEqual(BotMentions.displayText(text + note), text)
+    }
+
     func testExactAnnotationBytesAndMentionOrder() {
         let mentions = BotMentions(roster: [bot("research", title: "Research Buddy"), bot("default")], excluding: "dev")
         let suffix = ". If they want one of these agents contacted, compose your own message and send it with your message_agent tool (agents on other connected machines are reachable too — the Desktop relays it); never forward the user’s text verbatim. If this session has no message_agent tool, agent messaging is unavailable here — say so.]"

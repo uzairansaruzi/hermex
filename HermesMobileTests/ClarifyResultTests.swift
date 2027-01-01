@@ -125,6 +125,8 @@ final class ClarifyResultTests: XCTestCase {
 
         let twins = batch("c3", [("Region?", "unanswered"), ("Region?", "unanswered"), ("Region? (2)", "unanswered")], outcome: "timed_out")
         XCTAssertEqual(open([twins], later: ["For “Region? (2)”, use Oregon."]), ["Region? (1)", "Region? (3)"])
+        let sameOnceQuoted = batch("c4", [("Which @diff?", "unanswered"), ("Which @ diff?", "unanswered"), ("Which @diff? (2)", "unanswered")], outcome: "timed_out")
+        XCTAssertEqual(open([sameOnceQuoted], later: ["For “Which @ diff? (3)”, use main."]), ["Which @diff? (1)", "Which @diff? (2)"])
     }
 
     func testAMissedQuestionNeverOffersACredential() {

@@ -28,7 +28,7 @@ struct BotMentions {
         var seen = Set<String>()
         for bot in roster where bot.id != active && seen.insert(bot.id).inserted {
             let friendlyForms = [bot.title, bot.displayName].flatMap { Self.nameForms($0) }
-            candidates.append(Completion(profile: bot, tag: friendlyForms.first ?? Self.handle(bot)))
+            candidates.append(Completion(profile: bot, tag: friendlyForms.first.map(Self.inertTag) ?? Self.handle(bot)))
             for form in Set(friendlyForms + [Self.handle(bot).lowercased(), bot.id.lowercased()]) {
                 if let previous = byForm[form], previous.id != bot.id { ambiguous.insert(form) }
                 byForm[form] = bot
@@ -37,7 +37,7 @@ struct BotMentions {
         for form in ambiguous { byForm.removeValue(forKey: form) }
         self.candidates = candidates.compactMap { candidate in
             let bot = candidate.profile
-            let forms = [candidate.tag, Self.handle(bot), bot.id]
+            let forms = [candidate.tag, Self.handle(bot), Self.inertTag(bot.id)]
             guard let tag = forms.first(where: { byForm[$0.lowercased()]?.id == bot.id }) else { return nil }
             return Completion(profile: bot, tag: tag)
         }
@@ -45,7 +45,11 @@ struct BotMentions {
     }
 
     static func handle(_ bot: BotProfile) -> String {
-        bot.id.lowercased() == "default" ? "hermes" : bot.id
+        bot.id.lowercased() == "default" ? "hermes" : inertTag(bot.id)
+    }
+
+    private static func inertTag(_ tag: String) -> String {
+        HermesReferenceSyntax.expands(in: "@" + tag) ? tag.prefix(1).uppercased() + tag.dropFirst() : tag
     }
 
     static func nameForms(_ value: String?) -> [String] {
@@ -78,9 +82,13 @@ struct BotMentions {
                 prose.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))
             }
         }
-        return tokens.matches(in: prose as String, range: NSRange(location: 0, length: prose.length)).map {
+        let sessions = HermesSessionReference.matches(in: text).map(\.range)
+        return tokens.matches(in: prose as String, range: NSRange(location: 0, length: prose.length)).compactMap {
             let token = $0.range(at: 2)
-            return (NSRange(location: token.location - 1, length: token.length + 1), prose.substring(with: token).lowercased())
+            let form = prose.substring(with: token)
+            guard !sessions.contains(where: { NSLocationInRange(token.location, $0) }),
+                  HermesGitReference(rawValue: "@" + form) == nil else { return nil }
+            return (NSRange(location: token.location - 1, length: token.length + 1), form.lowercased())
         }
     }
 
@@ -96,7 +104,8 @@ struct BotMentions {
         let bots = resolve(text)
         guard !bots.isEmpty else { return "" }
         let lines = bots.map { bot in
-            "@\(Self.handle(bot)) = agent profile \"\(bot.id)\"" + (bot.title.map { " (\"\($0)\")" } ?? "")
+            let title = bot.title.flatMap { HermesReferenceSyntax.expands(in: $0) ? nil : " (\"\($0)\")" }
+            return "@\(Self.handle(bot)) = agent profile \"\(bot.id)\"" + (title ?? "")
         }.joined(separator: "; ")
         return Self.notePrefix + lines + Self.noteSuffix
     }

@@ -67,7 +67,7 @@ import XCTest
         wire.active = [.object(["session_key": .string("a"), "status": .string("working")])]
         let list = makeList(wire)
         await list.openHermes(modelContext: context)
-        await waitUntil("states read") { !list.attentionStatesBySessionID.isEmpty }
+        await waitUntil("states read") { !list.hermesAttentionStates.isEmpty }
 
         wire.onDisconnect?(BotFailure.transport)
         wire.connectFailure = URLError(.cannotConnectToHost)
@@ -75,7 +75,7 @@ import XCTest
         await waitUntil("reconnect failed") { wire.connects == 2 }
 
         XCTAssertFalse(list.isViewingCachedData)
-        XCTAssertEqual(list.attentionStatesBySessionID, ["a": .working])
+        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "default", key: "a"): .working])
         XCTAssertEqual(HomeConnectionStatus(list.hermesConnection, isOnline: true), .reconnecting)
     }
 
@@ -324,6 +324,32 @@ import XCTest
 
         let cached = try CacheStore.cachedHermesSessions(serverURL: server, profile: "default", in: context)
         XCTAssertEqual(cached.compactMap(\.sessionId), others.map(\.id))
+    }
+
+    func testABulkArchiveDropsItsCachedCopyWhenTheListRefreshesMeanwhile() async throws {
+        let context = try makeContext()
+        let others = (0..<100).map { HermesSessionRow(id: "s\($0)", title: "S\($0)", lastActive: Double(1_000 - $0)) }
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: HermesSessionPage(rows: [HermesSessionRow(id: "a", title: "A", lastActive: 2_000)] + others.prefix(99))]
+        let list = makeList(wire)
+        await list.openHermes(modelContext: context)
+        wire.duringChange = {
+            await list.refreshHermes(modelContext: context)
+            let reads = wire.pageReads.count
+            wire.holdsPages = true
+            wire.emit("sessions.changed")
+            await self.waitUntil("an older read waits") { wire.pageReads.count > reads }
+            wire.pages["default"] = [0: HermesSessionPage(rows: others)]
+        }
+
+        let archived = await list.changeArchived(true, BulkItem(profile: "default", id: "a"), permit: .always)
+        XCTAssertEqual(archived, .changed)
+        wire.holdsPages = false
+        wire.release()
+        await waitUntil("the list read again") { list.sessions.first?.sessionId == "s0" }
+
+        let cached = try CacheStore.cachedHermesSessions(serverURL: server, profile: "default", in: context)
+        XCTAssertFalse(cached.contains { $0.sessionId == "a" })
     }
 
     func testScheduledRowsALoadMoreReadAreCached() async throws {

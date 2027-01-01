@@ -3,9 +3,21 @@ import Foundation
 @MainActor struct HermesCronClient: CronDataClient {
     nonisolated var cronFeatures: CronFeatures { .hermes }
     let http: HermesConnection
+    var chatConnection: BotConnection? { http.connection }
 
     func cronJobs() async throws -> CronJobList {
-        CronJobList(hermesJobs: try JSONDecoder.snakeCase.decode([CronJob].self, from: try await http.body(.cronJobs)))
+        CronJobList(hermesJobs: try JSONDecoder.snakeCase.decode([CronJob].self, from: try await http.body(.cronJobs(profile: nil))))
+    }
+
+    func cronJobs(in profile: String) async throws -> [CronJob] {
+        try JSONDecoder.snakeCase.decode([CronJob].self, from: try await http.body(.cronJobs(profile: profile)))
+    }
+
+    func setCronPaused(_ paused: Bool, jobID: String, profile: String,
+                       validateDispatch: @escaping @MainActor () throws -> Void) async throws -> CronJob? {
+        let call: HermesREST = paused ? .cronPause(id: jobID, profile: profile) : .cronResume(id: jobID, profile: profile)
+        let body = try HermesConnection.accepted(try await http.answer(call, validateDispatch: validateDispatch))
+        return try? JSONDecoder.snakeCase.decode(CronJob.self, from: body)
     }
 
     func cronDeliveryOptions(profile: String?) async throws -> CronDeliveryOptionsResponse {
@@ -92,7 +104,24 @@ import Foundation
     func cronHistory(jobID: String, profile: String?, offset: Int, limit _: Int) async throws -> CronRunHistoryResponse {
         guard offset == 0 else { return CronRunHistoryResponse(runs: [], total: nil) }
         let page = try await http.body(.cronRuns(id: jobID, profile: profile, limit: 100))
-        return CronRunHistoryResponse(runs: try JSONDecoder.snakeCase.decode(HermesCronRuns.self, from: page).runs, total: nil)
+        let answer = try JSONDecoder.snakeCase.decode(HermesCronRuns.self, from: page)
+        try await confirm(profile, owns: jobID, runs: answer)
+        return CronRunHistoryResponse(runs: answer.runs, total: nil)
+    }
+
+    private func confirm(_ profile: String?, owns jobID: String, runs answer: HermesCronRuns) async throws {
+        guard !answer.runs.isEmpty else { return }
+        guard let profile, !profile.isEmpty else {
+            guard answer.owners.isEmpty else { throw HermesTaskUnavailable() }
+            return
+        }
+        guard jobID != CronJob.missingID else { throw HermesTaskUnavailable() }
+        guard answer.owners.isEmpty else {
+            guard answer.owners == [profile] else { throw HermesTaskUnavailable() }
+            return
+        }
+        let named = try await cronJobs(in: profile).filter { $0.jobId == jobID }
+        guard named.count == 1, named[0].profile == profile else { throw HermesTaskUnavailable() }
     }
 
     func cronRunDetail(jobID: String, profile: String?, run: CronRunHistoryItem) async throws -> CronRunDetailResponse {
@@ -110,34 +139,55 @@ import Foundation
     }
 }
 
+struct HermesTaskUnavailable: LocalizedError, Equatable {
+    var errorDescription: String? { String(localized: "This task is no longer available.") }
+}
+
 struct HermesCronRunUnavailable: LocalizedError, Equatable {
     var errorDescription: String? { String(localized: "This run is no longer on the server.") }
 }
 
 private struct HermesCronRuns: Decodable {
     let runs: [CronRunHistoryItem]
+    let owners: Set<String>
 
     enum CodingKeys: String, CodingKey { case runs }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        runs = try container.decode([Run].self, forKey: .runs).compactMap(\.item)
+        let rows = try container.decode([Run].self, forKey: .runs)
+        runs = Self.withoutAmbiguousEvidence(rows.compactMap(\.item))
+        owners = Set(rows.compactMap(\.profile))
+    }
+
+    private static func withoutAmbiguousEvidence(_ runs: [CronRunHistoryItem]) -> [CronRunHistoryItem] {
+        let copies = Dictionary(grouping: runs.filter(\.isLedgerRow), by: \.evidence).mapValues(\.count)
+        return runs.map { run in
+            guard run.isLedgerRow, run.evidence.isEmpty || copies[run.evidence] != 1 else { return run }
+            var unproven = run
+            unproven.evidence = []
+            unproven.filename += ":\(UUID().uuidString)"
+            return unproven
+        }
     }
 
     private struct Run: Decodable {
         let item: CronRunHistoryItem?
+        let profile: String?
 
         enum CodingKeys: String, CodingKey {
             case id, source, title, preview, startedAt, endedAt, isActive, model, inputTokens, outputTokens, estimatedCostUsd,
-                 actualCostUsd
+                 actualCostUsd, cronExecutionId, profile
         }
 
         init(from decoder: Decoder) throws {
             guard let row = try? decoder.container(keyedBy: CodingKeys.self),
                   let id = row.decodeLossyStringIfPresent(forKey: .id), !id.isEmpty else {
                 item = nil
+                profile = nil
                 return
             }
+            profile = row.decodeLossyStringIfPresent(forKey: .profile)?.nonEmpty
             let date = { (key: CodingKeys) in
                 row.decodeLossyDoubleIfPresent(forKey: key).flatMap { $0.isFinite ? Date(timeIntervalSince1970: $0) : nil }
             }
@@ -153,10 +203,20 @@ private struct HermesCronRuns: Decodable {
                 totalTokens: (input == nil && output == nil) || tokens.overflow ? nil : tokens.partialValue
             ))
             run.startedAt = started
+            run.executionID = row.decodeLossyStringIfPresent(forKey: .cronExecutionId)?.nonEmpty
+            run.evidence = [CronRunEvidence.row(id)]
+            if let execution = run.executionID { run.evidence.insert(CronRunEvidence.execution(execution)) }
             run.isRunning = row.decodeLossyBoolIfPresent(forKey: .isActive) ?? false
             run.recordedOutcome = CronRunOutcome(hostTitle: row.decodeLossyStringIfPresent(forKey: .title))
             if row.decodeLossyStringIfPresent(forKey: .source) == "cron_output" {
                 run.scriptOutput = row.decodeLossyStringIfPresent(forKey: .preview) ?? ""
+                let isLatest = id.hasSuffix(":latest")
+                if isLatest || id.range(of: #":exec:\d+$"#, options: .regularExpression) != nil {
+                    let moment = isLatest ? CronRunEvidence.ran(started) : CronRunEvidence.finished(started)
+                    run.isLedgerRow = true
+                    run.evidence = Set([moment].compactMap { $0 })
+                    run.filename = "cron_output:\(moment ?? id)"
+                }
             }
             item = run
         }
@@ -167,7 +227,7 @@ extension CronJobList {
     init(hermesJobs jobs: [CronJob], now: Date = .now) {
         self.jobs = jobs
         runningJobs = jobs.reduce(into: [:]) { running, job in
-            let executing = job.latestExecutionStatus.map { ["claimed", "running"].contains($0) } ?? false
+            let executing = job.latestExecution?.status.map { ["claimed", "running"].contains($0) } ?? false
             guard let id = job.jobId, job.fireClaim != nil || executing || job.liveExecution == .inFlight else { return }
             running[id] = job.fireClaim?.at.map { max(0, now.timeIntervalSince($0)) } ?? 0
         }

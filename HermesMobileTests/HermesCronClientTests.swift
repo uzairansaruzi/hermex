@@ -17,7 +17,7 @@ import XCTest
         XCTAssertEqual(list.jobs.map(\.jobId), ["a1", "b2", "c3"])
         XCTAssertEqual(list.jobs.map(\.profile), ["default", "research", "research"])
         XCTAssertEqual(list.jobs.map(\.state), ["scheduled", "paused", "completed"])
-        XCTAssertEqual(list.jobs.map(\.latestExecutionStatus), [nil, nil, "completed"])
+        XCTAssertEqual(list.jobs.map(\.latestExecution?.status), [nil, nil, "completed"])
         let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.url?.path, "/api/cron/jobs")
         XCTAssertNil(request.url?.query, "The host's default lists every Profile")
@@ -133,6 +133,111 @@ import XCTest
             "prompt": .string("Summarize"), "schedule": .string("every 30m"), "name": .string("Digest"),
             "deliver": .string("local"), "skills": .array([]), "model": .string(""), "provider": .string("")
         ])]))
+    }
+
+    func testPausingARunningTaskKeepsItsRun() async throws {
+        let live = ["live_execution": BotJSON.object(["id": .string("exec-1"), "status": .string("running")])]
+        let tasks = try await bulkTasks(listed: live, held: [[HermesCronFixture.job("same", profile: "research", live)]],
+                                        reply: HermesCronFixture.job("same", profile: "research", Self.paused))
+
+        let result = await tasks.change(.pause, Self.researchTask, permit: .always)
+
+        XCTAssertEqual(result, .changed)
+        XCTAssertEqual(tasks.jobs.map(\.isLive), [false])
+        XCTAssertEqual(tasks.sections().map(\.group), [.now], "The paused schedule's run is still going")
+    }
+
+    func testATaskItsProfileNoLongerHoldsAloneIsNotPaused() async throws {
+        let owned = HermesCronFixture.job("same", profile: "research"), foreign = HermesCronFixture.job("same", profile: "default")
+        for held in [[], [foreign], [owned, foreign]] {
+            let tasks = try await bulkTasks(held: [held], reply: HermesCronFixture.job("same", profile: "default", Self.paused))
+
+            let result = await tasks.change(.pause, Self.researchTask, permit: .always)
+
+            guard case .failed(_, endsRun: false) = result else { return XCTFail("\(result)") }
+            XCTAssertFalse(HermesHostFixture.requests.contains { $0.url?.path.hasSuffix("/pause") == true })
+            XCTAssertEqual(tasks.jobs.map(\.isLive), [true])
+        }
+    }
+
+    func testAReplyAfterLeavingDoesNotBringBackADeletedTask() async throws {
+        let tasks = try await bulkTasks(held: [[HermesCronFixture.job("same", profile: "research")]],
+                                        reply: HermesCronFixture.job("same", profile: "research", Self.paused), relisted: [])
+
+        let result = await tasks.change(.pause, Self.researchTask, permit: BulkPermit(isCurrent: { false }, maySend: { true }))
+
+        XCTAssertEqual(result, .changed)
+        XCTAssertEqual(tasks.jobs, [])
+    }
+
+    func testOnlyTheOwnersPausedTaskConfirmsAPause() async throws {
+        let owned = HermesCronFixture.job("same", profile: "research")
+        let ownedPaused = HermesCronFixture.job("same", profile: "research", Self.paused)
+        let cases: [(reply: BotJSON, after: BotJSON, confirmed: Bool)] = [
+            (HermesCronFixture.job("same", profile: "default", Self.paused), ownedPaused, false),
+            (HermesCronFixture.job("other", profile: "research", Self.paused), ownedPaused, false),
+            (.object([:]), owned, false),
+            (owned, owned, false),
+            (.object([:]), ownedPaused, true)
+        ]
+        for (index, scenario) in cases.enumerated() {
+            let tasks = try await bulkTasks(held: [[owned], [scenario.after]], reply: scenario.reply)
+
+            let result = await tasks.change(.pause, Self.researchTask, permit: .always)
+
+            if scenario.confirmed {
+                XCTAssertEqual(result, .changed, "case \(index)")
+            } else if case .failed(_, endsRun: true) = result {} else {
+                XCTFail("case \(index): \(result)")
+            }
+            XCTAssertEqual(tasks.jobs.map(\.bulkItem), [Self.researchTask], "case \(index)")
+            XCTAssertEqual(tasks.jobs.map(\.isLive), [!scenario.confirmed], "case \(index)")
+        }
+    }
+
+    func testStoppingWhileTheOwnerIsCheckedSendsNoPause() async throws {
+        let tasks = try await bulkTasks(held: [[HermesCronFixture.job("same", profile: "research")]],
+                                        reply: HermesCronFixture.job("same", profile: "research", Self.paused))
+
+        let result = await tasks.change(.pause, Self.researchTask, permit: BulkPermit(isCurrent: { true }, maySend: { false }))
+
+        XCTAssertEqual(result, .unchanged)
+        XCTAssertFalse(HermesHostFixture.requests.contains { $0.url?.path.hasSuffix("/pause") == true })
+    }
+
+    func testTasksWithoutAnIDOfTheirOwnCannotBeSelected() async throws {
+        let client = HermesCronFixture.client { request in
+            guard request.url?.path == "/api/cron/jobs" else { return nil }
+            return .json(200, .array(["unknown", "", "twin", "twin", "own"].map { HermesCronFixture.job($0, profile: "research") }))
+        }
+        let tasks = TasksViewModel(server: try XCTUnwrap(URL(string: "https://hermes.example")), client: client)
+
+        await tasks.refresh()
+
+        XCTAssertEqual(tasks.bulkCandidates().items, [BulkItem(profile: "research", id: "own")])
+    }
+
+    private static let researchTask = BulkItem(profile: "research", id: "same")
+    private static let paused: [String: BotJSON] = ["enabled": .bool(false), "state": .string("paused")]
+
+    private func bulkTasks(listed: [String: BotJSON] = [:], held: [[BotJSON]], reply: BotJSON,
+                           relisted: [BotJSON]? = nil) async throws -> TasksViewModel {
+        var held = held
+        var lists = [[HermesCronFixture.job("same", profile: "research", listed)], relisted].compactMap { $0 }
+        let client = HermesCronFixture.client { request in
+            switch request.url?.path {
+            case "/api/cron/jobs":
+                guard request.url?.query?.contains("profile=research") == true else {
+                    return .json(200, .array(lists.count > 1 ? lists.removeFirst() : lists[0]))
+                }
+                return .json(200, .array(held.count > 1 ? held.removeFirst() : held[0]))
+            case "/api/cron/jobs/same/pause": return .json(200, reply)
+            default: return nil
+            }
+        }
+        let tasks = TasksViewModel(server: try XCTUnwrap(URL(string: "https://hermes.example")), client: client)
+        await tasks.refresh()
+        return tasks
     }
 
     func testPauseResumeAndDeleteNameTheJobsProfile() async throws {
@@ -422,7 +527,7 @@ extension CronManagementViewModelTests {
         guard case .upsert(let forwarded)? = viewModel.lastMutation else {
             return XCTFail("The list gets the job the detail re-read")
         }
-        XCTAssertEqual(forwarded.latestExecutionStatus, "running")
+        XCTAssertEqual(forwarded.latestExecution?.status, "running")
     }
 
     @MainActor
@@ -451,7 +556,7 @@ extension CronManagementViewModelTests {
 
         XCTAssertTrue(didPause)
         XCTAssertEqual(viewModel.job.state, "paused")
-        XCTAssertNil(viewModel.runningElapsed)
+        XCTAssertEqual(viewModel.runningElapsed, 12, "Pausing a schedule leaves its run going")
         XCTAssertEqual(viewModel.lastMutation, .upsert(viewModel.job))
     }
 }
@@ -739,7 +844,7 @@ extension CronManagementViewModelTests {
         XCTAssertNil(viewModel.runningElapsed)
         XCTAssertEqual(viewModel.actionNotice, "Stopped")
         XCTAssertEqual(viewModel.job.lastRunStop, CronRunStop(reason: "cancelled on request (Stop)"))
-        XCTAssertNil(viewModel.job.failureSummary)
+        XCTAssertNil(viewModel.job.failure)
         XCTAssertEqual([viewModel.job.state, viewModel.job.nextRunAt.map { _ in "next" }], ["scheduled", "next"])
         XCTAssertEqual(host.cancels, ["a1?profile=research"])
         XCTAssertEqual(host.triggers, [])
@@ -943,6 +1048,8 @@ extension CronManagementViewModelTests {
     private(set) var listReads = 0
     var cancelAnswer = CronCancelResponse(cancelled: true, detail: "Cancel requested; the run stops at its next cancel check.")
     var duringListRead: (@MainActor () async -> Void)?
+    var chatConnection: BotConnection?
+    var profiles: @MainActor () async throws -> [String] = { throw BotFailure.unsupported }
     private let lists: [[BotJSON]]
     private var answers: [Int: CheckedContinuation<CronMutationResponse, Error>] = [:]
 
@@ -999,7 +1106,11 @@ extension CronManagementViewModelTests {
         throw BotFailure.unsupported
     }
     func cronModelGroups(profile _: String?) async throws -> [ModelCatalogGroup] { throw BotFailure.unsupported }
-    func cronProfiles() async throws -> [ProfileSummary] { throw BotFailure.unsupported }
+    func cronProfiles() async throws -> [ProfileSummary] {
+        try await profiles().map {
+            ProfileSummary(name: $0, path: nil, isDefault: nil, isActive: nil, model: nil, provider: nil, skillCount: nil)
+        }
+    }
     func cronSkills(profile _: String?) async throws -> [SkillSummary] { throw BotFailure.unsupported }
 }
 
