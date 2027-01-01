@@ -29,6 +29,7 @@ final class ArchivedSessionsViewModel {
     private let server: URL
     private let client: APIClient
     private let hermes: HermesArchiveSource?
+    private let draftStore: ChatDraftStore
     @ObservationIgnored private var wire: (any BotTransport)?
     @ObservationIgnored private var pages = HermesSessionPages(archived: true)
     @ObservationIgnored private var readSerial = 0
@@ -42,8 +43,9 @@ final class ArchivedSessionsViewModel {
 
     var isConnected: Bool { wire != nil }
 
-    init(server: URL, client: APIClient? = nil, hermes: HermesArchiveSource? = nil) {
+    init(server: URL, client: APIClient? = nil, hermes: HermesArchiveSource? = nil, draftStore: ChatDraftStore? = nil) {
         self.server = server
+        self.draftStore = draftStore ?? .shared
         self.client = client ?? APIClient(baseURL: server)
         self.hermes = hermes
     }
@@ -175,6 +177,9 @@ final class ArchivedSessionsViewModel {
             dropReads()
             pages.remove(sessionId)
             show(pages)
+            if let hermes {
+                await draftStore.discardReplyDrafts(quoting: session, server: server, connectionID: hermes.connection.id, profile: profile)
+            }
             return true
         } catch {
             if !error.isCancellation { actionErrorMessage = hermesFailure(error) }

@@ -44,6 +44,7 @@ struct ChatDraft: Equatable, Sendable {
     var sharedImportIDs: Set<String> = []
     var textOrigin: ImportedTextOrigin?
     var waitingSend: WaitingSend?
+    var replyFolder: String?
 
     struct WaitingSend: Equatable, Sendable {
         var text: String
@@ -81,11 +82,17 @@ extension ChatDraftAttachment: Codable {
     }
 }
 
+struct HermesReplySource: Hashable, Sendable {
+    let sessionKey: String
+    let messageID: String
+}
+
 struct ChatDraftKey: Hashable, Sendable {
     enum Context: Hashable, Sendable {
         case session(String)
         case bot(connectionID: UUID, profile: String)
         case hermesSession(connectionID: UUID, profile: String, key: String?, cwd: String?)
+        case hermesReply(connectionID: UUID, profile: String, reply: HermesReplySource)
         case newChat
     }
 
@@ -113,6 +120,18 @@ struct ChatDraftKey: Hashable, Sendable {
                                           cwd: String?) -> Self {
         Self(serverID: serverID, context: .hermesSession(
             connectionID: connectionID, profile: profile, key: key, cwd: key == nil && cwd?.isEmpty == false ? cwd : nil))
+    }
+
+    static func hermesReply(server: URL, connectionID: UUID, profile: String, reply: HermesReplySource) -> Self {
+        Self(serverID: server.absoluteString,
+             context: .hermesReply(connectionID: connectionID, profile: profile, reply: reply))
+    }
+
+    var isReplyDraft: Bool { replySourceKey != nil }
+
+    fileprivate var replySourceKey: Self? {
+        guard case .hermesReply(let connectionID, let profile, let reply) = context else { return nil }
+        return .hermesSession(serverID: serverID, connectionID: connectionID, profile: profile, key: reply.sessionKey, cwd: nil)
     }
 
     static func newChat(server: URL) -> Self {
@@ -163,6 +182,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
         var connectionID: UUID?
         var profile: String?
         var cwd: String?
+        var replyID: String?
         var botSubmissionUncertain: Bool?
         var sharedImportIDs: [String]?
         var textOrigin: String?
@@ -171,6 +191,8 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
 
         let lastUsedAt: Date?
 
+        private static let uncertainContexts: Set = ["bot", "hermesSession", "hermesReply"]
+
         private enum CodingKeys: String, CodingKey {
             case serverID
             case context
@@ -178,7 +200,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             case text
             case quotes
             case attachments
-            case settings, connectionID, profile, cwd, botSubmissionUncertain, lastUsedAt, sharedImportIDs, textOrigin
+            case settings, connectionID, profile, cwd, replyID, botSubmissionUncertain, lastUsedAt, sharedImportIDs, textOrigin
             case waitingSendText, waitingSendCreatedAt
         }
 
@@ -199,6 +221,13 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 self.connectionID = connectionID
                 self.profile = profile
                 self.cwd = cwd
+            case .hermesReply(let connectionID, let profile, let reply):
+                context = "hermesReply"
+                sessionID = reply.sessionKey
+                replyID = reply.messageID
+                cwd = draft.replyFolder
+                self.connectionID = connectionID
+                self.profile = profile
             case .newChat:
                 context = "newChat"
                 sessionID = nil
@@ -224,8 +253,9 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             connectionID = try? container.decodeIfPresent(UUID.self, forKey: .connectionID)
             profile = try? container.decodeIfPresent(String.self, forKey: .profile)
             cwd = (try? container.decodeIfPresent(String.self, forKey: .cwd)) ?? nil
+            replyID = (try? container.decodeIfPresent(String.self, forKey: .replyID)) ?? nil
             botSubmissionUncertain = (try? container.decodeIfPresent(Bool.self, forKey: .botSubmissionUncertain))
-                ?? (["bot", "hermesSession"].contains(context) && container.contains(.botSubmissionUncertain))
+                ?? (context.map(Self.uncertainContexts.contains) == true && container.contains(.botSubmissionUncertain))
             text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? nil
             quotes = (try? container.decodeIfPresent([Lossy<QuoteRecord>].self, forKey: .quotes)) ?? nil
             attachments = (try? container.decodeIfPresent([Lossy<ChatDraftAttachment>].self, forKey: .attachments)) ?? nil
@@ -263,6 +293,12 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 let session = sessionID?.trimmingCharacters(in: .whitespacesAndNewlines)
                 key = .hermesSession(serverID: serverID, connectionID: connectionID, profile: profile,
                                      key: session?.isEmpty == false ? session : nil, cwd: cwd)
+            case "hermesReply":
+                guard let connectionID, let profile, !profile.isEmpty, let sessionID, !sessionID.isEmpty,
+                      let replyID, !replyID.isEmpty else { return nil }
+                key = ChatDraftKey(serverID: serverID, context: .hermesReply(
+                    connectionID: connectionID, profile: profile,
+                    reply: HermesReplySource(sessionKey: sessionID, messageID: replyID)))
             case "newChat":
                 key = ChatDraftKey(serverID: serverID, context: .newChat)
             default:
@@ -274,11 +310,12 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 quotes: (quotes ?? []).compactMap(\.value).map { ComposerQuote(id: $0.id, text: $0.text) },
                 attachments: (attachments ?? []).compactMap(\.value),
                 settings: settings,
-                botSubmissionUncertain: ["bot", "hermesSession"].contains(context) && (botSubmissionUncertain ?? false),
+                botSubmissionUncertain: Self.uncertainContexts.contains(context) && (botSubmissionUncertain ?? false),
                 lastUsedAt: lastUsedAt,
                 sharedImportIDs: Set(sharedImportIDs ?? []),
                 textOrigin: textOrigin.flatMap(ImportedTextOrigin.init(rawValue:)),
-                waitingSend: waitingSendText.flatMap { $0.isEmpty ? nil : .init(text: $0, createdAt: waitingSendCreatedAt ?? .distantPast) }
+                waitingSend: waitingSendText.flatMap { $0.isEmpty ? nil : .init(text: $0, createdAt: waitingSendCreatedAt ?? .distantPast) },
+                replyFolder: context == "hermesReply" ? cwd : nil
             )
             guard !draft.isEmpty else { return nil }
             return (key, draft)
@@ -358,6 +395,7 @@ final class ChatDraftStore {
     private var drafts: [ChatDraftKey: ChatDraft] = [:]
     private var changesBeforeLoad: [(inout [ChatDraftKey: ChatDraft]) -> Void] = []
     private var deletedSessionKeys: Set<ChatDraftKey> = []
+    private var sendingReplyDrafts: [ChatDraftKey] = []
     private var loadTask: Task<[ChatDraftKey: ChatDraft], any Error>?
     private var persistTask: Task<Void, Never>?
     private var isLoaded = false
@@ -414,13 +452,40 @@ final class ChatDraftStore {
         return rows
     }
 
+    func hasReplyDraft(for key: ChatDraftKey) -> Bool {
+        _ = sessionDraftChanges.revision
+        return drafts[key]?.isEmpty == false
+    }
+
+    func isSendingReplyDraft(for key: ChatDraftKey) -> Bool {
+        _ = sessionDraftChanges.revision
+        return sendingReplyDrafts.contains(key)
+    }
+
+    func beginReplySend(for key: ChatDraftKey) {
+        guard key.isReplyDraft else { return }
+        sendingReplyDrafts.append(key)
+        sessionDraftChanges.revision &+= 1
+    }
+
+    func endReplySend(for key: ChatDraftKey) {
+        guard let index = sendingReplyDrafts.firstIndex(of: key) else { return }
+        sendingReplyDrafts.remove(at: index)
+        sessionDraftChanges.revision &+= 1
+    }
+
+    func setReplyFolder(_ folder: String, for key: ChatDraftKey) {
+        guard key.isReplyDraft, drafts[key] != nil else { return }
+        updateDraft(for: key) { $0.replyFolder = folder }
+    }
+
     func setDraft(_ text: String, for key: ChatDraftKey) {
         updateDraft(for: key) { $0.text = text }
     }
 
     func setBotSubmissionUncertain(_ uncertain: Bool, for key: ChatDraftKey) {
         switch key.context {
-        case .bot, .hermesSession: break
+        case .bot, .hermesSession, .hermesReply: break
         case .session, .newChat: return
         }
         updateDraft(for: key) { $0.botSubmissionUncertain = uncertain }
@@ -453,7 +518,8 @@ final class ChatDraftStore {
             guard key.serverID == server.absoluteString else { return false }
             let id: UUID, name: String
             switch key.context {
-            case .bot(let keyConnection, let keyProfile), .hermesSession(let keyConnection, let keyProfile, _, _):
+            case .bot(let keyConnection, let keyProfile), .hermesSession(let keyConnection, let keyProfile, _, _),
+                 .hermesReply(let keyConnection, let keyProfile, _):
                 (id, name) = (keyConnection, keyProfile)
             case .session, .newChat: return false
             }
@@ -594,6 +660,23 @@ final class ChatDraftStore {
         deletedSessionKeys.insert(key)
         await loadIfNeeded()
         await discardDrafts(matching: { $0 == key })
+    }
+
+    func discardReplyDrafts(quoting session: SessionSummary, server: URL, connectionID: UUID, profile: String) async {
+        let keys = [session.sessionId, session.hermes?.lineageRoot, session.hermes?.botChatRoot].compactMap { $0 }
+        let sources = Set(keys.map {
+            ChatDraftKey.hermesSession(server: server, connectionID: connectionID, profile: profile, key: $0)
+        })
+        deletedSessionKeys.formUnion(sources)
+        await loadIfNeeded()
+        var leasedFiles: Set<String> = []
+        for lease in retentionLeases.compactMap(\.value) where lease.key?.replySourceKey.map(sources.contains) == true {
+            leasedFiles.formUnion(lease.files.union(lease.filesByAttachmentID.values))
+            lease.files = []
+            lease.filesByAttachmentID = [:]
+        }
+        await discardDrafts { $0.replySourceKey.map(sources.contains) == true }
+        for file in leasedFiles { await deleteAttachmentIfUnreferenced(file) }
     }
 
     func discardDrafts(for server: URL) async {
@@ -798,6 +881,10 @@ final class ChatDraftStore {
         }
         try Task.checkCancellation()
         let file = try await attachmentStore.save(data: data, suggestedFilename: filename)
+        if let source = lease.key?.replySourceKey, deletedSessionKeys.contains(source) {
+            await attachmentStore.delete(named: file)
+            throw ChatDraftStorageError.unavailable
+        }
         lease.files.insert(file)
         uncommittedStagedFiles.insert(file)
         didStage = true
@@ -954,14 +1041,18 @@ final class ChatDraftStore {
     }
 
     private func updateDraft(for key: ChatDraftKey, mutate: @escaping (inout ChatDraft) -> Void) {
+        if let source = key.replySourceKey, deletedSessionKeys.contains(source) { return }
         let now = Date()
         if !isLoaded {
             changesBeforeLoad.append { Self.applyUpdate(for: key, in: &$0, timestamp: now, mutate: mutate) }
         }
         let listed = drafts[key]?.isEmpty == false
         if Self.applyUpdate(for: key, in: &drafts, retiring: retiringAttachmentFiles, timestamp: now, mutate: mutate) {
-            if case .hermesSession(_, _, .some, _) = key.context, listed != (drafts[key]?.isEmpty == false) {
-                sessionDraftChanges.revision &+= 1
+            if listed != (drafts[key]?.isEmpty == false) {
+                switch key.context {
+                case .hermesSession(_, _, .some, _), .hermesReply: sessionDraftChanges.revision &+= 1
+                case .hermesSession, .session, .bot, .newChat: break
+                }
             }
             schedulePersist()
         }

@@ -1589,7 +1589,7 @@ struct HermesSessionListCovers {
     }
 
     func building(_ chat: HermesSessionChat) -> HermesSessionChat {
-        guard chat.id == self.chat?.id, case .new(let profile, _, _) = chat.target,
+        guard chat.id == self.chat?.id, case .new(let profile, _, _, _) = chat.target,
               case .hermesSession(_, _, let key?, _)? = chatDraftKey?.context else { return chat }
         var named = chat
         named.target = .session(profile: profile, key: key)
