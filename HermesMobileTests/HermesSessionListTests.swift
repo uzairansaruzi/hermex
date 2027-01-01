@@ -1589,8 +1589,8 @@ extension SessionListViewModel {
         XCTAssertFalse(list.hermesStaleProfiles.isEmpty, "rows vouch for no run")
         wire.holdsActive = false
         wire.release()
-        await waitUntil("states read") { list.hermesStaleProfiles.isEmpty }
-        XCTAssertEqual(list.states(), ["a": .input])
+        await waitUntil("the waiting state shows") { list.states() == ["a": .input] }
+        XCTAssertTrue(list.hermesStaleProfiles.isEmpty)
 
         wire.onDisconnect?(BotFailure.outdated("0.20.0"))
         XCTAssertEqual(list.states(), [:], "a refusal leaves nothing to reconnect to")
