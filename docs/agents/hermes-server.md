@@ -639,6 +639,8 @@ The session list lifts loaded rows whose state is Input into a "Needs you" group
 Scheduled (#1393), by the same states the labels show, last known ones included; a search
 or the offline cache keeps list order. `session.active_list` items carry no Profile or
 source, so the group never adds a row the loaded pages lack.
+A row there waiting on an approval Hermex recognizes says what it is for, or how many are
+waiting, never in the host's words (ADR 0093, #2167).
 
 ## Connection status
 

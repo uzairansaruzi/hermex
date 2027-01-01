@@ -15,6 +15,7 @@ struct SessionRowView: View {
     var hasDraft = false
     var attentionState: SessionRowAttentionState?
     var isAttentionStale = false
+    var approvalPreview: SessionApprovalPreview?
     var searchExcerpt: SessionSearchExcerpt?
     var isReport = false
     var reportPreview: String?
@@ -91,6 +92,7 @@ struct SessionRowView: View {
         isCachedCopyProvisional: Bool = false,
         attentionState: SessionRowAttentionState? = nil,
         isAttentionStale: Bool = false,
+        approvalPreview: SessionApprovalPreview? = nil,
         isUnread: Bool = false,
         isReport: Bool = false,
         labelsArchived: Bool = false
@@ -107,6 +109,8 @@ struct SessionRowView: View {
                 ? String(localized: "Last known: \(state.accessibilityLabel)")
                 : state.accessibilityLabel)
         }
+
+        if let approvalPreview { labels.append(approvalPreview.title) }
 
         if isUnread && (isReport || state == nil) {
             labels.append(String(localized: "Unread"))
@@ -169,6 +173,14 @@ struct SessionRowView: View {
     private var rowContent: some View {
         VStack(alignment: .leading, spacing: rowContentSpacing) {
             titleArea
+
+            if let approvalPreview {
+                Text(verbatim: approvalPreview.title)
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appPrimary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let searchExcerpt {
                 excerptText(searchExcerpt)
@@ -436,6 +448,7 @@ struct SessionRowView: View {
             isCachedCopyProvisional: isCachedCopyProvisional,
             attentionState: attentionState,
             isAttentionStale: isAttentionStale,
+            approvalPreview: approvalPreview,
             isUnread: isUnread,
             isReport: isReport,
             labelsArchived: labelsArchived
@@ -512,6 +525,74 @@ enum SessionRowAttentionState: String, Equatable {
             return Color("AttentionInput")
         case .working:
             return Color("AttentionWorking")
+        }
+    }
+}
+
+enum SessionApprovalPreview: Equatable {
+    enum Action: CaseIterable {
+        case deleteRecursively, forcePush, uninstallPackages, changeContainers, runGeneratedScript
+        case discardChanges, deleteUntrackedFiles, deleteBranch, runDownloadedScript, forceQuit
+
+        init?(hostDescription: String) {
+            guard let action = Self.allCases.first(where: { $0.hostDescriptions.contains(hostDescription) }) else { return nil }
+            self = action
+        }
+
+        private var hostDescriptions: Set<String> {
+            switch self {
+            case .deleteRecursively: ["recursive delete", "recursive delete (long flag)"]
+            case .forcePush: ["git force push (rewrites remote history)", "git force push short flag (rewrites remote history)"]
+            case .uninstallPackages: ["package manager uninstall"]
+            case .changeContainers: ["docker compose restart/stop/kill/down (container lifecycle)",
+                                     "docker restart/stop/kill (container lifecycle)",
+                                     "docker/podman rm (container destruction)", "docker compose rm (container destruction)"]
+            case .runGeneratedScript: ["execute_code script execution. The script can spawn subprocesses or mutate files without passing "
+                                       + "through terminal command approval; approval is one-shot for this run."]
+            case .discardChanges: ["git reset --hard (destroys uncommitted changes)"]
+            case .deleteUntrackedFiles: ["git clean with force (deletes untracked files)"]
+            case .deleteBranch: ["git branch force delete", "git branch force delete (long flags)",
+                                 "git branch force delete (long flags, force-first)"]
+            case .runDownloadedScript: ["pipe remote content to shell", "execute remote script via process substitution"]
+            case .forceQuit: ["force kill processes", "force kill processes (killall -KILL)", "force kill processes (killall -s KILL)"]
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .deleteRecursively: String(localized: "Delete files and subfolders")
+            case .forcePush: String(localized: "Overwrite remote Git history")
+            case .uninstallPackages: String(localized: "Uninstall packages")
+            case .changeContainers: String(localized: "Stop, restart or remove containers")
+            case .runGeneratedScript: String(localized: "Run a generated script")
+            case .discardChanges: String(localized: "Discard uncommitted changes")
+            case .deleteUntrackedFiles: String(localized: "Delete untracked files")
+            case .deleteBranch: String(localized: "Delete a Git branch")
+            case .runDownloadedScript: String(localized: "Run a downloaded script")
+            case .forceQuit: String(localized: "Force quit processes")
+            }
+        }
+    }
+
+    case action(Action)
+    case several(Int)
+
+    init?(pending approvals: [BotJSON]) {
+        let ids = Set(approvals.compactMap { $0["request_id"].text?.nonEmpty })
+        guard let first = approvals.first, ids.count == approvals.count else { return nil }
+        if approvals.count > 1 {
+            self = .several(approvals.count)
+        } else {
+            guard [nil, .string("command")].contains(first.fields?["kind"]),
+                  let action = first["description"].text.flatMap(Action.init(hostDescription:)) else { return nil }
+            self = .action(action)
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .action(let action): action.title
+        case .several(let count): String(localized: "\(count) actions to review")
         }
     }
 }
