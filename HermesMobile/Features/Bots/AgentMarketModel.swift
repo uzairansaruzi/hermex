@@ -17,6 +17,11 @@ import Observation
         var isEmpty: Bool { forProviders.isEmpty && others.isEmpty }
     }
 
+    private struct PendingAdd: Hashable {
+        let connection: UUID
+        let agent: String
+    }
+
     private(set) var state = State.loading
     private(set) var catalog: HermesAgentCatalog?
     private(set) var activity: Activity?
@@ -24,14 +29,15 @@ import Observation
     private(set) var hasUnreadTools = false
     private(set) var warnings: [String: [String]] = [:]
     private(set) var missingKeys: [String: MissingKeys] = [:]
+    private(set) var lacksPlugins: Set<String> = []
     var query = ""
     var category: String?
     var failure: String?
     var namePrompt: HermesAgent?
 
-    private let client: HermesAgentsClient
+    let client: HermesAgentsClient
     private let makeWire: @MainActor (HermesConnection) -> any BotTransport
-    @ObservationIgnored private var unanswered: [String: String] = [:]
+    private static var unanswered: [PendingAdd: HermesAddedAgent] = [:]
     @ObservationIgnored private var readSerial = 0
 
     init(client: HermesAgentsClient, makeWire: @escaping @MainActor (HermesConnection) -> any BotTransport = { BotClient(http: $0) }) {
@@ -61,6 +67,9 @@ import Observation
             guard serial == readSerial else { return }
             catalog = fresh
             state = .loaded
+            for copy in fresh.added where Self.unanswered[pending(copy.agentID)]?.profile == copy.profile {
+                Self.unanswered[pending(copy.agentID)] = nil
+            }
         } catch {
             guard serial == readSerial, !Task.isCancelled else { return }
             if error as? HermesAgentsFailure == .hostTooOld { state = .hostTooOld }
@@ -75,7 +84,11 @@ import Observation
         hasUnreadTools = setup == nil
         guard let setup else { return }
         tools[agent.id] = setup.tools
-        if let profile { missingKeys[profile] = await sorted(setup.missingKeys, on: profile) }
+        guard let profile else { return }
+        let missing = await sorted(setup.missingKeys, on: profile)
+        guard !Task.isCancelled else { return }
+        missingKeys[profile] = missing
+        if setup.needsPlugins { lacksPlugins.insert(profile) } else { lacksPlugins.remove(profile) }
     }
 
     func add(_ agent: HermesAgent, title: String? = nil, usesModelKey: Bool) async -> HermesAddedAgent? {
@@ -83,20 +96,19 @@ import Observation
         activity = .adding
         defer { activity = nil }
         failure = nil
+        let earlier = Self.unanswered[pending(agent.id)]
+        if let earlier, let copy = await confirmed(earlier) { return await finish(agent, copy, warnings: []) }
         let title = title ?? agent.title
         let slug = BotProfileName.slug(from: title)
-        let profile = BotProfileName.isValid(slug) ? slug : agent.id
-        if let earlier = unanswered[agent.id], let copy = await confirmed(agent, as: earlier) {
-            return await finish(agent, copy, warnings: [])
-        }
+        let copy = earlier ?? HermesAddedAgent(agent, profile: BotProfileName.isValid(slug) ? slug : agent.id, title: title)
         do {
-            let warnings = try await client.add(agent, profile: profile, title: title, usesModelKey: usesModelKey)
-            return await finish(agent, HermesAddedAgent(agent, profile: profile, title: title), warnings: warnings)
-        } catch HermesAgentsFailure.nameTaken where unanswered[agent.id] != profile {
+            let warnings = try await client.add(agent, profile: copy.profile, title: copy.title, usesModelKey: usesModelKey)
+            return await finish(agent, copy, warnings: warnings)
+        } catch HermesAgentsFailure.nameTaken where earlier == nil {
             namePrompt = agent
         } catch HermesAgentsFailure.noAnswer, HermesAgentsFailure.nameTaken {
-            unanswered[agent.id] = profile
-            if let copy = await confirmed(agent, as: profile) { return await finish(agent, copy, warnings: []) }
+            Self.unanswered[pending(agent.id)] = copy
+            if let copy = await confirmed(copy) { return await finish(agent, copy, warnings: []) }
             failure = String(localized: "Hermes didn’t confirm that it added this agent. It may still be working. Try again in a moment.")
         } catch HermesAgentsFailure.changed {
             failure = String(localized: "This agent changed since you opened it. Review it, then add it again.")
@@ -108,7 +120,7 @@ import Observation
     }
 
     func needsSetup(_ copy: HermesAddedAgent) -> Bool {
-        !(warnings[copy.profile] ?? []).isEmpty || missingKeys[copy.profile]?.isEmpty == false
+        !(warnings[copy.profile] ?? []).isEmpty || lacksPlugins.contains(copy.profile) || missingKeys[copy.profile]?.isEmpty == false
     }
 
     func prepareChat(with copy: HermesAddedAgent) async -> Bool {
@@ -135,20 +147,18 @@ import Observation
         return MissingKeys(forProviders: names.filter(providers.contains), others: names.filter { !providers.contains($0) })
     }
 
-    private func confirmed(_ agent: HermesAgent, as profile: String) async -> HermesAddedAgent? {
-        (try? await client.added())?.first { $0.agentID == agent.id && $0.profile == profile }
+    private func pending(_ agentID: String) -> PendingAdd { PendingAdd(connection: client.http.connection.id, agent: agentID) }
+
+    private func confirmed(_ copy: HermesAddedAgent) async -> HermesAddedAgent? {
+        (try? await client.added())?.first { $0.agentID == copy.agentID && $0.profile == copy.profile }
     }
 
     private func finish(_ agent: HermesAgent, _ copy: HermesAddedAgent, warnings: [String]) async -> HermesAddedAgent {
-        unanswered[agent.id] = nil
+        Self.unanswered[pending(agent.id)] = nil
         readSerial += 1
         catalog?.added.append(copy)
-        var warnings = warnings
-        if let setup = try? await client.setup(of: agent, profile: copy.profile) {
-            missingKeys[copy.profile] = await sorted(setup.missingKeys, on: copy.profile)
-            if setup.needsPlugins { warnings.append(String(localized: "This agent needs its plugins installed before it can work.")) }
-        }
         self.warnings[copy.profile] = warnings
+        await loadSetup(of: agent)
         return copy
     }
 }

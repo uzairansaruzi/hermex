@@ -29,8 +29,7 @@ import XCTest
         let opened = await model.prepareChat(with: copy)
 
         XCTAssertTrue(opened)
-        XCTAssertEqual(wire.methods, ["session.list", "session.create", "session.title"])
-        XCTAssertEqual(wire.calls[1].params["profile"], .string("x-pulse"))
+        XCTAssertEqual(wire.calls.first { $0.method == "session.create" }?.params["profile"], .string("x-pulse"))
     }
 
     func testALostAnswerIsSettledFromTheHostsReceiptsWithoutAddingAgain() async throws {
@@ -49,13 +48,14 @@ import XCTest
             sends += 1
             return sends == 1 ? .fail(URLError(.timedOut)) : .json(409, .object(["detail": .string("A profile with that name already exists.")]))
         }
-        _ = await model.add(agent, usesModelKey: false)
+        _ = await model.add(agent, title: "News Desk", usesModelKey: false)
+        let reopened = AgentMarketModel(client: HermesAgentsClient(http: model.client.http))
 
-        let retried = await model.add(agent, usesModelKey: false)
+        let retried = await reopened.add(agent, usesModelKey: false)
 
         XCTAssertNil(retried)
-        XCTAssertNil(model.namePrompt)
-        XCTAssertNotNil(model.failure)
+        XCTAssertNil(reopened.namePrompt)
+        XCTAssertEqual(try sentBodies().map { $0["name"].text }, ["news-desk", "news-desk"])
     }
 
     func testATakenNameAsksForAnotherAndAddsUnderIt() async throws {

@@ -46,7 +46,7 @@ struct AgentPage: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(model.activity != nil)
         .safeAreaInset(edge: .bottom) { primaryButton }
-        .task(id: copy?.profile) { await model.loadSetup(of: agent) }
+        .task { await model.loadSetup(of: agent) }
         .messageAlert(copy == nil ? "Couldn't Add Agent" : "Couldn't Open Chat", message: $model.failure)
         .alert("Name This Agent", isPresented: Binding(isPresenting: $model.namePrompt), presenting: model.namePrompt) { _ in
             TextField("Name", text: $newName)
@@ -160,8 +160,9 @@ struct AgentPage: View {
     private func add(named name: String?) {
         Task {
             guard let copy = await model.add(agent, title: name, usesModelKey: usesModelKey) else { return }
+            let hasChat = await model.prepareChat(with: copy)
             onAdded()
-            if !model.needsSetup(copy) { await open(copy) }
+            if hasChat, !model.needsSetup(copy) { onOpen(copy.profile) }
         }
     }
 
@@ -183,15 +184,13 @@ private struct AgentSetupSection: View {
 
     var body: some View {
         let warnings = model.warnings[copy.profile] ?? []
+        let lacksPlugins = model.lacksPlugins.contains(copy.profile)
         let missing = model.missingKeys[copy.profile] ?? .init()
         if !warnings.isEmpty || !missing.isEmpty || !agent.apps.isEmpty || !agent.plugins.isEmpty {
             BotEditorHeading(title: "Setup")
             BotEditorGroup {
-                ForEach(warnings, id: \.self) { warning in
-                    PluginWarningRow(level: .strong, text: warning)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16).padding(.vertical, 11)
-                }
+                ForEach(warnings, id: \.self, content: warningRow)
+                if lacksPlugins { warningRow(String(localized: "This agent needs its plugins installed before it can work.")) }
                 if !warnings.isEmpty || !missing.forProviders.isEmpty {
                     link("Providers", missing.forProviders, "cloud") {
                         HermesProvidersView(connection: connection, server: server, profile: copy.profile)
@@ -215,6 +214,12 @@ private struct AgentSetupSection: View {
             }
             .disabled(model.activity != nil)
         }
+    }
+
+    private func warningRow(_ text: String) -> some View {
+        PluginWarningRow(level: .strong, text: text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.vertical, 11)
     }
 
     private func link(_ title: LocalizedStringKey, _ names: [String], _ systemImage: String,

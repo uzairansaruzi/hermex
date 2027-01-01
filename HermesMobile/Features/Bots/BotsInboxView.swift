@@ -382,13 +382,10 @@ import SwiftUI
     }
 
     private func openAddedAgent() {
-        guard let destination = addedAgent else { return }
+        guard !isBrowsingAgents, let destination = addedAgent,
+              inbox.profiles.contains(where: { $0.id == destination.profile }) else { return }
         addedAgent = nil
-        Task {
-            await inbox.open()
-            guard inbox.connection?.id == destination.connectionID else { return }
-            inbox.selection.open(destination, connection: inbox.connection, profiles: inbox.profiles)
-        }
+        inbox.selection.open(destination, connection: inbox.connection, profiles: inbox.profiles)
     }
 
     private func openSearchSelection() {
@@ -811,6 +808,8 @@ extension BotsInboxView {
             }
             .onChange(of: inbox.link) { openPendingDestination() }
             .onChange(of: pendingDestination) { openPendingDestination() }
+            .onChange(of: inbox.profiles) { openAddedAgent() }
+            .onChange(of: inbox.selection.pick) { addedAgent = nil }
             .refreshable { await inbox.open() }
             .onChange(of: scenePhase) {
                 switch scenePhase {
