@@ -68,7 +68,7 @@ enum TaskAgenda {
         calendar: Calendar = .current
     ) -> TaskAgendaGroup {
         if isRunning { return .now }
-        if job.hasFailedRun { return .needsAttention }
+        if job.needsAttention { return .needsAttention }
         guard job.isLive else { return .paused }
         guard let next = job.nextRunAt?.date else { return .later }
 
@@ -93,7 +93,7 @@ enum TaskAgenda {
         case .paused:
             return !isRunning && !job.isLive
         case .errors:
-            return job.hasFailedRun
+            return job.needsAttention
         }
     }
 
@@ -155,24 +155,50 @@ extension CronJob {
         enabled != false && state != "paused"
     }
 
-    var hasFailedRun: Bool {
-        if lastStatus == "error" { return true }
-        if let lastError, !lastError.isEmpty { return true }
-        if let lastDeliveryError, !lastDeliveryError.isEmpty { return true }
-        return false
+    var needsAttention: Bool { failure != nil || scheduleError != nil }
+
+    var failure: TaskFailure? {
+        switch lastStatus {
+        case "error", "blocked_config":
+            return .run(lastError)
+        case "delivery_failed":
+            return .delivery(lastDeliveryError)
+        case "cancelled", "delivery_queued":
+            return nil
+        case nil:
+            if state != "error", let lastError = lastError?.nonEmpty { return .run(lastError) }
+            return undeliveredReport
+        case "ok":
+            return undeliveredReport
+        default:
+            return state == "error" ? nil : lastError?.nonEmpty.map { .run($0) }
+        }
     }
 
-    var failureSummary: String? {
-        for candidate in [lastError, lastDeliveryError] {
-            guard let candidate, !candidate.isEmpty else { continue }
-            if let summary = candidate.firstLineSummary() { return summary }
-        }
-        return nil
+    private var undeliveredReport: TaskFailure? {
+        lastRunSilent == true ? nil : lastDeliveryError?.nonEmpty.map { .delivery($0) }
+    }
+
+    var scheduleError: String? {
+        guard state == "error", lastStatus != "error", lastStatus != "blocked_config" else { return nil }
+        return lastError?.firstLineSummary()
+    }
+
+    var lastRunExecution: CronExecution? {
+        guard let latestExecution, let lastRun = lastRunAt?.date, let claimed = latestExecution.claimedAt,
+              claimed <= lastRun, latestExecution.spans(lastRun) else { return nil }
+        return latestExecution
+    }
+
+    var lastRunEvidence: Set<String> {
+        let execution = lastRunExecution
+        return Set([CronRunEvidence.ran(lastRunAt?.date), CronRunEvidence.finished(execution?.finishedAt),
+                    execution?.id?.nonEmpty.map(CronRunEvidence.execution)].compactMap { $0 })
     }
 
     var lastRunStop: CronRunStop? {
-        guard latestExecutionStatus == "cancelled" else { return nil }
-        return CronRunStop(reason: latestExecutionError?.firstLineSummary())
+        guard latestExecution?.status == "cancelled" else { return nil }
+        return CronRunStop(reason: latestExecution?.error?.firstLineSummary())
     }
 
     var scheduleDescription: CronScheduleDescription? {

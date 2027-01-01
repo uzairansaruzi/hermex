@@ -24,13 +24,15 @@ struct CronRecentCompletion: Decodable, Equatable, Identifiable {
     let completedAt: Date
 
     enum Outcome {
-        case completed, failed, stopped, unknown
+        case completed, failed, deliveryFailed, deliveryQueued, stopped, unknown
     }
 
     var outcome: Outcome {
         switch status {
         case "ok": .completed
-        case "error", "delivery_failed": .failed
+        case "error", "blocked_config": .failed
+        case "delivery_failed": .deliveryFailed
+        case "delivery_queued": .deliveryQueued
         case "cancelled": .stopped
         default: .unknown
         }

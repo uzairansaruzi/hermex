@@ -344,14 +344,9 @@ struct ClarifyAnswerLineView: View {
 
 private enum ClarifyText {
     static func answer(_ exchange: ClarifyResult.Exchange) -> Text {
-        if let answer = exchange.answerText {
-            return Text(answer)
-                .font(AppFont.caption(weight: .semibold))
-                .foregroundStyle(.appPrimary)
-        }
-        return Text("No answer")
-            .font(AppFont.caption(weight: .medium))
-            .foregroundStyle(.appSecondary)
+        Text(exchange.answerText)
+            .font(AppFont.caption(weight: exchange.isAnswered ? .semibold : .medium))
+            .foregroundStyle(exchange.isAnswered ? .appPrimary : .appSecondary)
     }
 
     static func note(_ note: String) -> Text {

@@ -2,6 +2,7 @@ import Foundation
 
 protocol CronDataClient: Sendable {
     var cronFeatures: CronFeatures { get }
+    @MainActor var chatConnection: BotConnection? { get }
     func cronJobs() async throws -> CronJobList
     func cronRecent() async throws -> CronRecentCompletionsResponse
     func cronDeliveryOptions(profile: String?) async throws -> CronDeliveryOptionsResponse
@@ -24,6 +25,22 @@ protocol CronDataClient: Sendable {
     func cronModelGroups(profile: String?) async throws -> [ModelCatalogGroup]
     func cronProfiles() async throws -> [ProfileSummary]
     func cronSkills(profile: String?) async throws -> [SkillSummary]
+    func cronJobs(in profile: String) async throws -> [CronJob]
+    func setCronPaused(_ paused: Bool, jobID: String, profile: String,
+                       validateDispatch: @escaping @MainActor () throws -> Void) async throws -> CronJob?
+}
+
+extension CronDataClient {
+    func cronJobs(in _: String) async throws -> [CronJob] { throw BotFailure.unsupported }
+
+    func setCronPaused(_: Bool, jobID _: String, profile _: String,
+                       validateDispatch _: @escaping @MainActor () throws -> Void) async throws -> CronJob? {
+        throw BotFailure.unsupported
+    }
+}
+
+extension CronDataClient {
+    @MainActor var chatConnection: BotConnection? { nil }
 }
 
 struct CronFeatures: Equatable, Sendable {

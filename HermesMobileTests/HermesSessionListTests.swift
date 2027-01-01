@@ -476,6 +476,76 @@ extension SessionListViewModel {
         XCTAssertEqual(groups.ordinary.compactMap(\.sessionId), ["ordinary"])
     }
 
+    func testBulkArchiveRemovesOnlyItsProfilesRowAndOnlyOnceTheHostAgrees() async {
+        let wire = HermesSessionListWire()
+        for profile in ["default", "research"] {
+            wire.pages[profile] = [0: page([HermesSessionRow(id: "tip", lastActive: 1, lineageRootID: "same")])]
+        }
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.showAllHermesProfiles()
+        let item = BulkItem(profile: "research", id: "same")
+
+        wire.changeFailure = .rejected(500)
+        let refused = await list.changeArchived(true, item, permit: .always)
+        XCTAssertNotEqual(refused, .changed)
+        XCTAssertEqual(Set(list.sessions.map(\.profile)), ["default", "research"])
+
+        wire.changeFailure = nil
+        let archived = await list.changeArchived(true, item, permit: .always)
+        XCTAssertEqual(archived, .changed)
+        XCTAssertEqual(list.sessions.map(\.profile), ["default"])
+        XCTAssertTrue(list.canUnarchive(item))
+
+        let left = BulkPermit(isCurrent: { false }, maySend: { true })
+        let late = await list.changeArchived(true, BulkItem(profile: "default", id: "same"), permit: left)
+        XCTAssertEqual(late, .changed)
+        XCTAssertEqual(list.sessions.map(\.profile), ["default"], "Only a new read may remove a row after leaving")
+
+        wire.onDisconnect?(BotFailure.transport)
+        XCTAssertTrue(list.bulkCandidates(in: list.sessions).isOffline)
+    }
+
+    func testALateArchiveReplyLeavesANewerSearchAloneAndSearchesAgain() async {
+        let wire = HermesSessionListWire()
+        let match = HermesSessionRow(id: "far", title: "Plan")
+        wire.searchResults = [HermesSessionSearchResult(row: match)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.searchSessions(query: "plan", debounceNanoseconds: 0)
+        let item = BulkItem(profile: "default", id: "far")
+        wire.duringChange = {
+            await list.refreshHermes()
+            var archived = match
+            archived.archived = true
+            wire.searchResults = [HermesSessionSearchResult(row: archived)]
+        }
+
+        let reply = await list.changeArchived(true, item, permit: .always)
+
+        XCTAssertEqual(reply, .changed)
+        XCTAssertNotNil(list.bulkSession(item), "The newer search still lists it")
+        await waitUntil("the search ran again") { list.bulkSession(item) == nil }
+    }
+
+    func testBulkArchiveHidesASearchMatchFoundBeforeCompressionChangedItsKey() async {
+        let wire = HermesSessionListWire()
+        wire.pages["default"] = [0: page([HermesSessionRow(id: "new", title: "Plan", lastActive: 1, lineageRootID: "root")])]
+        wire.searchResults = [HermesSessionSearchResult(row: HermesSessionRow(id: "tip", title: "Plan", lineageRootID: "root"))]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.searchSessions(query: "plan", debounceNanoseconds: 0)
+        let item = BulkItem(profile: "default", id: "root")
+
+        let archived = await list.changeArchived(true, item, permit: .always)
+
+        XCTAssertEqual(archived, .changed)
+        XCTAssertTrue(list.canUnarchive(item))
+    }
+
     func testPagesLoadInTurnAndAShortPageEndsTheList() async {
         let wire = HermesSessionListWire()
         let pinsTheFirstReadBrings = rows(30..<100).map { row in
@@ -2392,6 +2462,8 @@ extension SessionListViewModel {
     private(set) var answeredPages = 0
     private(set) var unreadWrites: [UnreadWrite] = []
     private(set) var changes: [HermesSessionChange] = []
+    var duringChange: (() async -> Void)?
+    var changeFailure: BotFailure?
     private(set) var requested: [(method: String, profile: String?)] = []
     @ObservationIgnored private var held: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var heldPages: [UUID: CheckedContinuation<Void, Never>] = [:]
@@ -2520,7 +2592,12 @@ extension SessionListViewModel {
     }
 
     override func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String? {
-        guard case .unread(let unread) = change else { changes.append(change); return nil }
+        guard case .unread(let unread) = change else {
+            changes.append(change)
+            await duringChange?()
+            if let changeFailure { throw changeFailure }
+            return nil
+        }
         unreadWrites.append(UnreadWrite(key: key, profile: profile, unread: unread))
         if holdsUnread { await withCheckedContinuation { held.append($0) } }
         if unreadFails { throw BotFailure.rejected(500) }

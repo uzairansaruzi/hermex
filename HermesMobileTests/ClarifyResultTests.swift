@@ -21,6 +21,7 @@ final class ClarifyResultTests: XCTestCase {
 
         let copy = ToolCallSummaryFormatter.copyText(for: toolCall)
         XCTAssertTrue(copy.contains("Lint, Unit tests"))
+        XCTAssertEqual(copy.components(separatedBy: "Which environment?").count, 2, "Copied text names each question once.")
         XCTAssertTrue(copy.contains("The phone went offline."))
         XCTAssertFalse(copy.contains("user_response"))
         XCTAssertFalse(copy.contains("?."), "A question's own mark ends it; no second period.")
@@ -30,8 +31,30 @@ final class ClarifyResultTests: XCTestCase {
         let result = try XCTUnwrap(ClarifyResult(preview: batchPreview))
 
         XCTAssertEqual(result.exchanges.map(\.question), ["Which environment?", "Which checks should run?", "Branch name?"])
-        XCTAssertEqual(result.exchanges.map(\.answers), [["Staging"], ["Lint", "Unit tests"], []])
+        XCTAssertEqual(result.exchanges.map(\.answer), [.submitted(["Staging"]), .submitted(["Lint", "Unit tests"]), .unanswered])
         XCTAssertEqual(result.lines(toolCallID: "call-1").compactMap(\.note), ["The phone went offline."])
+    }
+
+    func testMissingAnswersKeepSubmittedOnesAndSayHowTheWaitEnded() throws {
+        func result(outcome: String) throws -> ClarifyResult {
+            try XCTUnwrap(ClarifyResult(preview: """
+            {"responses":[{"question":"Database?","choices_offered":["Postgres","SQLite"],"status":"answered","user_response":"Postgres"},{"question":"Checks?","choices_offered":["Lint","Unit tests"],"status":"answered","user_response":["Lint","Unit tests"]},{"question":"Branch name?","choices_offered":null,"status":"skipped","user_response":null},{"question":"Which region?","choices_offered":null,"status":"unanswered","user_response":null}],"outcome":"\(outcome)"}
+            """))
+        }
+
+        let timedOut = try result(outcome: "timed_out")
+        XCTAssertEqual(timedOut.exchanges.map(\.answer), [
+            .submitted(["Postgres"]), .submitted(["Lint", "Unit tests"]), .skipped, .unanswered
+        ])
+        XCTAssertNotEqual(timedOut.exchanges[2].answerText, timedOut.exchanges[3].answerText)
+
+        let cancelled = try result(outcome: "cancelled")
+        XCTAssertEqual(cancelled.exchanges, timedOut.exchanges)
+        let timeoutNote = try XCTUnwrap(timedOut.note)
+        let cancelledNote = try XCTUnwrap(cancelled.note)
+        XCTAssertNotEqual(cancelledNote, timeoutNote)
+        XCTAssertNil(try result(outcome: "undelivered").note)
+        XCTAssertNil(try result(outcome: "submitted").note)
     }
 
     func testFoldedTurnShowsEachAnswerOnceAndOnlyWhileFolded() {
@@ -68,8 +91,8 @@ final class ClarifyResultTests: XCTestCase {
             let result = try XCTUnwrap(ClarifyResult(
                 preview: #"{"question":"Ship it?","choices_offered":["Yes","No"],"user_response":\#(answer)}"#
             ))
-            XCTAssertEqual(result.exchanges, [ClarifyResult.Exchange(question: "Ship it?", answers: [])])
-            XCTAssertTrue(result.timedOut)
+            XCTAssertEqual(result.exchanges, [ClarifyResult.Exchange(question: "Ship it?", answer: .unanswered)])
+            XCTAssertEqual(result.outcome, .timedOut)
         }
     }
 
@@ -78,6 +101,8 @@ final class ClarifyResultTests: XCTestCase {
             #"{"error":"No question provided."}"#,
             #"{"responses":[{"question":"Which?","user_response":3}]}"#,
             #"{"responses":[]}"#,
+            #"{"responses":[{"question":"Which?","status":"answered"}]}"#,
+            #"{"responses":[{"question":"Which?","status":"answered","user_response":null}]}"#,
             #"{"output":"done","exit_code":0}"#
         ]
         for preview in previews {

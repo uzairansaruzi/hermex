@@ -45,6 +45,7 @@ struct CronJob: Decodable, Equatable, Identifiable {
     let lastStatus: String?
     let lastError: String?
     let lastDeliveryError: String?
+    let lastRunSilent: Bool?
     let repeatInfo: CronRepeat?
     let deliver: String?
     let skills: [String]?
@@ -53,8 +54,7 @@ struct CronJob: Decodable, Equatable, Identifiable {
     let profile: String?
     let toastNotifications: Bool?
     let fireClaim: CronFireClaim?
-    let latestExecutionStatus: String?
-    let latestExecutionError: String?
+    private(set) var latestExecution: CronExecution?
     let liveExecution: CronLiveExecution
     let catchUp: Bool?
     let schedulerHeartbeatAge: Double?
@@ -73,6 +73,7 @@ struct CronJob: Decodable, Equatable, Identifiable {
         case lastStatus
         case lastError
         case lastDeliveryError
+        case lastRunSilent
         case repeatInfo = "repeat"
         case deliver
         case skills
@@ -102,6 +103,7 @@ struct CronJob: Decodable, Equatable, Identifiable {
         lastStatus = container.decodeLossyStringIfPresent(forKey: .lastStatus)
         lastError = container.decodeLossyStringIfPresent(forKey: .lastError)
         lastDeliveryError = container.decodeLossyStringIfPresent(forKey: .lastDeliveryError)
+        lastRunSilent = container.decodeLossyBoolIfPresent(forKey: .lastRunSilent)
         repeatInfo = (try? container.decodeIfPresent(CronRepeat.self, forKey: .repeatInfo)) ?? nil
         deliver = container.decodeLossyStringIfPresent(forKey: .deliver)
         skills = (try? container.decodeIfPresent([String].self, forKey: .skills)) ?? nil
@@ -110,9 +112,7 @@ struct CronJob: Decodable, Equatable, Identifiable {
         profile = container.decodeLossyStringIfPresent(forKey: .profile)
         toastNotifications = container.decodeLossyBoolIfPresent(forKey: .toastNotifications)
         fireClaim = (try? container.decodeIfPresent(CronFireClaim.self, forKey: .fireClaim)) ?? nil
-        let latestExecution = (try? container.decodeIfPresent(CronExecution.self, forKey: .latestExecution)) ?? nil
-        latestExecutionStatus = latestExecution?.status
-        latestExecutionError = latestExecution?.error
+        latestExecution = (try? container.decodeIfPresent(CronExecution.self, forKey: .latestExecution)) ?? nil
         if !container.contains(.liveExecution) {
             liveExecution = .unreported
         } else {
@@ -245,6 +245,17 @@ struct CronCancelResponse: Decodable, Equatable {
     enum CodingKeys: String, CodingKey { case cancelled, detail }
 }
 
+extension CronJob {
+    static let missingID = "unknown"
+
+    func keepingExecution(of earlier: CronJob) -> CronJob {
+        guard latestExecution == nil, lastRunAt == earlier.lastRunAt else { return self }
+        var job = self
+        job.latestExecution = earlier.latestExecution
+        return job
+    }
+}
+
 extension CronCancelResponse {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -254,16 +265,30 @@ extension CronCancelResponse {
     }
 }
 
-private struct CronExecution: Decodable {
+struct CronExecution: Decodable, Equatable {
+    let id: String?
     let status: String?
     let error: String?
+    let claimedAt: Date?
+    let finishedAt: Date?
 
-    enum CodingKeys: String, CodingKey { case status, error }
+    enum CodingKeys: String, CodingKey { case id, status, error, claimedAt, finishedAt }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let date = { (key: CodingKeys) in
+            ((try? container.decodeIfPresent(CronDateValue.self, forKey: key)) ?? nil)?.date
+        }
+        id = container.decodeLossyStringIfPresent(forKey: .id)
         status = container.decodeLossyStringIfPresent(forKey: .status)
         error = container.decodeLossyStringIfPresent(forKey: .error)
+        claimedAt = date(.claimedAt)
+        finishedAt = date(.finishedAt)
+    }
+
+    func spans(_ date: Date) -> Bool {
+        guard let claimedAt, let finishedAt else { return false }
+        return claimedAt.timeIntervalSince1970.rounded(.down) <= date.timeIntervalSince1970 && date <= finishedAt
     }
 }
 

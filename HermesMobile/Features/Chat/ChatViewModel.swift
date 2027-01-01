@@ -275,6 +275,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var isStartingChat = false
     private(set) var isSendingVoiceNote = false
     private(set) var isForkingMessage = false
+    private(set) var isOpeningReplyChat = false
+    var isReplyChatUnavailable = false
     private(set) var hermesForkOrigin: ForkOrigin?
     @ObservationIgnored private var needsHermesForkCheck = false
     @ObservationIgnored private var isCheckingHermesForkParent = false
@@ -643,6 +645,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     var pushPresence: PushPresence.Viewer? {
         (hermesSessionLink?.key ?? sessionID).map { PushPresence.Viewer(server: server, sessionID: $0) }
     }
+    var pushReadMark: PushReadMark? { isViewingCachedData || promptJump?.page != nil ? nil : hermesTurn?.readMark }
     let client: APIClient
     private let streamCoordinator: ChatStreamCoordinator
     private let turn: any ChatTurnCoordinating
@@ -2357,7 +2360,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             messagesOffset: messagesOffset,
             offersHistoryActions: hermesTurn.map { $0.policy.offersHistoryActions && hermesRewindableMessageIDs.contains(message.id) }
                 ?? true,
-            offersFork: hermesTurn.map { $0.policy.offersHistoryActions && message.rowID != nil } ?? true
+            offersFork: hermesTurn.map { $0.policy.offersHistoryActions && message.rowID != nil } ?? true,
+            replyID: hermesTurn == nil ? nil : message.replyID
         )
     }
 
@@ -3087,7 +3091,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
 
     func handOffHermesDraft(to chat: HermesSessionChat) async {
         guard let key = hermesDraftKey else { return }
-        let target = chat.target.draftKey(server: chat.server, connectionID: chat.connection.id, lineageRoot: chat.lineageRoot)
+        let target = Self.draftKey(of: chat)
         guard await drafts.draft(for: target) == nil else { return }
         drafts.moveDraft(from: key, to: target)
     }
@@ -5558,7 +5562,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
     }
 
-    func forkHermesSession(from context: MessageActionContext) async -> HermesSessionChat? {
+    func forkHermesSession(from context: MessageActionContext, isCurrent: () -> Bool = { true }) async -> HermesSessionChat? {
         guard let hermesTurn else { return nil }
         guard !isViewingCachedData else {
             messageActionErrorMessage = String(localized: "Reconnect to the server to fork a conversation.")
@@ -5576,11 +5580,101 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         messageActionErrorMessage = nil
         defer { isForkingMessage = false }
         do {
-            return hermesBranchChat(try await hermesTurn.branch(through: rowID, name: nil), on: hermesTurn)
+            let branch = hermesBranchChat(try await hermesTurn.branch(through: rowID, name: nil), on: hermesTurn)
+            return isCurrent() ? branch : nil
         } catch {
-            messageActionErrorMessage = hermesBranchFailure(error)
+            if isCurrent() { messageActionErrorMessage = hermesBranchFailure(error) }
             return nil
         }
+    }
+
+    func quotableReply(in context: MessageActionContext, workspaceRoot: String?) -> String? {
+        guard context.replyID != nil else { return nil }
+        let visible = TranscriptMediaSegmentCache.segments(
+            in: context.copyText, workspaceRoot: workspaceRoot, resolvesBarePaths: true, isStreaming: false
+        ).map { segment in
+            if case .text(let text) = segment { return text }
+            return ""
+        }.joined()
+        return visible.allSatisfy(\.isWhitespace) ? nil : visible.trimmingCharacters(in: .newlines)
+    }
+
+    func hasReplyChatDraft(for context: MessageActionContext) -> Bool {
+        replyDraftKeys(for: context).contains(where: drafts.hasReplyDraft)
+    }
+
+    func canOpenReplyChat(for context: MessageActionContext) -> Bool {
+        !isOpeningReplyChat && hermesTurn?.engine.connectionState != .recovering && !isSendingReplyChat(for: context)
+    }
+
+    private func isSendingReplyChat(for context: MessageActionContext) -> Bool {
+        replyDraftKeys(for: context).contains(where: drafts.isSendingReplyDraft)
+    }
+
+    private func replyDraftKeys(for context: MessageActionContext) -> [ChatDraftKey] {
+        [replyChat(for: context).map(Self.draftKey), rowReplyDraftKey(for: context)].compactMap { $0 }
+    }
+
+    func keepReplyChatFolder() {
+        guard let hermesTurn, let folder = hermesTurn.cwd else { return }
+        drafts.setReplyFolder(folder, for: hermesTurn.currentDraftKey)
+    }
+
+    var replyChatOwner: String { hermesBotChat?.botProfile?.name ?? selectedProfileTitle }
+
+    func openReplyChat(for context: MessageActionContext, quoting reply: String,
+                       listedFolder: String? = nil,
+                       isCurrent: () -> Bool = { true }) async -> HermesSessionChat? {
+        guard let hermesTurn, canOpenReplyChat(for: context), var chat = replyChat(for: context, listedFolder: listedFolder) else { return nil }
+        isOpeningReplyChat = true
+        defer { isOpeningReplyChat = false }
+        let key = Self.draftKey(of: chat)
+        let isAvailable = await servesProfile(of: hermesTurn.engine)
+        var saved = await drafts.draft(for: key)
+        guard !Task.isCancelled, isCurrent(), !isSendingReplyChat(for: context) else { return nil }
+        guard isAvailable else {
+            isReplyChatUnavailable = hermesTurn.engine.connectionState != .recovering
+            return nil
+        }
+        if saved?.isEmpty != false, let rowKey = rowReplyDraftKey(for: context), drafts.hasReplyDraft(for: rowKey) {
+            saved = drafts.moveDraft(from: rowKey, to: key)
+        }
+        if saved?.isEmpty != false { drafts.setQuotes([ComposerQuote(text: reply)], for: key) }
+        if let folder = saved?.replyFolder, case .new(let profile, _, let model, let source) = chat.target {
+            chat.target = .new(profile: profile, cwd: folder, model: model, source: source)
+        }
+        return chat
+    }
+
+    private func servesProfile(of engine: HermesConversation) async -> Bool {
+        guard engine.connectionState == .connected,
+              let roster = try? await engine.request(.profilesList(includeSessions: false), attempt: engine.generation)
+        else { return false }
+        return roster["profiles"].list?.contains { $0["name"].text == engine.target.profile } == true
+    }
+
+    private func rowReplyDraftKey(for context: MessageActionContext) -> ChatDraftKey? {
+        guard let replyID = context.replyID, let rowID = context.savedRowID else { return nil }
+        let rowReplyID = HermesTranscriptProjection.replyID(rowID: rowID)
+        return rowReplyID == replyID ? nil : replyChat(for: context, replyID: rowReplyID).map(Self.draftKey)
+    }
+
+    private func replyChat(for context: MessageActionContext, replyID: String? = nil,
+                           listedFolder: String? = nil) -> HermesSessionChat? {
+        guard let hermesTurn, let replyID = replyID ?? context.replyID else { return nil }
+        let engine = hermesTurn.engine
+        let source: String?
+        if case .hermesSession(_, _, let key, _) = hermesTurn.currentDraftKey.context { source = key } else { source = engine.root }
+        guard let source else { return nil }
+        return HermesSessionChat(
+            server: engine.server, connection: engine.connection,
+            target: .new(profile: engine.target.profile, cwd: hermesTurn.policy == .botChat ? nil : hermesTurn.cwd ?? listedFolder,
+                         source: .reply(HermesReplySource(sessionKey: source, messageID: replyID)))
+        )
+    }
+
+    private static func draftKey(of chat: HermesSessionChat) -> ChatDraftKey {
+        chat.target.draftKey(server: chat.server, connectionID: chat.connection.id, lineageRoot: chat.lineageRoot)
     }
 
     private func branchHermesSession(named rawName: String, on hermes: HermesChatTurnCoordinator) async -> SlashCommandExecutionResult {
@@ -8288,9 +8382,11 @@ struct MessageActionContext: Equatable, Identifiable {
     let listenText: String?
     let offersHistoryActions: Bool
     let offersFork: Bool
+    let replyID: String?
+    let savedRowID: Int?
 
     init?(message: ChatMessage, visibleIndex: Int, messagesOffset: Int?, offersHistoryActions: Bool = true,
-          offersFork: Bool = true) {
+          offersFork: Bool = true, replyID: String? = nil) {
         guard visibleIndex >= 0 else { return nil }
 
         switch message.role {
@@ -8313,6 +8409,8 @@ struct MessageActionContext: Equatable, Identifiable {
         listenText = role == .assistant ? SpeechTextNormalizer.normalizedAssistantText(content) : nil
         self.offersHistoryActions = offersHistoryActions
         self.offersFork = offersFork
+        self.replyID = replyID
+        savedRowID = message.rowID
     }
 }
 

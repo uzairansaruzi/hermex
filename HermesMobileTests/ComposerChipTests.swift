@@ -283,6 +283,30 @@ final class ComposerQuoteTests: XCTestCase {
             "> Keep trailing space "
         )
     }
+
+    func testAHermesQuoteKeepsHostReferencesInertAndALegacyQuoteIsSentUnchanged() {
+        let quote = ComposerQuote(text: """
+        Run `@diff`, then:
+        ```
+            @file:secrets.env @url:https://example.com (@staged)
+        ```
+        Mail me@example.com or clone git@host:repo, @differently.
+        """)
+
+        XCTAssertEqual(
+            ComposerQuoteMessageFormatter.message(text: "Compare with @file:notes.md", quotes: [quote], forHermes: true),
+            """
+            > Run `@\u{2060}diff`, then:
+            > ```
+            >     @\u{2060}file:secrets.env @\u{2060}url:https://example.com (@\u{2060}staged)
+            > ```
+            > Mail me@example.com or clone git@host:repo, @differently.
+
+            Compare with @file:notes.md
+            """
+        )
+        XCTAssertEqual(ComposerQuoteMessageFormatter.message(text: "", quotes: [ComposerQuote(text: "Run @diff")]), "> Run @diff")
+    }
 }
 
 @MainActor

@@ -24,13 +24,16 @@ struct CronRunHistoryResponse: Decodable, Equatable {
 struct CronRunHistoryItem: Decodable, Equatable, Identifiable {
     var id: String { filename }
 
-    let filename: String
+    var filename: String
     let size: Int?
     let modified: Date?
     var startedAt: Date?
     var isRunning = false
     var scriptOutput: String?
     var recordedOutcome: CronRunOutcome?
+    var executionID: String?
+    var evidence: Set<String> = []
+    var isLedgerRow = false
     let usage: CronRunUsage
 
     var date: Date? { startedAt ?? modified }
@@ -130,11 +133,50 @@ struct CronRunDetailResponse: Decodable, Equatable {
     }
 }
 
+enum CronRunEvidence {
+    static func row(_ id: String) -> String { "row:\(id)" }
+    static func execution(_ id: String) -> String { "execution:\(id)" }
+    static func ran(_ date: Date?) -> String? { milliseconds(date).map { "ran:\($0)" } }
+    static func finished(_ date: Date?) -> String? { milliseconds(date).map { "finished:\($0)" } }
+
+    private static func milliseconds(_ date: Date?) -> Int64? {
+        guard let seconds = date?.timeIntervalSince1970, seconds > 0, seconds < 1e11 else { return nil }
+        return Int64((seconds * 1000 + 0.0005).rounded(.down))
+    }
+}
+
+enum TaskFailure: Equatable {
+    case run(String?)
+    case delivery(String?)
+
+    var reason: String? {
+        switch self {
+        case .run(let reason), .delivery(let reason): reason
+        }
+    }
+}
+
 enum CronRunOutcome: Equatable {
     case running, completed
     case failed(String?)
+    case deliveryFailed(String?)
     case stopped(String?)
     case missed(String?)
+
+    init(_ failure: TaskFailure) {
+        switch failure {
+        case .run(let reason): self = .failed(reason)
+        case .delivery(let reason): self = .deliveryFailed(reason)
+        }
+    }
+
+    var failure: TaskFailure? {
+        switch self {
+        case .failed(let reason): .run(reason)
+        case .deliveryFailed(let reason): .delivery(reason)
+        case .running, .completed, .stopped, .missed: nil
+        }
+    }
 
     init?(hostTitle: String?) {
         guard let hostTitle, let separator = hostTitle.range(of: " · ") else { return nil }

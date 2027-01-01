@@ -81,7 +81,11 @@ import Observation
         let server = URL(string: "https://hermes.example")!, connectionID = UUID()
         let chat = ConversationTarget.canonicalChat(profile: profile)
         let session = ConversationTarget.session(profile: profile, key: "tip")
-        let targets = [chat, session, .session(profile: profile, key: "other"), .new(profile: profile)]
+        let targets = [chat, session, .session(profile: profile, key: "other"), .new(profile: profile),
+                       .new(profile: profile, source: .reply(HermesReplySource(sessionKey: "tip", messageID: "first"))),
+                       .new(profile: profile, source: .reply(HermesReplySource(sessionKey: "tip", messageID: "second"))),
+                       .new(profile: profile, source: .taskRun(HermesTaskRunSource(taskID: "a1", evidence: ["row:first"]))),
+                       .new(profile: profile, source: .taskRun(HermesTaskRunSource(taskID: "a1", evidence: ["row:second"])))]
         XCTAssertEqual(chat.draftKey(server: server, connectionID: connectionID),
                        .bot(server: server, connectionID: connectionID, profile: profile))
 
