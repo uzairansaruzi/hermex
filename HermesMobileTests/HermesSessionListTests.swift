@@ -502,6 +502,32 @@ extension SessionListViewModel {
         let late = await list.changeArchived(true, BulkItem(profile: "default", id: "same"), permit: left)
         XCTAssertEqual(late, .changed)
         XCTAssertEqual(list.sessions.map(\.profile), ["default"], "Only a new read may remove a row after leaving")
+
+        wire.onDisconnect?(BotFailure.transport)
+        XCTAssertTrue(list.bulkCandidates(in: list.sessions).isOffline)
+    }
+
+    func testALateArchiveReplyLeavesANewerSearchAloneAndSearchesAgain() async {
+        let wire = HermesSessionListWire()
+        let match = HermesSessionRow(id: "far", title: "Plan")
+        wire.searchResults = [HermesSessionSearchResult(row: match)]
+        let list = makeList(wire)
+        defer { list.closeHermes() }
+        await list.openHermes()
+        await list.searchSessions(query: "plan", debounceNanoseconds: 0)
+        let item = BulkItem(profile: "default", id: "far")
+        wire.duringChange = {
+            await list.refreshHermes()
+            var archived = match
+            archived.archived = true
+            wire.searchResults = [HermesSessionSearchResult(row: archived)]
+        }
+
+        let reply = await list.changeArchived(true, item, permit: .always)
+
+        XCTAssertEqual(reply, .changed)
+        XCTAssertNotNil(list.bulkSession(item), "The newer search still lists it")
+        await waitUntil("the search ran again") { list.bulkSession(item) == nil }
     }
 
     func testBulkArchiveHidesASearchMatchFoundBeforeCompressionChangedItsKey() async {

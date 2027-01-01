@@ -298,6 +298,9 @@ import SwiftData
         let archivedAgain = await archive.changeArchived(true, item, permit: .always)
         XCTAssertEqual(archivedAgain, .changed)
         XCTAssertEqual(archive.sessions.map(\.id), ["a", "b", "c"])
+
+        archive.close()
+        XCTAssertTrue(archive.bulkCandidates(in: archive.sessions).isOffline)
     }
 
     func testUndoingABulkUnarchiveAfterARefreshShowsTheHostsPage() async throws {

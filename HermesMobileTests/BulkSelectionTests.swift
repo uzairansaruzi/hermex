@@ -148,6 +148,14 @@ import XCTest
         XCTAssertEqual(selection.outcome?.changed, host.items("a"))
         XCTAssertEqual(selection.failure(for: host.item("b")), "host refused")
         XCTAssertEqual(selection.selected, Set(host.items("b")))
+        XCTAssertEqual(selection.unchangedCount, 0)
+
+        host.refused = []
+        await selection.retry()?.value
+
+        XCTAssertEqual(host.paused, ["b"], "Retry must not pause the item that was undone")
+        XCTAssertEqual(selection.outcome?.changed, host.items("b"))
+        XCTAssertEqual(selection.undoable, host.items("b"))
     }
 
     func testAnOfflineListKeepsFailuresToRetryOnceItIsBack() async {

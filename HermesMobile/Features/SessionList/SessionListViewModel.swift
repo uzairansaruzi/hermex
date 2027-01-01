@@ -2891,7 +2891,7 @@ final class SessionListViewModel {
 
     func bulkCandidates(in rows: [SessionSummary]) -> BulkCandidates {
         guard isHermes else { return .none }
-        guard !isViewingCachedData else { return .offline }
+        guard isHermesLive else { return .offline }
         return BulkCandidates(rows.compactMap { session in
             guard SessionRowActionPolicy.offersArchive(for: session), session.sessionId?.nonEmpty != nil,
                   session.profile?.nonEmpty != nil else { return nil }
@@ -2930,13 +2930,14 @@ final class SessionListViewModel {
         let isNewest = hermesPagesSerial == shown
         if archived, let session { forgetCachedHermesSession(session) }
         guard hermesWire === wire else { return .changed }
-        let isCurrent = permit.isCurrent()
-        if isCurrent { applyToHermesSearch(.archived(archived), key: key, item: item) }
-        guard isNewest, isCurrent else {
+        guard isNewest, permit.isCurrent() else {
             hermesReadSerial += 1
+            hermesSearchWrites += 1
+            if activeRemoteSearchQuery?.isEmpty == false { hermesSearchAwaitsConnect = true }
             requestHermesReload()
             return .changed
         }
+        applyToHermesSearch(.archived(archived), key: key, item: item)
         let interruptsRead = isLoadingMoreSessions || isLoadingMoreScheduledSessions
             || ![hermesPagesSerial, bulkReadSerial].contains(hermesReadSerial)
         hermesReadSerial += 1

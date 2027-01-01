@@ -119,7 +119,7 @@ final class BulkSelection {
     var profile: String? { selected.first?.profile ?? outcome?.profile }
 
     var unchangedCount: Int {
-        let failed = Set(outcome?.failures.map(\.item) ?? [])
+        let failed = Set(outcome.map { $0.failures + $0.failuresBeforeUndo }?.map(\.item) ?? [])
         return selected.count { !failed.contains($0) }
     }
 
@@ -176,8 +176,13 @@ final class BulkSelection {
         selected.count { candidates[$0] == action }
     }
 
+    private var outcomeToRetry: BulkOutcome? {
+        guard let outcome, outcome.isUndo, outcome.failures.isEmpty, leftToUndo.isEmpty else { return outcome }
+        return BulkOutcome(action: outcome.action.inverse, profile: outcome.profile, failures: outcome.failuresBeforeUndo)
+    }
+
     func retryable(in candidates: BulkCandidates) -> [BulkItem] {
-        guard let outcome, !candidates.isOffline else { return [] }
+        guard let outcome = outcomeToRetry, !candidates.isOffline else { return [] }
         let failed = outcome.failures.map(\.item)
         guard outcome.isUndo else { return failed.filter { selected.contains($0) && candidates[$0] == outcome.action } }
         guard !failed.isEmpty, let source else { return [] }
@@ -204,7 +209,7 @@ final class BulkSelection {
 
     @discardableResult
     func retry() -> Task<Void, Never>? {
-        guard let source, let outcome else { return nil }
+        guard let source, let outcome = outcomeToRetry else { return nil }
         return start(outcome.action, retryable(in: source.candidates()), after: outcome)
     }
 

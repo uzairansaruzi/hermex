@@ -30,7 +30,7 @@ final class ArchivedSessionsViewModel {
     private let client: APIClient
     private let hermes: HermesArchiveSource?
     private let draftStore: ChatDraftStore
-    @ObservationIgnored private var wire: (any BotTransport)?
+    private var wire: (any BotTransport)?
     @ObservationIgnored private var pages = HermesSessionPages(archived: true)
     @ObservationIgnored private var readSerial = 0
     @ObservationIgnored private var pagesRead = 0
@@ -192,6 +192,7 @@ final class ArchivedSessionsViewModel {
 
     func bulkCandidates(in rows: [SessionSummary]) -> BulkCandidates {
         guard isHermes else { return .none }
+        guard isConnected else { return .offline }
         return BulkCandidates(rows.compactMap { session in
             guard session.sessionId?.nonEmpty != nil, session.profile?.nonEmpty != nil else { return nil }
             return (session.bulkItem, .unarchive)
