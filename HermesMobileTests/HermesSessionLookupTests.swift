@@ -330,6 +330,35 @@ import XCTest
         XCTAssertEqual(references.matches(for: "route"), [])
     }
 
+    func testAReconnectNeverTitlesANewReferenceFromTheOldList() async {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route old")]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route new")]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        references.resolve([], connectionEpoch: 1)
+        await references.search("")
+        wire.recents = []
+
+        await references.resolve([reference], connectionEpoch: 2)?.value
+
+        XCTAssertEqual(references.catalog.entry(for: reference)?.label, "Route new")
+    }
+
+    func testAListAnsweredAfterALookupKeepsTheNewTitle() async {
+        let wire = LookupWire()
+        wire.recents = [HermesSessionRow(id: "a", title: "Route old")]
+        wire.rows = ["research": ["a": row("a", "research", title: "Route new")]]
+        let references = references(on: wire)
+        let reference = HermesSessionReference(profile: nil, key: "a")
+        wire.onPage = { _ = try? await references.lookUp(reference) }
+
+        await references.search("route")
+
+        XCTAssertEqual(references.matches(for: "route").map(\.title), ["Route new"])
+        XCTAssertEqual(references.catalog.entry(for: reference)?.label, "Route new")
+    }
+
     func testAReadLostToAReconnectIsAskedAgainOnTheNewConnection() async {
         let wire = LookupWire()
         wire.rows = ["research": ["a": row("a", "research")]]
@@ -516,11 +545,13 @@ import XCTest
     var recents: [HermesSessionRow]?
     var onRead: (() async -> Void)?
     var onSearch: (() async -> Void)?
+    var onPage: (() async -> Void)?
     var found: [HermesSessionSearchResult] = []
     private(set) var reads: [String] = []
 
     override func sessionPage(profile: String, offset: Int, limit: Int, archived: Bool, scheduled: Bool) async throws -> HermesSessionPage {
         guard let recents else { throw BotFailure.transport }
+        await onPage?()
         return HermesSessionPage(rows: recents)
     }
 
