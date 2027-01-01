@@ -10,6 +10,12 @@ struct AgentPage: View {
 
     @State private var usesModelKey = false
     @State private var newName = ""
+    @State private var setupAttempt = 0
+
+    private struct SetupRead: Equatable {
+        let agent: HermesAgent
+        let attempt: Int
+    }
 
     private var copy: HermesAddedAgent? { model.copy(of: agent) }
 
@@ -46,7 +52,7 @@ struct AgentPage: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(model.activity != nil)
         .safeAreaInset(edge: .bottom) { primaryButton }
-        .task(id: agent) { await model.loadSetup(of: agent) }
+        .task(id: SetupRead(agent: agent, attempt: setupAttempt)) { await model.loadSetup(of: agent) }
         .messageAlert(copy == nil ? "Couldn't Add Agent" : "Couldn't Open Chat", message: $model.failure)
         .alert("Name This Agent", isPresented: Binding(isPresenting: $model.namePrompt), presenting: model.namePrompt) { _ in
             TextField("Name", text: $newName)
@@ -90,7 +96,7 @@ struct AgentPage: View {
                 }
             }
             if model.hasUnreadSetup {
-                Button("Try Again") { Task { await model.loadSetup(of: agent) } }
+                Button("Try Again") { setupAttempt += 1 }
                     .buttonStyle(.bordered).buttonBorderShape(.capsule)
                     .disabled(model.activity != nil)
                     .padding(.top, 10)
