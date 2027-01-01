@@ -123,8 +123,8 @@ final class ClarifyResultTests: XCTestCase {
         XCTAssertEqual(open([missed], later: ["For “Region?”, use Oregon.\n\nFor “Color?”, use red."]), ["Which Region?"])
         XCTAssertEqual(open([missed], later: ["Never mind"]), [])
 
-        let twins = batch("c3", [("Region?", "unanswered"), ("Region?", "unanswered")], outcome: "timed_out")
-        XCTAssertEqual(open([twins], later: ["For “Region? (2)”, use Oregon."]), ["Region? (1)"])
+        let twins = batch("c3", [("Region?", "unanswered"), ("Region?", "unanswered"), ("Region? (2)", "unanswered")], outcome: "timed_out")
+        XCTAssertEqual(open([twins], later: ["For “Region? (2)”, use Oregon."]), ["Region? (1)", "Region? (3)"])
     }
 
     func testAMissedQuestionNeverOffersACredential() {

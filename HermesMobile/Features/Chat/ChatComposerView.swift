@@ -150,7 +150,6 @@ private struct ComposerQuoteDetailView: View {
 struct ComposerFollowUp {
     let id: UUID
     let title: String
-    let keepsDraft: Bool
     let isSending: Bool
     let waitsForResponse: Bool
     let onCancel: () -> Void
@@ -167,19 +166,11 @@ private struct ComposerFollowUpStrip: View {
                 .foregroundStyle(.appSecondary)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Following up: \(followUp.title)")
-                    .font(AppFont.footnote(weight: .semibold))
-                    .foregroundStyle(.appPrimary)
-                    .lineLimit(2)
-                if followUp.keepsDraft {
-                    Text("Draft saved")
-                        .font(AppFont.caption())
-                        .foregroundStyle(.appSecondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            Text("Following up: \(followUp.title)")
+                .font(AppFont.footnote(weight: .semibold))
+                .foregroundStyle(.appPrimary)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(action: followUp.onCancel) {
                 Image(systemName: "xmark")
