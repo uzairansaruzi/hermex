@@ -40,6 +40,26 @@ def test_times(nodes, parents=()):
         yield from test_times(node.get("children", []), path)
 
 
+def flaky_tests(nodes):
+    """Test cases that failed once and passed on the retry in run_ios_tests.py."""
+    for node in nodes:
+        children = node.get("children", [])
+        if node.get("nodeType") == "Test Case" and node.get("result") == "Passed":
+            failed = [run for run in children
+                      if run.get("nodeType") == "Repetition" and run.get("result") == "Failed"]
+            if failed:
+                yield node.get("nodeIdentifier") or node.get("name", "<unnamed>"), " ".join(
+                    message.get("name", "") for run in failed for message in run.get("children", [])
+                    if message.get("nodeType") == "Failure Message")
+        else:
+            yield from flaky_tests(children)
+
+
+def annotation(name, message):
+    text = f"{name}: {message}"[:1000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::warning title=Flaky test passed on retry::{text}"
+
+
 def code_block(text):
     # Test output can contain Markdown fences; keep it inside the diagnostic block.
     return "````text\n" + text.replace("```", "` ` `") + "\n````"
@@ -78,6 +98,10 @@ def render(outcomes, logs, summary=None, tests=None):
     else:
         lines += ["", "Test summary unavailable. No assertion/infrastructure classification can be inferred from a missing result bundle."]
     if tests is not None:
+        flaky = list(flaky_tests(tests.get("testNodes", [])))
+        if flaky:
+            lines += ["", "#### Flaky tests (failed once, passed on retry)", "", code_block("\n\n".join(
+                f"{name}: {message}" for name, message in flaky)[:20000])]
         slowest = sorted(test_times(tests.get("testNodes", [])), reverse=True)[:20]
         lines += ["", "#### Slowest test cases", "", code_block("\n".join(
             f"{duration:8.3f}s  {name}" for duration, name in slowest
@@ -94,6 +118,8 @@ def main():
     report = render(os.environ, logs, summary, tests)
     (logs / "report.md").write_text(report)
     print(report)
+    for name, message in flaky_tests((tests or {}).get("testNodes", [])):
+        print(annotation(name, message))
     if destination := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(destination, "a") as output:
             output.write(report)
