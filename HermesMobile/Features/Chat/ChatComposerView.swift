@@ -190,6 +190,9 @@ private struct ComposerFollowUpStrip: View {
 
 struct MessageComposerView: View {
     @Environment(\.composerViewportIsShort) private var viewportIsShort
+    @Environment(\.composerViewportHeight) private var viewportHeight
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ScaledMetric(relativeTo: .subheadline) private var noticeHeight = ChatComposerMetrics.actionSize
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -844,12 +847,14 @@ struct MessageComposerView: View {
             selectedPhotos = []
             photoImportError = nil
             restoresFocusAfterDictation = false
-            voiceInput.stopBeforeSubmittingDraft()
+            voiceInput.leaveComposer()
             cancelVoiceNote()
             voiceNoteRecorder.dismissError()
             voiceInput.dismissError()
         }
-        .onChange(of: followUp?.id) { _, id in
+        .onChange(of: followUp?.id) { previousID, id in
+            if previousID != nil { voiceInput.endFollowUp() }
+            if id != nil { voiceInput.beginFollowUp() }
             let kept = id == nil ? editorPosition?.wrappedValue : nil
             let position = kept?.draft == draftMessage ? kept : nil
             toolSearch = nil
@@ -1085,7 +1090,7 @@ struct MessageComposerView: View {
         .onDisappear {
             selectedPhotos = []
             restoresFocusAfterDictation = false
-            voiceInput.stopBeforeSubmittingDraft()
+            voiceInput.leaveComposer()
             cancelVoiceNote()
             cancelScheduledSendChoices()
             cardFallback?.cancel()
@@ -1117,6 +1122,10 @@ struct MessageComposerView: View {
         voiceInput.state != .idle
     }
 
+    private var failedTakeHeadroom: CGFloat {
+        voiceInput.failedTake != nil && dynamicTypeSize.isAccessibilitySize ? noticeHeight : 0
+    }
+
     private var showsSetupControls: Bool {
         guard !fillsViewport, showsNewChatControls, showsConfigurationControls, !isDictating, !showsSlashAutocomplete,
               !showsFileAutocomplete, !voiceNoteRecorder.isRecording, voiceStatus == nil, voiceNoteStatus == nil else { return false }
@@ -1125,6 +1134,7 @@ struct MessageComposerView: View {
 
     private var usesCardLayout: Bool {
         isExpanded || followUp != nil || !pendingAttachments.isEmpty || !draftMessage.isEmpty
+            || voiceInput.failedTake != nil
     }
 
     private var canExpandDraft: Bool {
@@ -1210,6 +1220,7 @@ struct MessageComposerView: View {
                     collapsedLineLimit: usesCardLayout ? 2 : 1,
                     fillsViewport: fillsViewport
                 )
+                .environment(\.composerViewportHeight, viewportHeight - failedTakeHeadroom)
                 .allowsHitTesting(!isDictating)
 
                 if showsCard && !isExpanded && canExpandDraft {
@@ -1232,7 +1243,11 @@ struct MessageComposerView: View {
             .padding(.vertical, usesCardLayout ? 0 : pillInset)
 
             if showsCard {
-                if isDictating { ComposerDictationPreview(voiceInput: voiceInput) }
+                if isDictating {
+                    ComposerDictationPreview(voiceInput: voiceInput)
+                } else if let take = voiceInput.failedTake, verticalSizeClass != .compact {
+                    failedTakeStrip(take)
+                }
 
                 Group {
                     if isDictating {
@@ -1252,6 +1267,17 @@ struct MessageComposerView: View {
         .modifier(ChatComposerSurfaceStyle(isExpanded: usesCardLayout, fillsViewport: fillsViewport))
     }
 
+    private func failedTakeStrip(_ take: ComposerFailedTake, isInToolbar: Bool = false) -> some View {
+        ComposerFailedTakeStrip(
+            take: take,
+            headroom: failedTakeHeadroom,
+            isInToolbar: isInToolbar,
+            canRetry: !isReadOnly && !isSending && !isUpdatingConfiguration,
+            onDiscard: voiceInput.discardFailedTake,
+            onRetry: { voiceInput.retryFailedTake(draftState: voiceDraftState, updateDraft: updateVoiceDraft) }
+        )
+    }
+
     private var toolbarRow: some View {
         HStack(alignment: .center, spacing: 4) {
             if !access.isOffline {
@@ -1261,7 +1287,11 @@ struct MessageComposerView: View {
                 }
             }
 
-            Spacer(minLength: 0)
+            if let take = voiceInput.failedTake, verticalSizeClass == .compact {
+                failedTakeStrip(take, isInToolbar: true)
+            } else {
+                Spacer(minLength: 0)
+            }
             if canExpandDraft && isExpanded && (expandsDraft || textInputHeight > (viewportIsShort ? 44 : 72)) {
                 expansionButton
             }
@@ -1462,9 +1492,7 @@ struct MessageComposerView: View {
     private func pickSendBehavior(_ behavior: StreamingSendBehavior) {
         closeSendChoices()
         guard sendChoices.contains(behavior) else { return }
-        if voiceInput.isListening {
-            voiceInput.stopBeforeSubmittingDraft()
-        }
+        voiceInput.prepareToSubmitDraft()
         onSend(behavior)
     }
 
@@ -1773,7 +1801,10 @@ struct MessageComposerView: View {
         } else if isUploadingAttachment {
             return (String(localized: "Uploading attachment..."), false, nil, nil, onCancelAttachmentUpload, nil, nil)
         } else if let steerFailure {
-            return (steerFailure.message, true, steerFailure.onRetry, nil, nil, nil, nil)
+            return (steerFailure.message, true, {
+                voiceInput.prepareToSubmitDraft()
+                steerFailure.onRetry()
+            }, nil, nil, nil, nil)
         } else if let errorMessage {
             return (errorMessage, true, nil, errorFixPrompt, nil, nil, onDismissError)
         } else if let configurationErrorMessage {
@@ -1961,9 +1992,7 @@ struct MessageComposerView: View {
         if showsStopButton {
             onCancel()
         } else {
-            if voiceInput.isListening {
-                voiceInput.stopBeforeSubmittingDraft()
-            }
+            voiceInput.prepareToSubmitDraft()
             onSend(sendButton.runningBehavior)
         }
     }
@@ -2013,23 +2042,27 @@ struct MessageComposerView: View {
         if !voiceInput.isListening { ChatAudioPlaybackCenter.shared.active?.interruptPlayback() }
         voiceInput.transcribe = hermesTranscriber ?? apiClient?.dictationTranscriber
         voiceInput.transcribeLive = hermesLiveTranscriber
+        voiceInput.allowsRetry = hermesTranscriber != nil
         voiceInput.providerPreference = sttProviderPreference
         restoresFocusAfterDictation = isFocused
         if isFocused {
             UIApplication.shared.sendAction(#selector(ComposerChipTextView.resignForDictation), to: nil, from: nil, for: nil)
             isFocused = false
         }
-        let start = voiceInput.scheduleToggle(
-            draftState: { ComposerVoiceDraftState(text: draftMessage, selection: composerSelection) },
-            updateDraft: { update in
-                editDraft(update.text)
-                composerSelection = composerSelection.moved(to: update.caret)
-            }
-        )
+        let start = voiceInput.scheduleToggle(draftState: voiceDraftState, updateDraft: updateVoiceDraft)
         Task {
             await start.value
             if !isDictating { restoreFocusAfterDictation() }
         }
+    }
+
+    private func voiceDraftState() -> ComposerVoiceDraftState {
+        ComposerVoiceDraftState(text: draftMessage, selection: composerSelection)
+    }
+
+    private func updateVoiceDraft(_ update: ComposerVoiceDraftUpdate) {
+        editDraft(update.text)
+        composerSelection = composerSelection.moved(to: update.caret)
     }
 
     private func restoreFocusAfterDictation() {

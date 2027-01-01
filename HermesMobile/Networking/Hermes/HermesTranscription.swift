@@ -3,28 +3,27 @@ import Foundation
 enum HermesTranscription {
     static let mimeType = "audio/m4a"
 
-    @MainActor static func transcriber(for chat: HermesSessionChat,
-                                       connections: HermesConnections? = nil) -> ComposerTranscriber {
-        let (saved, server, profile) = (chat.connection, chat.server, chat.target.profile)
-        let connections = connections ?? .shared
-        return { audio, _ in
-            let http = connections.connection(for: saved, server: server)
-            let upload = try await Self.request(audio, profile: profile, base: http.connection.address)
-            return try Self.response(try await http.reply(upload, deadline: .provisioning))
+    @MainActor static func transcriber(on http: HermesConnection, profile: String) -> ComposerTranscriber {
+        { audio, _ in
+            guard !http.isRetired else { throw BotFailure.stale }
+            let address = http.connection.address
+            let upload = try await Self.request(audio, profile: profile, base: address)
+            do {
+                return try Self.response(try await http.reply(upload, deadline: .provisioning))
+            } catch let error as URLError where error.code != .cancelled {
+                return TranscribeResponse(ok: false, transcript: nil,
+                                          error: BotConnectionAdvice.message(for: error, address: address))
+            }
         }
     }
 
     @MainActor static func liveTranscriber(
-        for chat: HermesSessionChat, connections: HermesConnections? = nil,
+        on http: HermesConnection, profile: String,
         socket: @escaping @MainActor (URLRequest, HermesConnection) -> any BotSocket = nativeSocket
     ) -> ComposerLiveTranscriber {
-        let (saved, server, profile) = (chat.connection, chat.server, chat.target.profile)
-        let connections = connections ?? .shared
-        return { sampleRate in
-            var opened: HermesConnection?
-            return HermesDictationStream(sampleRate: sampleRate) { stream, mode in
-                let http = opened ?? connections.connection(for: saved, server: server)
-                opened = http
+        { sampleRate in
+            HermesDictationStream(sampleRate: sampleRate) { stream, mode in
+                guard !http.isRetired else { throw BotFailure.stale }
                 http.trackDictation(stream)
                 let upgrade = try await http.audioStreamUpgrade(.transcribeStream, profile: profile,
                                                                 isPreview: mode == .preview)
