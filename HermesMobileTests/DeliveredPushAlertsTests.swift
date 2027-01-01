@@ -113,6 +113,9 @@ import XCTest
         defer { model.suspendStreamForBackground() }
         XCTAssertEqual(turn.engine.connectionState, .connected)
         XCTAssertNil(turn.readMark, "a replay can't show what another process wrote")
+
+        try await turn.undo()
+        XCTAssertFalse(try XCTUnwrap(turn.readMark?.through).isAfter(try XCTUnwrap(arrivedWhileLoading)))
     }
 
     func testAfterAReconnectAnOlderResultClearsItsAlertUnlessTheNewestHistoryReusedItsID() async throws {
@@ -228,6 +231,7 @@ private final class AlertTray: DeliveredPushAlertStore {
             return .object(["session_id": .string("runtime"), "session_key": .string("tip"), "running": .bool(false),
                             "open_requests": .array([])])
         case "session.events.since": return BotFixtureWire.replay()
+        case "session.undo": return .object(["removed": .number(1)])
         default: throw BotFailure.unsupported
         }
     }

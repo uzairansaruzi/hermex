@@ -893,7 +893,7 @@ struct HermesLostTurn: Equatable {
         await readNewestRows(attempt: attempt)
         guard attempt == engine.generation, isIdle else { return }
         if let historyFailure { throw historyFailure }
-        delegate?.hermesReplaceTranscript(historyTranscript())
+        showReloadedHistory()
     }
 
     func restoreCheckpoint(_ hash: String, filePath: String?) async throws -> HermesRollbackOutcome {
@@ -906,7 +906,7 @@ struct HermesLostTurn: Equatable {
         await readNewestRows(attempt: attempt)
         guard attempt == engine.generation, isIdle else { return outcome }
         if let historyFailure { throw historyFailure }
-        delegate?.hermesReplaceTranscript(historyTranscript())
+        showReloadedHistory()
         return outcome
     }
 
@@ -977,8 +977,13 @@ struct HermesLostTurn: Equatable {
         if let historyFailure {
             reportHistoryFailure(historyFailure)
         } else {
-            delegate?.hermesReplaceTranscript(historyTranscript())
+            showReloadedHistory()
         }
+    }
+
+    private func showReloadedHistory() {
+        delegate?.hermesReplaceTranscript(historyTranscript())
+        if !Task.isCancelled, engine.connectionState == .connected { settleAlertsFromHistory() }
     }
 
     private func pendingCompactionDidFinish() {
