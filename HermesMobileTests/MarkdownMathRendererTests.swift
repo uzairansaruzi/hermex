@@ -469,13 +469,14 @@ extension MarkdownMathRendererTests {
     func testSessionReferencesBecomeTitlesOutsideCodeAndLinks() async throws {
         var sessions = HermesSessionReferenceCatalog(profile: "default")
         sessions.entries["a_1"] = .init(label: "Route [cache]", spokenLabel: "Route [cache], Session", isAvailable: true)
-        let markdown = "In **@session:default/a_1**, not `@session:default/a_1` or [@session:default/a_1](https://example.com). @session:a_2"
+        let markdown = "In **@session:default/a_1**, not `@session:default/a_1` or [@session:default/a_1](https://example.com). @session:a_2 (@session:`default/a_1`), @session:`a_1`s. @session:a_1 text ``@session:`a_1``"
         let result = try await InlineMathTextRequest(markdown: markdown, fontSize: 16, dark: false, scale: 3,
                                                      sessions: sessions).render()
 
         XCTAssertEqual(result.selectableText,
-                       "In Route [cache], not @session:default/a_1 or @session:default/a_1. @session:a_2")
-        XCTAssertEqual(result.sessions.map { HermesSessionReference(url: $0.url) }, [.init(profile: "default", key: "a_1")])
+                       "In Route [cache], not @session:default/a_1 or @session:default/a_1. @session:a_2 (Route [cache]), Route [cache]s. Route [cache] text @session:`a_1")
+        XCTAssertEqual(result.sessions.map { HermesSessionReference(url: $0.url) },
+                       [.init(profile: "default", key: "a_1"), .init(profile: nil, key: "a_1")])
     }
 
     func testInlineImagesReuseTypesettingAndSeparateRasterInputs() async throws {

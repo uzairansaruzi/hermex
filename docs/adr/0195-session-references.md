@@ -6,7 +6,8 @@ Area: chat
 
 Hermes's `session_search` tool writes a past conversation as `@session:<profile>/<id>`, or
 `@session:<id>` when it can't name the Profile. `InlineMathTextRequest.linkingSessions` replaces
-the token in the parsed text, skipping runs that are code, an image or already a link. Rewriting the
+the token in the parsed text, skipping runs that are code, an image or already a link. A value quoted in
+backticks parses as a code run right after the plain marker, so that one pair is read as a reference. Rewriting the
 Markdown source instead would nest links, show link syntax inside indented code, and let a title such
 as `Fix [cache]` be read as Markdown.
 
@@ -59,6 +60,10 @@ Opening a reference, or a search hit marked archived, is newer than the recent p
 gone or archived, the picker stops offering it, and a list, search or read that was already on its way when that happened can't bring it
 back. A request made afterwards can, so a Session restored elsewhere returns. The reference itself only
 ignores an older read once its Session is gone, because an archived one still opens.
+
+A list asked for before a by-ID read finished also keeps that read's title, so it can't undo a rename.
+After a reconnect, a title learned on the old connection isn't used for a new reference: the Session
+must be in the new list or is read by ID.
 
 Lives in: `HermesMobile/Features/Chat/HermesSessionReferences.swift`
 
