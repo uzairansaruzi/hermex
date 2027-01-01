@@ -272,6 +272,65 @@ import SwiftData
         XCTAssertEqual(archive.sessions.map(\.sessionId), ["old"])
     }
 
+    func testUndoingABulkUnarchivePutsTheRowBackInItsPlace() async throws {
+        let connection = BotSocketHost().connection(record)
+        let page = BotJSON.object(["sessions": .array(["a", "b", "c"].map {
+            .object(["id": .string($0), "title": .string($0), "archived": .bool(true), "hidden": .number(0)])
+        })])
+        _ = HermesHostFixture.configuration { request in
+            if let empty = HermesHostFixture.emptyScheduledPage(request) { return empty }
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/sessions"): return .json(200, page)
+            case ("PATCH", "/api/sessions/b"?): return .json(200, .object(["ok": .bool(true)]))
+            default: return nil
+            }
+        }
+        let archive = ArchivedSessionsViewModel(server: server, hermes: HermesArchiveSource(
+            connection: record, profile: "research", makeWire: { _ in BotClient(http: connection) }, preferences: defaults
+        ))
+        await archive.load()
+        let item = BulkItem(profile: "research", id: "b")
+
+        let restored = await archive.changeArchived(false, item, permit: .always)
+        XCTAssertEqual(restored, .changed)
+        XCTAssertEqual(archive.sessions.map(\.id), ["a", "c"])
+
+        let archivedAgain = await archive.changeArchived(true, item, permit: .always)
+        XCTAssertEqual(archivedAgain, .changed)
+        XCTAssertEqual(archive.sessions.map(\.id), ["a", "b", "c"])
+
+        archive.close()
+        XCTAssertTrue(archive.bulkCandidates(in: archive.sessions).isOffline)
+    }
+
+    func testUndoingABulkUnarchiveAfterARefreshShowsTheHostsPage() async throws {
+        let connection = BotSocketHost().connection(record)
+        nonisolated(unsafe) var listed = ["a", "old"]
+        _ = HermesHostFixture.configuration { request in
+            if let empty = HermesHostFixture.emptyScheduledPage(request) { return empty }
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/sessions"): return .json(200, .object(["sessions": .array(listed.map {
+                .object(["id": .string($0), "title": .string($0), "archived": .bool(true), "hidden": .number(0)])
+            })]))
+            case ("PATCH", "/api/sessions/old"?): return .json(200, .object(["ok": .bool(true)]))
+            default: return nil
+            }
+        }
+        let archive = ArchivedSessionsViewModel(server: server, hermes: HermesArchiveSource(
+            connection: record, profile: "research", makeWire: { _ in BotClient(http: connection) }, preferences: defaults
+        ))
+        await archive.load()
+        let item = BulkItem(profile: "research", id: "old")
+        _ = await archive.changeArchived(false, item, permit: .always)
+        listed = ["a"]
+        await archive.load()
+
+        let archivedAgain = await archive.changeArchived(true, item, permit: .always)
+
+        XCTAssertEqual(archivedAgain, .changed)
+        XCTAssertEqual(archive.sessions.map(\.id), ["a"], "An old position would make the next page skip a Session")
+    }
+
     func testDeletingAnArchivedBotChatClearsItsOwnCachedTranscriptOnly() async throws {
         let host = BotSocketHost()
         let connection = host.connection(record)
@@ -402,6 +461,52 @@ import SwiftData
         for _ in 0..<5 where archive.hasMore { await archive.loadMore() }
 
         XCTAssertTrue(restored)
+        XCTAssertEqual(Set(archive.sessions.compactMap(\.sessionId)), Set(archived))
+        XCTAssertEqual(archive.sessions.count, 200)
+    }
+
+    func testAPageReadWhileABulkRestoreLandsSkipsNoRow() async throws {
+        let connection = BotSocketHost().connection(record)
+        var archived = (0...200).map { "s\($0)" }
+        var parksPage = false
+        func page(_ offset: Int) -> HermesHostFixture.Reply {
+            .json(200, .object(["sessions": .array(archived.dropFirst(offset).prefix(HermesREST.sessionPageSize).map {
+                .object(["id": .string($0), "archived": .bool(true)])
+            })]))
+        }
+        _ = HermesHostFixture.configuration { request in
+            if let empty = HermesHostFixture.emptyScheduledPage(request) { return empty }
+            switch request.httpMethod {
+            case "PATCH": return .park
+            case "GET" where request.url?.path == "/api/sessions":
+                if parksPage { return .park }
+                let query = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems ?? []
+                return page(Int(query.first { $0.name == "offset" }?.value ?? "") ?? 0)
+            default: return nil
+            }
+        }
+        let archive = ArchivedSessionsViewModel(server: server, hermes: HermesArchiveSource(
+            connection: record, profile: "default", makeWire: { _ in BotClient(http: connection) }, preferences: defaults
+        ))
+        await archive.load()
+
+        let pageParked = expectation(description: "next page parked")
+        HermesHostFixture.onPark = { pageParked.fulfill() }
+        HermesHostFixture.script { parksPage = true }
+        let more = Task { await archive.loadMore() }
+        await fulfillment(of: [pageParked], timeout: 5)
+        let restoreParked = expectation(description: "restore parked")
+        HermesHostFixture.onPark = { restoreParked.fulfill() }
+        let restore = Task { await archive.changeArchived(false, BulkItem(profile: "default", id: "s5"), permit: .always) }
+        await fulfillment(of: [restoreParked], timeout: 5)
+        HermesHostFixture.script { archived.removeAll { $0 == "s5" }; parksPage = false }
+        HermesHostFixture.releaseParked(page(HermesREST.sessionPageSize), path: "/api/sessions")
+        await more.value
+        HermesHostFixture.releaseParked(.json(200, .object(["ok": .bool(true)])), path: "/api/sessions/s5")
+        let restored = await restore.value
+        for _ in 0..<5 where archive.hasMore { await archive.loadMore() }
+
+        XCTAssertEqual(restored, .changed)
         XCTAssertEqual(Set(archive.sessions.compactMap(\.sessionId)), Set(archived))
         XCTAssertEqual(archive.sessions.count, 200)
     }

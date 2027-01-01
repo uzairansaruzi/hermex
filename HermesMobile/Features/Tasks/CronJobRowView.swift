@@ -83,7 +83,7 @@ struct CronJobRowView: View {
     private var summaryText: String {
         switch group {
         case .now:
-            return String(localized: "Running")
+            return runningStatus
         case .needsAttention:
             guard let failure = job.failure else { return job.scheduleError ?? scheduleSentence }
             return [failure.label, failure.reason?.firstLineSummary()].compactMap { $0 }.joined(separator: " · ")
@@ -92,6 +92,10 @@ struct CronJobRowView: View {
         case .laterToday, .tomorrow, .thisWeek, .later:
             return job.nextRunAt?.date == nil ? scheduleSentence : scheduleRecurrence
         }
+    }
+
+    private var runningStatus: String {
+        job.isLive ? String(localized: "Running") : String(localized: "Running, schedule paused")
     }
 
     private var scheduleSentence: String {
@@ -112,7 +116,7 @@ struct CronJobRowView: View {
     private var statusWord: String {
         switch group {
         case .now:
-            return String(localized: "Running")
+            return runningStatus
         case .needsAttention:
             return String(localized: "Needs Attention")
         case .paused:

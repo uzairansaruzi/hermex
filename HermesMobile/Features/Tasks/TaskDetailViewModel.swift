@@ -657,7 +657,7 @@ final class TaskDetailViewModel {
         let success = await mutateJob { jobID in
             try await client.pauseCron(jobID: jobID, profile: job.profile)
         }
-        if success {
+        if success, !client.cronFeatures.stopsRuns {
             runningElapsed = nil
         }
         return success

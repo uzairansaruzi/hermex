@@ -30,10 +30,12 @@ final class ArchivedSessionsViewModel {
     private let client: APIClient
     private let hermes: HermesArchiveSource?
     private let draftStore: ChatDraftStore
-    @ObservationIgnored private var wire: (any BotTransport)?
+    private var wire: (any BotTransport)?
     @ObservationIgnored private var pages = HermesSessionPages(archived: true)
     @ObservationIgnored private var readSerial = 0
     @ObservationIgnored private var pagesRead = 0
+    @ObservationIgnored private var bulkRestored: [BulkItem: (row: HermesSessionRow, index: Int, read: Int)] = [:]
+    private var bulkChangingKeys: Set<String> = []
 
     var isUnarchiving: Bool {
         !unarchivingSessionIDs.isEmpty
@@ -121,6 +123,7 @@ final class ArchivedSessionsViewModel {
     func isChanging(_ session: SessionSummary) -> Bool {
         guard let sessionId = session.sessionId else { return false }
         return unarchivingSessionIDs.contains(sessionId) || deletingSessionIDs.contains(sessionId)
+            || bulkChangingKeys.contains(sessionId)
     }
 
     func hermesChat(for session: SessionSummary) -> HermesSessionChat? {
@@ -133,7 +136,7 @@ final class ArchivedSessionsViewModel {
     }
 
     func loadMore() async {
-        guard hasMore, !isLoadingMore, unarchivingSessionIDs.isEmpty, deletingSessionIDs.isEmpty,
+        guard hasMore, !isLoadingMore, unarchivingSessionIDs.isEmpty, deletingSessionIDs.isEmpty, bulkChangingKeys.isEmpty,
               let wire, let profile = hermesProfile else { return }
         let serial = readSerial
         isLoadingMore = true
@@ -185,6 +188,59 @@ final class ArchivedSessionsViewModel {
             if !error.isCancellation { actionErrorMessage = hermesFailure(error) }
             return false
         }
+    }
+
+    func bulkCandidates(in rows: [SessionSummary]) -> BulkCandidates {
+        guard isHermes else { return .none }
+        guard isConnected else { return .offline }
+        return BulkCandidates(rows.compactMap { session in
+            guard session.sessionId?.nonEmpty != nil, session.profile?.nonEmpty != nil else { return nil }
+            return (session.bulkItem, .unarchive)
+        })
+    }
+
+    func canArchiveAgain(_ item: BulkItem) -> Bool {
+        bulkRestored[item] != nil && !isListed(item)
+    }
+
+    func isListed(_ item: BulkItem) -> Bool {
+        sessions.contains { $0.bulkItem == item }
+    }
+
+    func changeArchived(_ archived: Bool, _ item: BulkItem, permit: BulkPermit) async -> BulkResult {
+        guard item.profile == hermesProfile else { return .unchanged }
+        let listed = pages.rows.firstIndex { $0.identity == item.id }
+            .map { (row: pages.rows[$0], index: $0, read: pagesRead) }
+        guard let target = archived ? (canArchiveAgain(item) ? bulkRestored[item] : nil) : listed else { return .unchanged }
+        let key = target.row.id
+        guard !unarchivingSessionIDs.contains(key), !deletingSessionIDs.contains(key),
+              bulkChangingKeys.insert(key).inserted else { return .unchanged }
+        defer { bulkChangingKeys.remove(key) }
+        guard let hermes, let wire else { return .failed(hermesFailure(BotFailure.transport), endsRun: true) }
+        if isLoadingMore { dropReads() }
+        let read = pagesRead
+        do {
+            try await wire.updateSession(.archived(archived), key: key, profile: item.profile, validateDispatch: permit.validate)
+        } catch is BulkStopped {
+            return .unchanged
+        } catch {
+            return .failure(error, message: hermesFailure)
+        }
+        bulkRestored[item] = archived ? nil : target
+        guard self.wire === wire else { return .changed }
+        guard read == pagesRead, target.read == read, permit.isCurrent() else {
+            await loadHermes(hermes)
+            return .changed
+        }
+        dropReads()
+        var pages = self.pages
+        if archived {
+            pages.restore(target.row, at: target.index)
+        } else if let current = pages.rows.first(where: { $0.identity == item.id }) {
+            pages.remove(current.id)
+        }
+        show(pages)
+        return .changed
     }
 
     func close() {

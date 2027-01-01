@@ -248,6 +248,8 @@ extension HermesAttemptRecord.Outcome {
     func sessionScanPage(profile: String, offset: Int) async throws -> HermesScanPage
     @discardableResult
     func updateSession(_ change: HermesSessionChange, key: String, profile: String) async throws -> String?
+    func updateSession(_ change: HermesSessionChange, key: String, profile: String,
+                       validateDispatch: @escaping @MainActor () throws -> Void) async throws
     func exportSession(key: String, profile: String) async throws -> Data
     func sessionRow(key: String, profile: String) async throws -> BotJSON?
     func sessionRowProvingAbsence(key: String, profile: String) async throws -> BotJSON?
@@ -261,6 +263,12 @@ extension HermesAttemptRecord.Outcome {
 extension BotTransport {
     func sessionRowProvingAbsence(key: String, profile: String) async throws -> BotJSON? {
         try await sessionRow(key: key, profile: profile)
+    }
+
+    func updateSession(_ change: HermesSessionChange, key: String, profile: String,
+                       validateDispatch: @escaping @MainActor () throws -> Void) async throws {
+        try validateDispatch()
+        try await updateSession(change, key: key, profile: profile)
     }
 
     func sessionMessages(_ key: String, profile: String, offset: Int? = nil) async throws -> [BotJSON]? {
