@@ -30,6 +30,7 @@ import Observation
     private(set) var warnings: [String: [String]] = [:]
     private(set) var missingKeys: [String: MissingKeys] = [:]
     private(set) var lacksPlugins: Set<String> = []
+    private var needsApps: Set<String> = []
     var query = ""
     var category: String?
     var failure: String?
@@ -90,6 +91,7 @@ import Observation
             guard !Task.isCancelled else { return }
             missingKeys[profile] = missing
             if setup.needsPlugins { lacksPlugins.insert(profile) } else { lacksPlugins.remove(profile) }
+            if setup.needsApps { needsApps.insert(profile) } else { needsApps.remove(profile) }
         } catch {
             guard !Task.isCancelled else { return }
             hasUnreadSetup = true
@@ -129,7 +131,8 @@ import Observation
     }
 
     func needsSetup(_ copy: HermesAddedAgent) -> Bool {
-        !(warnings[copy.profile] ?? []).isEmpty || lacksPlugins.contains(copy.profile) || missingKeys[copy.profile]?.isEmpty != true
+        !(warnings[copy.profile] ?? []).isEmpty || lacksPlugins.contains(copy.profile) || needsApps.contains(copy.profile)
+            || missingKeys[copy.profile]?.isEmpty != true
     }
 
     func prepareChat(with copy: HermesAddedAgent) async -> Bool {

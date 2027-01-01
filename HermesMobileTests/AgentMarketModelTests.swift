@@ -43,6 +43,18 @@ import XCTest
         XCTAssertNil(model.missingKeys["x-pulse"], "a provider key would be sent to the wrong screen")
     }
 
+    func testOnlyARequiredAppKeepsTheAgentOnItsPage() async throws {
+        for isRequired in [true, false] {
+            let app: BotJSON = .object(["kind": .string("connector"), "name": .string("gmail"), "required": .bool(isRequired),
+                                        "status": .string("unknown"), "missing_env": .array([])])
+            let (model, agent) = try await market(requirements: [app]) { _ in .json(200, .object([:])) }
+
+            let added = await model.add(agent, usesModelKey: false)
+
+            XCTAssertEqual(model.needsSetup(try XCTUnwrap(added)), isRequired)
+        }
+    }
+
     func testALostAnswerOrAnEarlierCopyIsSettledFromTheHostsReceipts() async throws {
         for reply in [HermesHostFixture.Reply.fail(URLError(.networkConnectionLost)), nameTaken] {
             HermesHostFixture.reset()
@@ -97,8 +109,10 @@ import XCTest
     }
 
     private func market(wire: MarketWire? = nil, receipts: [BotJSON] = [], keyListStatus: Int = 200,
+                        requirements: [BotJSON]? = nil,
                         onAdd: @escaping (BotJSON) -> HermesHostFixture.Reply) async throws -> (AgentMarketModel, HermesAgent) {
         let agent: BotJSON = .object(["name": .string("x-pulse"), "title": .string("X Pulse"), "version": .string("1.0.0"), "sha": .string("")])
+        let missingKeys: BotJSON = .object(["missing_env": .array([.string("XAI_API_KEY"), .string("NEWS_KEY")])])
         let http = BotSocketHost().connection(record) { [path] request in
             switch request.url?.path {
             case path where request.httpMethod == "POST":
@@ -108,7 +122,7 @@ import XCTest
             case path:
                 return .json(200, .object(["installed": .array([]), "entries": .array([agent]), "model_key": .object(["name": .null])]))
             case path + "/setup":
-                return .json(200, .object(["requirements": .array([.object(["missing_env": .array([.string("XAI_API_KEY"), .string("NEWS_KEY")])])])]))
+                return .json(200, .object(["requirements": .array(requirements ?? [missingKeys])]))
             case "/api/env":
                 return .json(keyListStatus, .object(["XAI_API_KEY": .object(["category": .string("provider"), "is_password": .bool(true)])]))
             default: return nil

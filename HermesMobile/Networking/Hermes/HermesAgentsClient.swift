@@ -124,10 +124,13 @@ struct HermesAgentSetup: Equatable, Sendable {
     let tools: [String]
     let missingKeys: [String]
     let needsPlugins: Bool
+    let needsApps: Bool
 
     init(_ reply: BotJSON) {
         tools = (reply["toolsets"].list ?? []).compactMap(\.text)
-        missingKeys = (reply["requirements"].list ?? []).flatMap { ($0["missing_env"].list ?? []).compactMap(\.text) }
+        let requirements = reply["requirements"].list ?? []
+        needsApps = requirements.contains { $0["kind"].text == "connector" && $0["required"].flag == true }
+        missingKeys = requirements.flatMap { ($0["missing_env"].list ?? []).compactMap(\.text) }
         needsPlugins = (reply["plugins"].list ?? []).contains { $0["required"].flag == true && $0["ready"].flag != true }
     }
 }
