@@ -40,6 +40,7 @@ import Observation
     private let makeWire: @MainActor (HermesConnection) -> any BotTransport
     private static var unanswered: [PendingAdd: HermesAddedAgent] = [:]
     @ObservationIgnored private var readSerial = 0
+    @ObservationIgnored private var setupSerial = 0
 
     init(client: HermesAgentsClient, makeWire: @escaping @MainActor (HermesConnection) -> any BotTransport = { BotClient(http: $0) }) {
         self.client = client
@@ -80,20 +81,22 @@ import Observation
     }
 
     func loadSetup(of agent: HermesAgent) async {
+        setupSerial += 1
+        let serial = setupSerial
         hasUnreadSetup = false
         let profile = copy(of: agent)?.profile
         do {
             let setup = try await client.setup(of: agent, profile: profile)
-            guard !Task.isCancelled else { return }
+            guard serial == setupSerial, !Task.isCancelled else { return }
             toolsRead = (agent, setup.tools)
             guard let profile else { return }
             let missing = try await sorted(setup.missingKeys, on: profile)
-            guard !Task.isCancelled else { return }
+            guard serial == setupSerial, !Task.isCancelled else { return }
             missingKeys[profile] = missing
             if setup.needsPlugins { lacksPlugins.insert(profile) } else { lacksPlugins.remove(profile) }
             if setup.needsApps { needsApps.insert(profile) } else { needsApps.remove(profile) }
         } catch {
-            guard !Task.isCancelled else { return }
+            guard serial == setupSerial, !Task.isCancelled else { return }
             hasUnreadSetup = true
         }
     }

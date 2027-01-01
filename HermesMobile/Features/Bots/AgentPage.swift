@@ -60,6 +60,7 @@ struct AgentPage: View {
             Button("Add") { add(named: newName) }
                 .disabled(!BotProfileName.isValid(BotProfileName.slug(from: newName)))
         } message: { Text("A bot named “\($0.title)” already exists on this Hermes.") }
+        .onChange(of: agent) { usesModelKey = false }
         .onChange(of: model.namePrompt) { if model.namePrompt != nil { newName = "" } }
     }
 

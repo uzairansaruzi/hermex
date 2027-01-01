@@ -20,7 +20,7 @@ Lives in: `HermesMobile/Networking/Hermes/HermesAgentsClient.swift`
 
 ## Send the reviewed version, and leave out an empty commit
 
-`expected_version` and `expected_sha` make the host refuse an agent that changed after its page was read. Agents bundled with Hermes have an empty `sha`, so it is left out.
+`expected_version` and `expected_sha` make the host refuse an agent that changed after its page was read. Agents bundled with Hermes have an empty `sha`, so it is left out. When a changed agent replaces the one on screen, `AgentPage` turns "Use my model key" off, because the key was offered to the version the person reviewed.
 
 Lives in: `HermesMobile/Networking/Hermes/HermesREST.swift`
 

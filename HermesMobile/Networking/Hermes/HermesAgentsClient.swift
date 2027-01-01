@@ -42,11 +42,11 @@ struct HermesAgent: Identifiable, Equatable, Sendable {
         requiresHermes = row["requiresHermes"].text ?? ""
         image = row["bundled"].flag == true && row["image"].text?.nonEmpty == nil
             ? Self.bundledImage(id) : PluginCatalogImageRule.url(row["image"].text)
-        func names(_ key: String, _ label: String = "title") -> [String] {
-            (row[key].list ?? []).compactMap { $0[label].text?.nonEmpty ?? $0["name"].text }
+        func names(_ key: String, _ label: String = "title", fallback: String = "name") -> [String] {
+            (row[key].list ?? []).compactMap { $0[label].text?.nonEmpty ?? $0[fallback].text?.nonEmpty }
         }
         skills = names("playbooks")
-        apps = names("connectors", "name")
+        apps = names("connectors", "name", fallback: "slug")
         plugins = names("plugins")
         keys = names("envRequires", "name")
         servers = (row["mcpServers"].list ?? []).compactMap { server in
