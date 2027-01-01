@@ -873,16 +873,22 @@ struct ChatView: View {
         }
     }
 
-    private func dropSessionReferenceOpen() {
+    private var mayOpenHermesSession: Bool {
+        isOnScreen && pushedHermesSession == nil && pushedHermesSessionList == nil
+    }
+
+    private func cancelSessionOpening() {
+        replyChatOpening?.cancel()
+        replyChatOpening = nil
         sessionReferenceOpen?.cancel()
         sessionReferenceOpen = nil
     }
 
     private func openSessionReference(_ reference: HermesSessionReference) {
-        sessionReferenceOpen?.cancel()
+        cancelSessionOpening()
         sessionReferenceOpen = Task {
             let destination = await viewModel.destination(of: reference)
-            guard !Task.isCancelled, isOnScreen, pushedHermesSession == nil, pushedHermesSessionList == nil else { return }
+            guard !Task.isCancelled, mayOpenHermesSession else { return }
             sessionReferenceOpen = nil
             switch destination {
             case .session(let chat): pushedHermesSession = chat
@@ -1164,11 +1170,9 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
-                replyChatOpening?.cancel()
-                replyChatOpening = nil
+                cancelSessionOpening()
                 reconnectAttempt?.cancel()
                 reconnectAttempt = nil
-                dropSessionReferenceOpen()
                 followScrollGeneration += 1
                 watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
@@ -2705,9 +2709,7 @@ struct ChatView: View {
             viewModel.followLatch = .init(isFollowing: false)
         }
         .onChange(of: viewModel.promptJump?.page?.id) { oldID, pageID in
-            replyChatOpening?.cancel()
-            replyChatOpening = nil
-            dropSessionReferenceOpen()
+            cancelSessionOpening()
             if let oldID, chatFind.target?.pageID == oldID, chatFind.pendingSelection == nil { chatFind.close() }
             followScrollGeneration += 1
             if pageID != nil { completedResponseRenderID = nil }
@@ -3726,7 +3728,8 @@ struct ChatView: View {
 
     private func forkFromMessage(_ context: MessageActionContext) async {
         if isHermesSession {
-            if let branch = await viewModel.forkHermesSession(from: context) { pushedHermesSession = branch }
+            cancelSessionOpening()
+            if let branch = await viewModel.forkHermesSession(from: context), mayOpenHermesSession { pushedHermesSession = branch }
             return
         }
         let session = await viewModel.forkFromMessage(context, modelContext: modelContext)
@@ -3750,9 +3753,11 @@ struct ChatView: View {
             isEnabled: viewModel.canOpenReplyChat(for: context),
             perform: {
                 guard replyChatOpening == nil else { return }
+                cancelSessionOpening()
                 replyChatOpening = Task {
                     let chat = await viewModel.openReplyChat(for: context, quoting: reply,
-                                                             listedFolder: hermesRowWorkspace)
+                                                             listedFolder: hermesRowWorkspace,
+                                                             isCurrent: { mayOpenHermesSession })
                     guard !Task.isCancelled else { return }
                     replyChatOpening = nil
                     if let chat { pushedHermesSession = chat }
@@ -4050,9 +4055,7 @@ struct ChatView: View {
         case .background:
             reconnectAttempt?.cancel()
             reconnectAttempt = nil
-            replyChatOpening?.cancel()
-            replyChatOpening = nil
-            dropSessionReferenceOpen()
+            cancelSessionOpening()
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
             } else if viewModel.activeStreamID != nil {

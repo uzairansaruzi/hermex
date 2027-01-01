@@ -5610,14 +5610,15 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     var replyChatOwner: String { hermesBotChat?.botProfile?.name ?? selectedProfileTitle }
 
     func openReplyChat(for context: MessageActionContext, quoting reply: String,
-                       listedFolder: String? = nil) async -> HermesSessionChat? {
+                       listedFolder: String? = nil,
+                       isCurrent: () -> Bool = { true }) async -> HermesSessionChat? {
         guard let hermesTurn, canOpenReplyChat(for: context), var chat = replyChat(for: context, listedFolder: listedFolder) else { return nil }
         isOpeningReplyChat = true
         defer { isOpeningReplyChat = false }
         let key = Self.draftKey(of: chat)
         let isAvailable = await servesProfile(of: hermesTurn.engine)
         var saved = await drafts.draft(for: key)
-        guard !Task.isCancelled, !isSendingReplyChat(for: context) else { return nil }
+        guard !Task.isCancelled, isCurrent(), !isSendingReplyChat(for: context) else { return nil }
         guard isAvailable else {
             isReplyChatUnavailable = hermesTurn.engine.connectionState != .recovering
             return nil
