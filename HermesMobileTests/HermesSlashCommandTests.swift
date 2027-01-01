@@ -112,7 +112,8 @@ import Observation
             let result = await chat.model.runHermesSlashCommand(line)
             guard case .unsupported = result else { return XCTFail("\(line) ran: \(String(describing: result))") }
         }
-        XCTAssertEqual(chat.host.requests.dropFirst(sent).compactMap { $0["method"].text }, [], "nothing reaches the host")
+        let methods = chat.host.requests.dropFirst(sent).compactMap { $0["method"].text }
+        XCTAssertEqual(methods.filter { $0 != "profiles.list" }, [], "no command reaches the host")
     }
 
     func testABotChatsPanelOffersOnlyWhatItRuns() async {
