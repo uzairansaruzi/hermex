@@ -373,6 +373,7 @@ struct ChatView: View {
     @State private var pushedHermesSessionList: HermesSessionListEntry?
     @State private var forkOrigin: ForkOrigin?
     @State private var isOpeningForkParent = false
+    @State private var sessionReferenceOpen: Task<Void, Never>?
     @State private var editContext: MessageActionContext?
     @State private var editDraft = ""
     @State private var showEditSheet = false
@@ -621,6 +622,8 @@ struct ChatView: View {
             chipFilePaths: viewModel.fileChipPaths,
             botMentions: viewModel.hermesBotChat?.mentions,
             mentionAvatars: viewModel.hermesBotChat?.settings.avatars ?? [:],
+            sessionReferences: viewModel.sessionReferences,
+            onOpenSessionReference: openSessionReference,
             filePathSearch: viewModel.filePathSearch,
             uploadAttachmentErrorMessage: viewModel.uploadAttachmentErrorMessage,
             steerFailure: viewModel.steerFailureMessage.map { message in
@@ -869,7 +872,31 @@ struct ChatView: View {
         }
     }
 
+    private func dropSessionReferenceOpen() {
+        sessionReferenceOpen?.cancel()
+        sessionReferenceOpen = nil
+    }
+
+    private func openSessionReference(_ reference: HermesSessionReference) {
+        sessionReferenceOpen?.cancel()
+        sessionReferenceOpen = Task {
+            let destination = await viewModel.destination(of: reference)
+            guard !Task.isCancelled, isOnScreen, pushedHermesSession == nil, pushedHermesSessionList == nil else { return }
+            sessionReferenceOpen = nil
+            switch destination {
+            case .session(let chat): pushedHermesSession = chat
+            case .bot(let bot): AppIntentRouter.shared.requestDeepLink(HermesDeepLink.botURL(for: bot))
+            case .failed(let message): viewModel.messageActionErrorMessage = message
+            case nil: break
+            }
+        }
+    }
+
     private func handleTranscriptLink(_ url: URL) -> OpenURLAction.Result? {
+        if let reference = HermesSessionReference(url: url) {
+            openSessionReference(reference)
+            return .handled
+        }
         switch viewModel.transcriptFileLink(url, listedFolder: session.workspace) {
         case let .workspace(reference):
             openedFileReference = reference
@@ -1138,6 +1165,7 @@ struct ChatView: View {
                 isOnScreen = false
                 reconnectAttempt?.cancel()
                 reconnectAttempt = nil
+                dropSessionReferenceOpen()
                 followScrollGeneration += 1
                 watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
@@ -2668,6 +2696,7 @@ struct ChatView: View {
             viewModel.followLatch = .init(isFollowing: false)
         }
         .onChange(of: viewModel.promptJump?.page?.id) { oldID, pageID in
+            dropSessionReferenceOpen()
             if let oldID, chatFind.target?.pageID == oldID, chatFind.pendingSelection == nil { chatFind.close() }
             followScrollGeneration += 1
             if pageID != nil { completedResponseRenderID = nil }
@@ -2689,7 +2718,8 @@ struct ChatView: View {
         .onChange(of: viewModel.messages.isEmpty, initial: true) { _, isEmpty in
             if !isEmpty { endSessionOpenSignpost() }
         }
-        .environment(\.composerChipCatalog, viewModel.composerChipCatalog)
+        .environment(\.composerChipCatalog, viewModel.composerChipCatalog.withSessions(viewModel.sessionReferences?.catalog))
+        .environment(\.sessionReferences, viewModel.sessionReferences?.catalog)
         .transcriptLinks(perform: handleTranscriptLink)
         .environment(\.chatWorkspaceRoot, viewModel.transcriptWorkspaceRoot(listedFolder: hermesRowWorkspace) ?? session.workspace)
         .environment(\.resolvesBareMediaPaths, isHermesSession)
@@ -2704,6 +2734,14 @@ struct ChatView: View {
         .task(id: transcriptFileChipScanToken) {
             await viewModel.loadFileChipReferences(draft: draftMessage)
         }
+        .onChange(of: sessionReferenceScanToken, initial: true) {
+            viewModel.loadSessionReferences()
+        }
+    }
+
+    private var sessionReferenceScanToken: [Int?] {
+        [viewModel.messages.count, viewModel.transcriptRevision, viewModel.activeStreamID == nil ? 0 : 1,
+         viewModel.attachmentLoadKey, viewModel.promptJump?.page?.id.hashValue]
     }
 
     private var transcriptFileChipScanToken: [Int] {
@@ -3970,6 +4008,7 @@ struct ChatView: View {
         case .background:
             reconnectAttempt?.cancel()
             reconnectAttempt = nil
+            dropSessionReferenceOpen()
             if isHermesSession {
                 viewModel.suspendStreamForBackground()
             } else if viewModel.activeStreamID != nil {

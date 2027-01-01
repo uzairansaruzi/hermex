@@ -78,8 +78,10 @@ struct BotMentions {
                 prose.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))
             }
         }
-        return tokens.matches(in: prose as String, range: NSRange(location: 0, length: prose.length)).map {
+        let sessions = HermesSessionReference.matches(in: text).map(\.range)
+        return tokens.matches(in: prose as String, range: NSRange(location: 0, length: prose.length)).compactMap {
             let token = $0.range(at: 2)
+            guard !sessions.contains(where: { NSLocationInRange(token.location, $0) }) else { return nil }
             return (NSRange(location: token.location - 1, length: token.length + 1), prose.substring(with: token).lowercased())
         }
     }

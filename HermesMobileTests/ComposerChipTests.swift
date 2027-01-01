@@ -68,6 +68,43 @@ final class ComposerChipTokenizerTests: XCTestCase {
         )
     }
 
+    func testSessionReferencesKeepPunctuationCodeAndLinksOutOfTheChip() {
+        var sessions = HermesSessionReferenceCatalog(profile: "default")
+        sessions.entries["abc_1"] = .init(label: "Route cache", spokenLabel: "Route cache, Session", isAvailable: true)
+        let catalog = ComposerChipCatalog(skills: [], sessions: sessions)
+        let text = """
+        See (@session:default/abc_1), @session:abc_1. and @session:`default/abc_1`!
+        `@session:default/abc_1` [x](@session:default/abc_1) [@session:abc_1](https://a.example) [see [prior] @session:abc_1](https://a.example) [@session:abc_1][ref] @session:abc_1/ https://a.example/@session:default/abc_1
+        ```
+        @session:default/abc_1
+        ```
+        @session:work/abc_1
+        """
+
+        let tokens = ComposerChipTokenizer.tokens(in: text, catalog: catalog, isComplete: true)
+
+        XCTAssertEqual(tokens.map(\.source), ["@session:default/abc_1", "@session:abc_1", "@session:`default/abc_1`",
+                                              "@session:work/abc_1"])
+        XCTAssertEqual(tokens.map { $0.sessionReference?.key }, ["abc_1", "abc_1", "abc_1", nil])
+        XCTAssertFalse(tokens.last?.label.contains("Route cache") ?? true, "Another Profile's title never shows")
+    }
+
+    @MainActor func testASessionReferenceTakesTheFileNameInsideItAndCompletesOnlyOutsideTyping() {
+        let editor = ComposerChipTextView()
+        editor.chipSessions = HermesSessionReferenceCatalog(profile: "default")
+        editor.chipFilePaths = ["README.md"]
+        let quoted = "@session:\"other/abc @README.md end\" "
+
+        editor.replaceDocument(with: quoted)
+        XCTAssertEqual(editor.sourceText, quoted)
+        XCTAssertEqual(editor.renderedTokens.count, 1)
+
+        editor.replaceDocument(with: "@session:other/abc")
+        XCTAssertEqual(editor.renderedTokens, [])
+        editor.refreshChipsIfNeeded()
+        XCTAssertEqual(editor.renderedTokens.map(\.source), ["@session:other/abc"])
+    }
+
     func testFileReferenceCandidatesIgnoreAnEmailAddressAndRepeats() {
         XCTAssertEqual(ComposerChipTokenizer.fileReferenceCandidates(in: "me@example.com now"), [])
         XCTAssertEqual(
@@ -926,6 +963,30 @@ final class ComposerUndoTests: XCTestCase {
         editor.perform(send)
 
         XCTAssertEqual(performed, [])
+    }
+
+    func testArrowsAndReturnServeTheMentionListOnlyWhileItAsksAndNeverDuringComposition() throws {
+        let editor = ComposerChipTextView()
+        var performed: [String] = []
+        editor.returnSends = true
+        editor.recallLastSentText = { "last" }
+        editor.keyboardCommands = commands { performed.append($0) }
+        func press(_ input: String) throws {
+            editor.perform(try XCTUnwrap(editor.keyCommands?.first { $0.input == input && $0.modifierFlags == [] }?.action))
+        }
+
+        editor.keyboardCommands.moveHighlight = { performed.append("move \($0)") }
+        try press(UIKeyCommand.inputDownArrow)
+        try press(UIKeyCommand.inputUpArrow)
+        try press("\r")
+        editor.keyboardCommands.acceptHighlight = { performed.append("accept") }
+        try press("\r")
+        XCTAssertEqual(performed, ["move 1", "move -1", "test-send", "accept"])
+
+        let accept = try XCTUnwrap(returnKey(in: editor, modifiers: [])?.action)
+        editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0))
+        XCTAssertFalse(editor.canPerformAction(accept, withSender: nil))
+        XCTAssertNil(editor.keyCommands?.first { $0.input == UIKeyCommand.inputDownArrow })
     }
 
     func testReturnSendsOnlyWhenTurnedOnAndShiftOrOptionReturnTypesANewline() throws {

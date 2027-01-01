@@ -1409,7 +1409,7 @@ import SwiftUI
         chat.host.next("complete.path", .init(result: completions(["Sources/App.swift": "", "Sources/App.swift.orig": ""])))
         chat.host.next("complete.path", .init(result: completions([:])))
 
-        await chat.model.loadFileChipReferences(draft: "read @Sources/App.swift and @nope.md")
+        await chat.model.loadFileChipReferences(draft: "read @Sources/App.swift and @nope.md @session:default/abc @diff, @staged")
 
         XCTAssertEqual(chat.model.fileChipPaths, ["Sources/App.swift"])
         XCTAssertEqual(chat.writes("complete.path").map { $0["word"]?.text }, ["Sources/App.swift", "nope.md"])

@@ -44,6 +44,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
     @Environment(\.chatDisclosureToggled) private var chatDisclosureToggled
     @Environment(\.openURL) private var openURL
     @Environment(\.chatFindMatch) private var searchHighlight
+    @Environment(\.sessionReferences) private var sessionReferences
     @Environment(\.transcriptMotion) private var motion
     @State private var contentHeight: CGFloat = 0
 
@@ -74,7 +75,8 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
             htmlReportLoader: htmlReportLoader,
             tableEdgeFadeColor: tableEdgeFadeColor,
             chatDisclosureToggled: chatDisclosureToggled,
-            searchHighlight: searchHighlight
+            searchHighlight: searchHighlight,
+            sessionReferences: HermesSessionReference.matches(in: identity).isEmpty ? nil : sessionReferences
         ))
         guard controller.rendering != rendering else { return }
         controller.rendering = rendering
@@ -94,6 +96,7 @@ struct ResponseTextSelection<Content: View>: UIViewControllerRepresentable {
             .environment(\.markdownTableEdgeFadeColor, environment.tableEdgeFadeColor)
             .environment(\.chatDisclosureToggled, environment.chatDisclosureToggled)
             .environment(\.chatFindMatch, environment.searchHighlight)
+            .environment(\.sessionReferences, environment.sessionReferences)
             .environment(\.openURL, controller.forwardedOpenURL))
     }
 
@@ -114,6 +117,7 @@ struct ResponseSelectionEnvironment: Equatable {
     let tableEdgeFadeColor: Color?
     let chatDisclosureToggled: ChatDisclosureToggleAction
     let searchHighlight: TranscriptHighlight?
+    let sessionReferences: HermesSessionReferenceCatalog?
 }
 
 struct ResponseSelectionRendering: Equatable {

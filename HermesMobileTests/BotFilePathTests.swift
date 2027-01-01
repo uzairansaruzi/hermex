@@ -173,4 +173,21 @@ final class BotAtPanelSectionTests: XCTestCase {
         XCTAssertTrue(mentions.completions(query: "src/Ch").isEmpty)
         XCTAssertEqual(mentions.completions(query: "res").map(\.tag), ["research"])
     }
+
+    func testTheHighlightCrossesSectionsAndKeepsItsRowWhenLateResultsArrive() {
+        func sections(_ sessions: [String], _ files: [String]) -> [BotAtPanelSection] {
+            BotAtPanelSection.sections(
+                botCompletions: [],
+                sessionMatches: sessions.compactMap { HermesSessionCard(SessionSummary(sessionId: $0, title: $0)) },
+                fileMatches: files.map { .init(path: $0, name: $0, parentPath: "", isDirectory: false) },
+                isLoadingFiles: false
+            )
+        }
+
+        XCTAssertEqual(sections(["a"], ["f"]).row(after: nil, movingBy: 1), .session("a"))
+        XCTAssertEqual(sections(["a"], ["f"]).row(after: .session("a"), movingBy: 1), .file("f"))
+        XCTAssertEqual(sections(["a"], ["f"]).row(after: .file("f"), movingBy: 1), .session("a"))
+        XCTAssertEqual(sections(["new", "a"], ["f"]).row(after: .session("a"), movingBy: 1), .file("f"))
+        XCTAssertNil(sections([], []).row(after: nil, movingBy: 1))
+    }
 }

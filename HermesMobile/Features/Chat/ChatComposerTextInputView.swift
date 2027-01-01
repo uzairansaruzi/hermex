@@ -45,6 +45,7 @@ struct ComposerTextInputView: View {
     let chipSkills: [SkillSlashSuggestion]
     let chipFilePaths: Set<String>
     var chipBots: [String: ComposerBotReference] = [:]
+    var chipSessions: HermesSessionReferenceCatalog?
     let quotes: [ComposerQuote]
     let onAttach: (ComposerDropRoute) -> Void
     let onTapChip: (ComposerChipToken) -> Void
@@ -91,6 +92,7 @@ struct ComposerTextInputView: View {
                 chipSkills: chipSkills,
                 chipFilePaths: chipFilePaths,
                 chipBots: chipBots,
+                chipSessions: chipSessions,
                 quotes: quotes,
                 renderedChips: $renderedChips,
                 onTapChip: onTapChip,
@@ -170,8 +172,8 @@ private struct ComposerCollapsedDraft: View {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture { point in
-                            if let layout = layouts.first, let file = file(at: point, in: layout, proxy: proxy) {
-                                onTapChip(file)
+                            if let layout = layouts.first, let chip = chip(at: point, in: layout, proxy: proxy) {
+                                onTapChip(chip)
                             } else {
                                 onEdit()
                             }
@@ -185,20 +187,23 @@ private struct ComposerCollapsedDraft: View {
             .accessibilityHint(Text("Edit Message"))
             .accessibilityAction { onEdit() }
             .accessibilityActions {
-                ForEach(Set(tokens.compactMap(\.filePath)).sorted(), id: \.self) { path in
-                    Button("Open \(path)") {
-                        if let token = tokens.first(where: { $0.filePath == path }) { onTapChip(token) }
+                ForEach(Set(tokens.filter { $0.openLabel != nil }.map(\.source)).sorted(), id: \.self) { source in
+                    if let token = tokens.first(where: { $0.source == source }), let label = token.openLabel {
+                        Button("Open \(label)") { onTapChip(token) }
                     }
                 }
             }
     }
 
-    private func file(at point: CGPoint, in layout: Text.LayoutKey.AnchoredLayout, proxy: GeometryProxy) -> ComposerChipToken? {
+    private func chip(at point: CGPoint, in layout: Text.LayoutKey.AnchoredLayout, proxy: GeometryProxy) -> ComposerChipToken? {
         let origin = proxy[layout.origin]
         let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
         for run in layout.layout.flatMap({ $0 }) where run.typographicBounds.rect.contains(local) {
             if let file = run[ComposerFileAttribute.self] {
                 return tokens.first(where: { $0.filePath == file.path })
+            }
+            if let session = run[ComposerSessionAttribute.self] {
+                return tokens.first(where: { $0.sessionReference == session.reference })
             }
         }
         return nil
@@ -240,6 +245,7 @@ private struct ComposerTextView: UIViewRepresentable {
     let chipSkills: [SkillSlashSuggestion]
     let chipFilePaths: Set<String>
     let chipBots: [String: ComposerBotReference]
+    let chipSessions: HermesSessionReferenceCatalog?
     let quotes: [ComposerQuote]
     @Binding var renderedChips: [ComposerChipToken]
     let onTapChip: (ComposerChipToken) -> Void
@@ -312,6 +318,7 @@ private struct ComposerTextView: UIViewRepresentable {
         textView.chipSkills = chipSkills
         textView.chipFilePaths = chipFilePaths
         textView.chipBots = chipBots
+        textView.chipSessions = chipSessions
         context.coordinator.onAttach = onAttach
         context.coordinator.applyBoundText(text, generation: selection.publishGeneration, to: textView)
         context.coordinator.syncSelection(selection, to: textView, expecting: text)
@@ -693,4 +700,6 @@ struct ComposerKeyboardCommands {
     var send: Command?
     var alternateSend: Command?
     var escape: Command?
+    var moveHighlight: ((_ step: Int) -> Void)?
+    var acceptHighlight: (() -> Void)?
 }

@@ -82,8 +82,17 @@ enum HermesSessionLinkOutcome: Equatable {
     }
 
     private static func exactRow(_ key: String, profile: String, on wire: any BotTransport) async throws -> BotJSON? {
-        guard let row = try await wire.sessionRow(key: key, profile: profile), row["id"].text == key else { return nil }
+        guard let row = try await wire.sessionRow(key: key, profile: profile), row["id"].text == key,
+              try decoded(row).belongs(to: profile) else { return nil }
         return row
+    }
+
+    private static func decoded(_ row: BotJSON) throws -> HermesSessionRow {
+        try JSONDecoder().decode(HermesSessionRow.self, from: JSONEncoder().encode(row))
+    }
+
+    static func ownRow(_ key: String, profile: String, on wire: any BotTransport) async throws -> HermesSessionRow? {
+        try await exactRow(key, profile: profile, on: wire).map(decoded)
     }
 
     fileprivate static func profiles(on wire: any BotTransport) async throws -> [(name: String, isDefault: Bool)] {
@@ -110,9 +119,9 @@ enum HermesSessionLinkOutcome: Equatable {
     }
 
     private static func listRow(_ found: BotJSON, profile: String, on wire: any BotTransport) async throws -> HermesSessionRow {
-        let own = try JSONDecoder().decode(HermesSessionRow.self, from: JSONEncoder().encode(found))
+        let own = try decoded(found)
         guard let top = try await lineageRoot(of: found, profile: profile, on: wire), top != found else { return own }
-        let root = try JSONDecoder().decode(HermesSessionRow.self, from: JSONEncoder().encode(top))
+        let root = try decoded(top)
         return HermesSessionRow(
             id: own.id, title: own.title ?? root.title, preview: own.preview, lastActive: own.lastActive,
             startedAt: root.startedAt ?? own.startedAt, pinned: own.pinned, archived: own.archived, unread: own.unread,

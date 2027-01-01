@@ -632,6 +632,7 @@
 		A1C0F2000000000000000002 /* ComposerQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0F2000000000000000001 /* ComposerQuote.swift */; };
 		A1C0F1000000000000000004 /* ComposerChipRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0F1000000000000000003 /* ComposerChipRendering.swift */; };
 		A1C0F1000000000000000008 /* ComposerChipTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0F1000000000000000007 /* ComposerChipTextView.swift */; };
+		A21640010000000000000001 /* HermesSessionReferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21640010000000000000002 /* HermesSessionReferences.swift */; };
 		D8FC4AB182545360A544E1FB /* ComposerFileTrigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB0B6C20A2A5612B0A3809E /* ComposerFileTrigger.swift */; };
 		2E9A26F315A959719F984023 /* FilePathSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE470A9851C57608379F9AF /* FilePathSearch.swift */; };
 		CAB298E458D85C9DAC9599EF /* FilePathAutocompleteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EE08E38F415FF38272C255 /* FilePathAutocompleteView.swift */; };
@@ -1466,6 +1467,7 @@
 		A1C0F2000000000000000001 /* ComposerQuote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerQuote.swift; sourceTree = "<group>"; };
 		A1C0F1000000000000000003 /* ComposerChipRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerChipRendering.swift; sourceTree = "<group>"; };
 		A1C0F1000000000000000007 /* ComposerChipTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerChipTextView.swift; sourceTree = "<group>"; };
+		A21640010000000000000002 /* HermesSessionReferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSessionReferences.swift; sourceTree = "<group>"; };
 		BDB0B6C20A2A5612B0A3809E /* ComposerFileTrigger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerFileTrigger.swift; sourceTree = "<group>"; };
 		BCE470A9851C57608379F9AF /* FilePathSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePathSearch.swift; sourceTree = "<group>"; };
 		73EE08E38F415FF38272C255 /* FilePathAutocompleteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePathAutocompleteView.swift; sourceTree = "<group>"; };
@@ -2312,6 +2314,7 @@
 				A1C0F2000000000000000001 /* ComposerQuote.swift */,
 				A1C0F1000000000000000003 /* ComposerChipRendering.swift */,
 				A1C0F1000000000000000007 /* ComposerChipTextView.swift */,
+				A21640010000000000000002 /* HermesSessionReferences.swift */,
 				BDB0B6C20A2A5612B0A3809E /* ComposerFileTrigger.swift */,
 				BCE470A9851C57608379F9AF /* FilePathSearch.swift */,
 				73EE08E38F415FF38272C255 /* FilePathAutocompleteView.swift */,
@@ -3283,6 +3286,7 @@
 				A1C0F2000000000000000002 /* ComposerQuote.swift in Sources */,
 				A1C0F1000000000000000004 /* ComposerChipRendering.swift in Sources */,
 				A1C0F1000000000000000008 /* ComposerChipTextView.swift in Sources */,
+				A21640010000000000000001 /* HermesSessionReferences.swift in Sources */,
 				D8FC4AB182545360A544E1FB /* ComposerFileTrigger.swift in Sources */,
 				2E9A26F315A959719F984023 /* FilePathSearch.swift in Sources */,
 				CAB298E458D85C9DAC9599EF /* FilePathAutocompleteView.swift in Sources */,

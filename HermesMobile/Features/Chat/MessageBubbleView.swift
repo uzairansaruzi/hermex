@@ -14,6 +14,7 @@ struct MessageBubbleView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.composerChipCatalog) private var composerChipCatalog
     @Environment(\.chatWorkspaceRoot) private var chatWorkspaceRoot
+    @Environment(\.openURL) private var openURL
     @Environment(\.resolvesBareMediaPaths) private var resolvesBareMediaPaths
     @AppStorage(ChatTranscriptDisplaySettings.hidesAttachmentPathsKey) private var hidesAttachmentPaths = true
     @AppStorage(ChatTranscriptDisplaySettings.showsResponseSpeedKey) private var showsResponseSpeed = false
@@ -336,6 +337,18 @@ struct MessageBubbleView: View {
                 .accessibilityValue(Text(verbatim: contextMenuTime ?? ""))
                 .lineLimit(isFolded ? UserBubbleFoldPolicy.visibleLines - (quote == nil ? 0 : 2) : nil)
                 .textSelection(.enabled)
+                .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                    if visibleChips.contains(where: { $0.sessionReference != nil }), let layout = layouts.first {
+                        SessionChipTapTargets(layout: layout, onOpen: openSessionReference)
+                    }
+                }
+                .accessibilityActions {
+                    ForEach(openableSessions(in: visibleChips), id: \.source) { chip in
+                        Button("Open \(chip.spokenLabel)") {
+                            if let reference = chip.sessionReference { openSessionReference(reference) }
+                        }
+                    }
+                }
                 .overlay(alignment: .bottom) {
                     if isFolded && quote == nil {
                         LinearGradient(
@@ -396,6 +409,15 @@ struct MessageBubbleView: View {
         }
         .buttonStyle(.chatTactile(.compactControl))
         .foregroundStyle(.tint)
+    }
+
+    private func openableSessions(in chips: [ComposerChipToken]) -> [ComposerChipToken] {
+        var seen = Set<HermesSessionReference>()
+        return chips.filter { chip in chip.sessionReference.map { seen.insert($0).inserted } ?? false }
+    }
+
+    private func openSessionReference(_ reference: HermesSessionReference) {
+        if let url = reference.url { openURL(url) }
     }
 
     private func userBubbleChips(in text: String) -> [ComposerChipToken] {
@@ -548,6 +570,30 @@ struct MessageBubbleView: View {
         let content = message.content ?? ""
         guard !textOnly, hidesAttachmentPaths else { return content }
         return MessageAttachment.contentWithoutAttachedFilesMarker(in: content)
+    }
+}
+
+private struct SessionChipTapTargets: View {
+    let layout: Text.LayoutKey.AnchoredLayout
+    let onOpen: (HermesSessionReference) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let origin = proxy[layout.origin]
+            let chips = layout.layout.flatMap { $0 }.compactMap { run in
+                run[ComposerSessionAttribute.self].map {
+                    (reference: $0.reference, rect: run.typographicBounds.rect.offsetBy(dx: origin.x, dy: origin.y))
+                }
+            }
+            ForEach(chips.indices, id: \.self) { index in
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(width: chips[index].rect.width, height: chips[index].rect.height)
+                    .onTapGesture { onOpen(chips[index].reference) }
+                    .position(x: chips[index].rect.midX, y: chips[index].rect.midY)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
