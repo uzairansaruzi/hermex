@@ -75,3 +75,13 @@ Lives in: `HermesMobile/Features/Chat/HermesChatRequests.swift`, `HermesMobile/F
 Skipping further approvals also answers the current command with a one-time grant. Check that the same command is still pending and offers that choice before enabling the bypass. A targeted or deny-only request must leave the session policy alone.
 
 Lives in: `HermesMobile/Features/Chat/HermesChatRequests.swift`
+
+## Show time left only from the host's own deadline
+
+A canonical prompt from Hermes `v1.1.2` (`d8778557`) carries `created_at` and `deadline_at`, and a `session.resume` snapshot adds `remaining_s`. The deadline is the original one in both, and the host refuses an answer after it. `BotPromptDeadline` needs both `created_at` and `deadline_at`. `remaining_s`, when sent, refines the clock check below. A supplied `timeout_s` must agree with the window, and `approval_kind` and `optional` also decide whether a prompt qualifies. `timeout_s` alone, which is all 1.0.0 sends, is the whole wait repeated on every replay, so counting from its arrival would restart the clock on each reconnect. A question with no limit carries none of them.
+
+No time is shown when the fields disagree, when the window is longer than the 365 days a host can wait (`MAX_SAFE_TIMEOUT_S`), when the host's clock at sending (`deadline_at` minus `remaining_s`, else `created_at`) is more than two seconds ahead of the phone's, or on sandbox and schedule approvals. A phone clock that is ahead can't be told from a slow delivery; it only makes the label show less time than is left. A phone clock that is behind can go unnoticed when a live frame arrives late, until the next snapshot corrects it.
+
+`HermesChatRequests` keeps deadlines beside the requests, not in `BotServerRequest`: a request must stay equal across a reconnect to keep its draft. Each deadline comes from the same row as the request it belongs to, and goes when that request closes. The label rounds down and redraws only when its text changes. `TimelineView` never draws the last entry of a finite schedule, so the schedule ends with a `distantFuture` entry; without it "Under 30 sec left" stays on a card the host is slow to close. Zero ends the label, not the request: the card stays until the host confirms an answer, sends `request.cancel` or settles the prompt, and a `*.settled` frame names no reason.
+
+Lives in: `HermesMobile/Features/Bots/BotPendingRequest.swift`, `HermesMobile/Features/Chat/HermesChatRequests.swift`, `HermesMobile/Features/Chat/HermesRequestCards.swift`

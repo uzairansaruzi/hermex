@@ -10,6 +10,34 @@ import XCTest
         XCTAssertEqual(request?.choices, [.once, .session, .always, .deny])
     }
 
+    func testAPromptDeadlineRoundsDownAndRefusesContradictoryTiming() throws {
+        let opened = Date(timeIntervalSince1970: 1_798_755_437.827878)
+        func deadline(_ changes: [String: BotJSON] = [:], receivedAfter delay: TimeInterval = 0) -> BotPromptDeadline? {
+            let fields: [String: BotJSON] = [
+                "timeout_s": .number(300), "created_at": .number(opened.timeIntervalSince1970),
+                "deadline_at": .number(opened.timeIntervalSince1970 + 300)
+            ]
+            return BotPromptDeadline(.object(fields.merging(changes) { $1 }), receivedAt: opened.addingTimeInterval(delay))
+        }
+
+        let reliable = try XCTUnwrap(deadline())
+        let updates = Array(sequence(first: opened) { reliable.nextChange(after: $0) })
+        XCTAssertEqual(updates.map { reliable.timeLeft(at: $0) },
+                       [.minutes(4), .minutes(3), .minutes(2), .minutes(1), .underOneMinute, .underThirtySeconds, nil])
+        XCTAssertEqual(updates.last, reliable.endsAt)
+
+        XCTAssertEqual(deadline(["remaining_s": .number(200)], receivedAfter: 160), reliable, "a late snapshot never extends it")
+        XCTAssertNil(deadline(receivedAfter: -30), "this phone's clock is behind the host's")
+        XCTAssertNil(deadline(["remaining_s": .number(200)], receivedAfter: 10), "this phone's clock is behind the host's")
+        XCTAssertNil(deadline(["timeout_s": .number(90)]))
+        XCTAssertNil(deadline(["deadline_at": .null]))
+        XCTAssertNil(deadline(["timeout_s": .null, "deadline_at": .number(1e30)]))
+        let year = 365 * 24 * 60
+        let longest = deadline(["timeout_s": .null, "deadline_at": .number(opened.timeIntervalSince1970 + Double(year * 60))])
+        XCTAssertEqual(longest?.timeLeft(at: opened), .minutes(year - 1), "the longest wait a host supports is still shown")
+        XCTAssertNil(deadline(["approval_kind": .string("schedule"), "optional": .bool(true)]))
+    }
+
     func testApprovalRebuildsOmittedChoicesFromTheHostsFlags() {
         XCTAssertEqual(
             BotApprovalRequest(.object(["request_id": .string("a")]))?.choices,

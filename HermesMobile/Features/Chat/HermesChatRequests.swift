@@ -41,6 +41,8 @@ import Observation
     private(set) var questionDraft = BotQuestionDraft()
     private(set) var open: [BotServerRequest] = [] {
         didSet {
+            let ids = Set(open.map(\.id))
+            if deadlines.keys.contains(where: { !ids.contains($0) }) { deadlines = deadlines.filter { ids.contains($0.key) } }
             let question = open.first(where: Self.isQuestion)
             if question != oldValue.first(where: Self.isQuestion) {
                 if let question, let scope = summaryScope {
@@ -57,6 +59,7 @@ import Observation
             onOpenChange()
         }
     }
+    private var deadlines: [String: BotPromptDeadline] = [:]
     private var errorRequestID: String?
     private var editedSchedule: (request: BotServerRequest, selection: BotScheduleSelection)?
     private(set) var connection: BotConnectionOperation? { didSet { onOpenChange() } }
@@ -100,6 +103,10 @@ import Observation
             ?? shown.first { if case .approval = $0 { return true }; return false }
             ?? shown.first
             ?? connection.map(BotPendingRequest.connection)
+    }
+
+    func deadline(for requestID: String) -> BotPromptDeadline? {
+        open.first { $0.pending?.requestID == requestID }.flatMap { deadlines[$0.id] }
     }
 
     var isWaiting: Bool { !open.isEmpty || connection != nil || hasUnreadableConnection }
@@ -443,6 +450,7 @@ import Observation
         guard let request = BotServerRequest(envelope), request.sessionID == engine.runtime,
               !answersTheme(envelope) else { return }
         revision += 1
+        deadlines[request.id] = BotPromptDeadline(envelope["params"], receivedAt: .now)
         if let index = open.firstIndex(where: { $0.id == request.id }) {
             if case .approval(let old)? = open[index].pending, old.requestID != request.pending?.requestID {
                 retireSummary(old.requestID)
@@ -620,9 +628,18 @@ import Observation
     }
 
     private func restore(_ rows: BotJSON) {
+        let receivedAt = Date.now
+        var accepted: [BotServerRequest] = []
+        var timing: [String: BotPromptDeadline] = [:]
         var seen = Set<String>()
-        open = (rows.list ?? []).filter { !answersTheme($0) }.compactMap(BotServerRequest.init)
-            .filter { $0.sessionID == engine.runtime && seen.insert($0.id).inserted }
+        for row in rows.list ?? [] where !answersTheme(row) {
+            guard let request = BotServerRequest(row), request.sessionID == engine.runtime,
+                  seen.insert(request.id).inserted else { continue }
+            accepted.append(request)
+            timing[request.id] = BotPromptDeadline(row["params"], receivedAt: receivedAt)
+        }
+        deadlines = timing
+        open = accepted
         approvalsSeen += open.count { $0.method == "approval" }
         retainPendingSummaries()
     }

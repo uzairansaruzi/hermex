@@ -230,6 +230,7 @@ struct HermesRequestHeader: View {
     let tint: Color
     let title: String
     let identity: String
+    var deadline: BotPromptDeadline? = nil
     @Environment(\.pendingRequestExpansion) private var expansion
 
     var body: some View {
@@ -241,14 +242,77 @@ struct HermesRequestHeader: View {
                 Text(title)
                     .font(AppFont.headline())
                     .fixedSize(horizontal: false, vertical: true)
-                if !identity.isEmpty {
-                    Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
-                }
+                HermesRequestDetailLine(identity: identity, deadline: deadline)
             }
             Spacer(minLength: 8)
             if let expansion {
                 PendingRequestCollapseButton { expansion.wrappedValue = false }
             }
         }
+    }
+}
+
+struct HermesRequestDetailLine: View {
+    let identity: String
+    let deadline: BotPromptDeadline?
+
+    var body: some View {
+        if let deadline {
+            TimelineView(BotPromptDeadlineSchedule(deadline: deadline)) { context in
+                line(deadline.timeLeft(at: context.date))
+            }
+        } else {
+            line(nil)
+        }
+    }
+
+    @ViewBuilder private func line(_ timeLeft: BotPromptDeadline.TimeLeft?) -> some View {
+        if let timeLeft {
+            let label = timeLeft.label
+            let detail = identity.isEmpty ? "" : " · \(identity)"
+            Text(Self.styled(label, isUrgent: timeLeft.isUnderOneMinute) + AttributedString(detail))
+                .font(AppFont.caption())
+                .foregroundStyle(.appSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(Text(verbatim: String(localized: "Time to respond, \(label)") + detail))
+        } else if !identity.isEmpty {
+            Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
+        }
+    }
+
+    private static func styled(_ label: String, isUrgent: Bool) -> AttributedString {
+        var styled = AttributedString(label)
+        styled.font = AppFont.caption(weight: .semibold)
+        if isUrgent { styled.foregroundColor = Color(.appText) }
+        return styled
+    }
+}
+
+private struct BotPromptDeadlineSchedule: TimelineSchedule {
+    let deadline: BotPromptDeadline
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> UnfoldFirstSequence<Date> {
+        sequence(first: startDate) { date in
+            deadline.nextChange(after: date) ?? (date < .distantFuture ? .distantFuture : nil)
+        }
+    }
+}
+
+private extension BotPromptDeadline.TimeLeft {
+    var isUnderOneMinute: Bool {
+        if case .minutes = self { return false }
+        return true
+    }
+
+    var label: String {
+        switch self {
+        case .minutes(let minutes): return String(localized: "\(Self.duration(.seconds(60 * minutes), in: [.hours, .minutes])) left")
+        case .underOneMinute: return String(localized: "Under \(Self.duration(.seconds(60), in: [.minutes])) left")
+        case .underThirtySeconds: return String(localized: "Under \(Self.duration(.seconds(30), in: [.seconds])) left")
+        }
+    }
+
+    private static func duration(_ duration: Duration, in units: Set<Duration.UnitsFormatStyle.Unit>) -> String {
+        duration.formatted(.units(allowed: units, width: .abbreviated))
     }
 }
