@@ -1,16 +1,35 @@
 import Foundation
 
 struct ClarifyResult: Equatable {
+    enum Answer: Equatable {
+        case submitted([String])
+        case skipped
+        case unanswered
+    }
+
+    enum Outcome: String {
+        case submitted, cancelled, undelivered
+        case timedOut = "timed_out"
+    }
+
     struct Exchange: Equatable {
         let question: String
-        let answers: [String]
+        let answer: Answer
 
-        var answerText: String? {
-            answers.isEmpty ? nil : answers.formatted(.list(type: .and, width: .narrow))
+        var isAnswered: Bool {
+            if case .submitted = answer { true } else { false }
+        }
+
+        var answerText: String {
+            switch answer {
+            case .submitted(let answers): answers.formatted(.list(type: .and, width: .narrow))
+            case .skipped: String(localized: "Skipped")
+            case .unanswered: String(localized: "No answer")
+            }
         }
 
         var spokenText: String {
-            let answer = answerText ?? String(localized: "No answer")
+            let answer = answerText
             if let last = question.last, ".?!…。？！؟۔".contains(last) {
                 return String(localized: "Question: \(question) Answer: \(answer)")
             }
@@ -25,7 +44,7 @@ struct ClarifyResult: Equatable {
     }
 
     let exchanges: [Exchange]
-    let timedOut: Bool
+    let outcome: Outcome?
     let notice: String?
 
     static let legacyTimeoutResponse = "The user did not provide a response within the time limit. "
@@ -60,25 +79,34 @@ struct ClarifyResult: Equatable {
         }
 
         var exchanges: [Exchange] = []
-        var timedOut = object["timed_out"] == .bool(true)
+        var hasLegacyTimeout = object["timed_out"] == .bool(true)
         for entry in entries {
             guard case .string(let rawQuestion)? = entry["question"],
                   let question = rawQuestion.nonEmpty,
-                  let answers = Self.answers(from: entry["user_response"])
+                  let answers = Self.answers(in: entry),
+                  !answers.isEmpty || entry["status"] != .string("answered")
             else {
                 return nil
             }
-            if answers == [Self.legacyTimeoutResponse] {
-                timedOut = true
-                exchanges.append(Exchange(question: question, answers: []))
+            let answer: Answer
+            if entry["status"] == nil, answers == [Self.legacyTimeoutResponse] {
+                hasLegacyTimeout = true
+                answer = .unanswered
+            } else if !answers.isEmpty {
+                answer = .submitted(answers)
             } else {
-                exchanges.append(Exchange(question: question, answers: answers))
+                answer = entry["status"] == .string("skipped") ? .skipped : .unanswered
             }
+            exchanges.append(Exchange(question: question, answer: answer))
         }
         guard !exchanges.isEmpty else { return nil }
 
         self.exchanges = exchanges
-        self.timedOut = timedOut
+        if case .string(let outcome)? = object["outcome"] {
+            self.outcome = Outcome(rawValue: outcome)
+        } else {
+            self.outcome = hasLegacyTimeout ? .timedOut : nil
+        }
         if case .string(let notice)? = object["notice"] {
             self.notice = notice.nonEmpty
         } else {
@@ -87,8 +115,12 @@ struct ClarifyResult: Equatable {
     }
 
     var note: String? {
-        guard timedOut else { return nil }
-        return notice ?? String(localized: "Timed out waiting for an answer.")
+        if let notice { return notice }
+        return switch outcome {
+        case .timedOut: String(localized: "Timed out waiting for an answer.")
+        case .cancelled: String(localized: "The request was cancelled.")
+        case .submitted, .undelivered, nil: nil
+        }
     }
 
     func lines(toolCallID: String) -> [Line] {
@@ -107,8 +139,12 @@ struct ClarifyResult: Equatable {
         }
     }
 
-    private static func answers(from value: JSONValue?) -> [String]? {
-        switch value {
+    private static func answers(in entry: [String: JSONValue]) -> [String]? {
+        switch entry["user_response"] {
+        case .null?:
+            return []
+        case nil:
+            return [.string("skipped"), .string("unanswered")].contains(entry["status"]) ? [] : nil
         case .string(let answer)?:
             return answer.nonEmpty.map { [$0] } ?? []
         case .array(let items)?:
@@ -118,7 +154,7 @@ struct ClarifyResult: Equatable {
                 if let answer = answer.nonEmpty { answers.append(answer) }
             }
             return answers
-        default:
+        case .number?, .bool?, .object?:
             return nil
         }
     }
