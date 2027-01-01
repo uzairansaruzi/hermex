@@ -17,7 +17,9 @@ struct FileReference: Hashable, Identifiable {
         return "\(name):\(line):\(column)"
     }
 
-    static func resolvedLocalFile(_ raw: String, workspaceRoot: String) -> (absolute: String, display: String)? {
+    static func resolvedLocalFile(
+        _ raw: String, workspaceRoot: String
+    ) -> (absolute: String, display: String, isInWorkspace: Bool)? {
         let path: String
         if let url = URL(string: raw), url.scheme != nil {
             guard let resolved = localLinkPath(url, workspaceRoot: workspaceRoot) else { return nil }
@@ -31,14 +33,18 @@ struct FileReference: Hashable, Identifiable {
               let last = path.split(separator: "/").last, last != ".", last != "..",
               let root = pathComponents(ofAbsolutePath: workspaceRoot),
               let parts = absolutePath(for: path, rootComponents: root),
-              let name = parts.last, parts != root else { return nil }
-        let display = !root.isEmpty && parts.starts(with: root)
-            ? parts.dropFirst(root.count).joined(separator: "/") : name
-        return ("/" + parts.joined(separator: "/"), display)
+              let name = parts.last, !parts.elementsEqual(root, by: { $0.hasSameBytes(as: $1) }) else { return nil }
+        let isInWorkspace = !root.isEmpty && parts.starts(with: root, by: { $0.hasSameBytes(as: $1) })
+        let display = isInWorkspace ? parts.dropFirst(root.count).joined(separator: "/") : name
+        return ("/" + parts.joined(separator: "/"), display, isInWorkspace)
+    }
+
+    static func isLocalFileHost(_ host: String?) -> Bool {
+        host?.nonEmpty.map { $0.lowercased() == "localhost" } ?? true
     }
 
     static func localLinkPath(_ url: URL, workspaceRoot: String) -> String? {
-        guard url.host?.isEmpty != false || url.isFileURL && url.host == "localhost",
+        guard url.isFileURL ? isLocalFileHost(url.host) : url.host?.isEmpty != false,
               !url.hasDirectoryPath, !url.path().isEmpty else { return nil }
         return parse(url.absoluteString, workspaceRoot: workspaceRoot)?.path
             ?? absoluteMediaPath(url.absoluteString, workspaceRoot: workspaceRoot, resolvesBarePaths: true)
@@ -49,6 +55,7 @@ struct FileReference: Hashable, Identifiable {
         if normalized.hasPrefix("<"), normalized.hasSuffix(">"), normalized.count >= 2 {
             normalized = String(normalized.dropFirst().dropLast())
         }
+        guard !normalized.hasPrefix("//") else { return nil }
         let bare = resolvesBarePaths && !normalized.contains(":") && !normalized.hasPrefix("#")
         guard let target = fileTarget(of: normalized) ?? (bare ? fileTarget(of: "./" + normalized) : nil) else { return nil }
 
@@ -75,7 +82,7 @@ struct FileReference: Hashable, Identifiable {
         let position = splitPosition(path: target.path, fragment: target.fragment)
         guard let absolute = absolutePath(for: position.path, rootComponents: rootComponents),
               absolute.count > rootComponents.count,
-              absolute.starts(with: rootComponents) else { return nil }
+              absolute.starts(with: rootComponents, by: { $0.hasSameBytes(as: $1) }) else { return nil }
 
         return FileReference(
             path: absolute.dropFirst(rootComponents.count).joined(separator: "/"),
@@ -106,7 +113,8 @@ struct FileReference: Hashable, Identifiable {
             return fileTarget(of: String(destination.dropFirst("sandbox:".count)))
         }
         if destination.lowercased().hasPrefix("file:") {
-            guard let url = URL(string: destination), url.scheme?.lowercased() == "file" else { return nil }
+            guard let url = URL(string: destination), url.scheme?.lowercased() == "file",
+                  isLocalFileHost(url.host) else { return nil }
             let path = url.path(percentEncoded: false)
             guard path.hasPrefix("/") else { return nil }
             return Target(path: path, fragment: url.fragment(percentEncoded: false) ?? "")

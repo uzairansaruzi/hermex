@@ -2292,7 +2292,8 @@ struct ChatView: View {
                     chatOutputs: ChatOutputsView(chat: viewModel, files: files, namespace: namespace,
                                                  navigation: outputNavigation,
                                                  loadEarlier: loadEarlierChatOutputs,
-                                                 showInChat: showChatOutput),
+                                                 showInChat: showChatOutput,
+                                                 onMention: chatOutputMentionHook),
                     onAddToPrompt: reviewCommentHook,
                     onMentionFile: fileMentionHook,
                     onReturnToChat: { showsChatFiles = false }
@@ -2308,6 +2309,15 @@ struct ChatView: View {
             .adaptivePagePresentation()
             .onChange(of: viewModel.isViewingCachedData) {
                 if viewModel.isViewingCachedData { showsChatFiles = false }
+            }
+        }
+    }
+
+    private var chatOutputMentionHook: ((WorkspaceFileMention) -> Void)? {
+        fileMentionHook.map { insert in
+            { mention in
+                guard showsChatFiles else { return }
+                insert(mention)
             }
         }
     }

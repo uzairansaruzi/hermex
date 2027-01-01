@@ -17,6 +17,7 @@ struct ChatOutputs {
     struct Item: Identifiable, Equatable {
         let reference: TranscriptMediaReference
         let displayPath: String
+        let mention: WorkspaceFileMention?
         let anchorID: String?
         let toolRenderID: String?
         let pageID: ObjectIdentifier?
@@ -60,6 +61,8 @@ struct ChatOutputs {
     private(set) var images: [Item] = []
     private(set) var files: [Item] = []
 
+    var offersMention: Bool { (images + files).contains { $0.mention != nil } }
+
     func item(at path: String) -> Item? {
         images.first { $0.id == path } ?? files.first { $0.id == path }
     }
@@ -96,6 +99,7 @@ struct ChatOutputs {
             guard let file = FileReference.resolvedLocalFile(path, workspaceRoot: workspaceRoot),
                   seen.insert(file.absolute).inserted else { return }
             let item = Item(reference: .init(rawReference: file.absolute), displayPath: file.display,
+                            mention: file.isInWorkspace ? WorkspaceFileMention(path: file.display) : nil,
                             anchorID: anchorID, toolRenderID: toolRenderID, pageID: pageID)
             if item.reference.isRasterImageCandidate {
                 outputs.images.append(item)

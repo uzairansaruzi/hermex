@@ -113,6 +113,14 @@ final class TranscriptMediaParserTests: XCTestCase {
         )
     }
 
+    func testAFileURLOnAnotherHostIsNotALocalFile() {
+        let markdown = "file://other-host/tmp/report.html\n![Chart](file://other-host/tmp/chart.png)"
+        XCTAssertEqual(TranscriptMediaParser.segments(in: markdown), [.text(markdown)])
+
+        let networkPath = "![Chart](//work/app/chart.png)"
+        XCTAssertEqual(TranscriptMediaParser.segments(in: networkPath, workspaceRoot: "/work/app"), [.text(networkPath)])
+    }
+
     func testBareFileURLRequiresWhitespaceOrLineStart() {
         let markdown = "prefixfile:///tmp/hidden.txt and [report](file:///tmp/report.csv)"
         let segments = TranscriptMediaParser.segments(in: markdown)

@@ -68,6 +68,7 @@ struct BotArtifactPreview: View {
 
     let reference: TranscriptMediaReference
     var title: String? = nil
+    var onMention: (() -> Void)? = nil
     var downloadOriginal: (() async throws -> QuickLookTemporaryFile)? = nil
     let download: () async throws -> Data
     @Environment(\.dismiss) private var dismiss
@@ -105,6 +106,11 @@ struct BotArtifactPreview: View {
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let onMention, model.fileURL != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Mention in Chat", systemImage: "at", action: onMention)
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if model.export != nil || (model.errorMessage != nil && downloadOriginal != nil) {

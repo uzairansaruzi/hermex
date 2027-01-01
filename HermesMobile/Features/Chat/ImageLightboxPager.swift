@@ -42,15 +42,18 @@ struct ImageLightboxPager<Item: Identifiable, Page: View>: View {
     @Bindable private var gallery: ImageLightboxGallery<Item>
     private var items: [Item] { gallery.items }
     private let page: (Item, ImageLightboxPage) -> Page
+    private let onPageChange: () -> Void
 
     @State private var zoomedIDs: Set<Item.ID> = []
 
     init(
         gallery: ImageLightboxGallery<Item>,
+        onPageChange: @escaping () -> Void = {},
         @ViewBuilder page: @escaping (Item, ImageLightboxPage) -> Page
     ) {
         self.gallery = gallery
         self.page = page
+        self.onPageChange = onPageChange
     }
 
     var body: some View {
@@ -106,6 +109,7 @@ struct ImageLightboxPager<Item: Identifiable, Page: View>: View {
                 .scrollIndicators(.hidden)
                 .scrollDisabled(selectedID.map(zoomedIDs.contains) ?? false)
                 .onChange(of: selectedIndex) { _, selectedIndex in
+                    onPageChange()
                     let admitted = items.indices
                         .filter { ImageLightboxAdmission.admits(index: $0, selectedIndex: selectedIndex) }
                         .map { items[$0].id }

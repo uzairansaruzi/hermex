@@ -48,6 +48,22 @@ The shared gateway returns `info.cwd` without `terminal_backend` on create and r
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Workspace/FileBrowserView.swift`, `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
 
+## Mention a chat output only while Workspace would list it
+
+This Chat shows a file outside the workspace by its bare name, so that name could mention a different file at the top of the workspace. `ChatOutputs.Item.mention` therefore comes from the resolved absolute path and is missing for anything outside the folder.
+
+This Chat downloads outputs by session and never lists the workspace, so nothing there proves the Profile's backend is local or that a file the transcript names still exists. The action appears once the backend is confirmed. That answer lasts for one connection: a disconnect withdraws it, and the next connection asks again, so one failed read does not hide the action until Files is reopened. Choosing it lists the file's folder (`confirmMention`) and leaves the draft alone unless that listing has the file, which applies the backend check and hidden-file rules Workspace rows get (#2168).
+
+The host lists a link by its own type, so a link to a folder or to nothing looks like a file there. `GET /api/fs/stat` then has to accept the path as a regular file. Releases before 1.0 lack that route, so `GET /api/fs/read-text` makes the same check there.
+
+Hermes expands `@diff` and `@staged` into Git output anywhere in a message unless a letter, digit, `_` or `/` comes first, so `notes-@diff.patch` would attach the working-tree diff. `WorkspaceFileMention` refuses any path its parser would expand (`HermesReferenceSyntax`).
+
+A mention is plain `@path` text, as from a Workspace row: it gives the agent a path and uploads or inlines nothing. Hermes reads only `@file:` as a reference, so it neither expands `@path` nor checks where it leads. The app therefore refuses a link that leaves the folder itself, the rule the host applies to `@file:`. Workspace rows do not make this check. No listing marks links, but both routes return the resolved path, which has to sit inside the folder component by component. A folder that is itself reached through a link (`/tmp/app` for `/private/tmp/app`) never prefixes that path, so a mismatch lists the folder once and takes the resolved root from its entries. Without a resolved path or root the mention is refused, which includes a file over 64 MB on releases before 1.0, where the reply is only a 413.
+
+The Files screen owns one pending mention for its rows and previews. Choosing another file, turning a gallery page, closing the preview or reconnecting drops it, so a late reply cannot reach the draft. The request also keeps the insertion it was tapped with, so a late reply that opens or closes during the check never receives a mention meant for the other text. A `file://` URL that names another host, or a `//host/path` address, is not a local output, because its path could match an unrelated workspace file.
+
+Lives in: `HermesMobile/Features/Chat/ChatOutputs.swift`, `HermesMobile/Features/Chat/ChatOutputsView.swift`, `HermesMobile/Networking/Hermes/HermesWorkspaceFileClient.swift`
+
 ## Search workspace files on a client of its own
 
 Workspace search (#1389) uses the `@` panel's whole-folder `complete.path` word. The legacy gateway uses the explicit folder. The shared gateway resolves the session's own folder and returns no hits without the runtime ID (`gateway/session_complete_path.py`). It also returns empty results for SSH folders. Files checks the backend before requesting completion. SSH searches filter the loaded tree and show that workspace search is unavailable without offering a retry. For local searches `HermesChatTurnCoordinator.searchWorkspaceFiles` joins the Profile's socket with a separate client for each search and leaves when it answers. A search cancelled while the socket opens leaves at once, so a socket only it wanted closes.

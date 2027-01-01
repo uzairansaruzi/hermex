@@ -654,6 +654,7 @@ struct TranscriptMediaImageCacheKey: Hashable {
 
 struct TranscriptMediaPreviewView: View {
     private let item: TranscriptMediaPreviewItem
+    private let onMention: (() -> Void)?
     @State private var viewModel: TranscriptMediaPreviewViewModel
     @State private var exportDocument = ExportedFileDocument(data: Data())
     @State private var exportContentType = UTType.data
@@ -669,9 +670,11 @@ struct TranscriptMediaPreviewView: View {
         server: URL,
         files: (any WorkspaceFileClient)?,
         openMedia: (@MainActor (String) throws -> HermesMediaFile)?,
-        item: TranscriptMediaPreviewItem
+        item: TranscriptMediaPreviewItem,
+        onMention: (() -> Void)? = nil
     ) {
         self.item = item
+        self.onMention = onMention
         _viewModel = State(
             initialValue: TranscriptMediaPreviewViewModel(
                 server: server,
@@ -728,6 +731,10 @@ struct TranscriptMediaPreviewView: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    if let onMention, viewModel.videoAsset != nil || viewModel.videoFileURL != nil {
+                        Button("Mention in Chat", systemImage: "at", action: onMention)
+                    }
+
                     if viewModel.canSaveMediaToPhotos {
                         Button {
                             performExport(saveMediaToPhotos)

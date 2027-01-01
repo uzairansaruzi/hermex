@@ -101,6 +101,7 @@ enum HermesREST: Equatable, Sendable {
     case skillContent(name: String, profile: String?)
     case fsList(path: String, profile: String? = nil)
     case fsReadText(path: String, profile: String? = nil)
+    case fsStat(path: String, profile: String)
     case gitRoot(path: String, profile: String? = nil)
     case gitStatus(repository: String)
     case gitWorktrees(repository: String)
@@ -389,6 +390,7 @@ enum HermesREST: Equatable, Sendable {
         case .skillContent(let name, let profile):
             return .get("api/skills/content", query: ["name": name, "profile": present(profile)])
         case .fsList(let path, let profile): return .get("api/fs/list", query: ["path": path, "profile": profile])
+        case .fsStat(let path, let profile): return .get("api/fs/stat", query: ["path": path, "profile": profile])
         case .fsReadText(let path, let profile): return .get("api/fs/read-text", query: ["path": path, "profile": profile])
         case .gitRoot(let path, let profile): return .get("api/fs/git-root", query: ["path": path, "profile": profile])
         case .gitStatus(let repository): return .get("api/git/status", query: ["path": repository])
