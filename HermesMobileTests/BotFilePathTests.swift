@@ -174,6 +174,21 @@ final class BotAtPanelSectionTests: XCTestCase {
         XCTAssertEqual(mentions.completions(query: "res").map(\.tag), ["research"])
     }
 
+    func testGitRowsSitBetweenBotsAndSessionsForAMatchingPrefix() throws {
+        let research = try XCTUnwrap(BotProfile(.object(["name": .string("research")])))
+        let session = try XCTUnwrap(HermesSessionCard(SessionSummary(sessionId: "a", title: "a")))
+        func rows(_ query: String) -> [BotAtPanelSection.RowID] {
+            BotAtPanelSection.sections(
+                botCompletions: BotMentions(roster: [research], excluding: "dev").completions(query: ""),
+                gitReferences: HermesGitReference.matching(query), sessionMatches: [session], fileMatches: [], isLoadingFiles: false
+            ).flatMap(\.rowIDs)
+        }
+
+        XCTAssertEqual(rows(""), [.bot("research"), .git(.unstaged), .git(.staged), .session("a")])
+        XCTAssertEqual(rows("ST"), [.bot("research"), .git(.staged), .session("a")])
+        XCTAssertEqual(rows("diff.txt"), [.bot("research"), .session("a")])
+    }
+
     func testTheHighlightCrossesSectionsAndKeepsItsRowWhenLateResultsArrive() {
         func sections(_ sessions: [String], _ files: [String]) -> [BotAtPanelSection] {
             BotAtPanelSection.sections(

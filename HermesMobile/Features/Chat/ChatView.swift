@@ -627,6 +627,8 @@ struct ChatView: View {
             mentionAvatars: viewModel.hermesBotChat?.settings.avatars ?? [:],
             sessionReferences: viewModel.sessionReferences,
             onOpenSessionReference: openSessionReference,
+            offersGitReferences: viewModel.offersGitReferences,
+            checkGitReferences: viewModel.canCheckGitReferences ? { await viewModel.checkGitReferences() } : nil,
             filePathSearch: viewModel.filePathSearch,
             uploadAttachmentErrorMessage: viewModel.uploadAttachmentErrorMessage,
             steerFailure: viewModel.steerFailureMessage.map { message in

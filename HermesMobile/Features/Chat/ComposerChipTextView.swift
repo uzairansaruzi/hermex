@@ -295,8 +295,24 @@ final class ComposerChipTextView: UITextView, UIGestureRecognizerDelegate {
         return nil
     }
 
+    private var hasGitAccent = false
+
+    private func accentGitReferences() {
+        let ranges = chipSessions == nil ? [] : HermesReferenceSyntax.gitRanges(in: textStorage.string)
+        guard hasGitAccent || !ranges.isEmpty, let layout = textLayoutManager, let content = layout.textContentManager else { return }
+        layout.removeRenderingAttribute(.foregroundColor, for: layout.documentRange)
+        for range in ranges {
+            guard let start = content.location(content.documentRange.location, offsetBy: range.location),
+                  let end = content.location(start, offsetBy: range.length),
+                  let token = NSTextRange(location: start, end: end) else { continue }
+            layout.addRenderingAttribute(.foregroundColor, value: UIColor.appLink, for: token)
+        }
+        hasGitAccent = !ranges.isEmpty
+    }
+
     func refreshChipsIfNeeded() {
         guard markedTextRange == nil else { return }
+        defer { accentGitReferences() }
 
         let source = sourceText
         let tokens = ComposerChipTokenizer.tokens(

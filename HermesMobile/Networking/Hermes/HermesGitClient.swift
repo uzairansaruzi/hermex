@@ -40,6 +40,10 @@ import Foundation
                        ahead: summary["ahead"].integer, behind: summary["behind"].integer, isGit: true)
     }
 
+    func hasRepository() async throws -> Bool {
+        try Self.json(try await send(.gitRoot(path: context.cwd, profile: context.profile)))["root"].text?.isEmpty == false
+    }
+
     func status() async throws -> GitStatus? {
         guard let root = try await repositoryRoot() else { return Self.notARepository }
         return try await currentStatus(root)

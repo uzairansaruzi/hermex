@@ -215,6 +215,8 @@ struct MessageComposerView: View {
     var mentionAvatars: [String: UIImage] = [:]
     var sessionReferences: HermesSessionReferences?
     var onOpenSessionReference: (HermesSessionReference) -> Void = { _ in }
+    var offersGitReferences = false
+    var checkGitReferences: (() async -> Void)?
     let filePathSearch: ComposerFilePathSearch
     let uploadAttachmentErrorMessage: String?
     let steerFailure: ComposerRetryableStatus?
@@ -364,6 +366,15 @@ struct MessageComposerView: View {
         return MentionSearch(query: fileTrigger.query, location: fileTrigger.range.location, fileScope: filePathSearch.scopeRevision)
     }
 
+    private var gitReferenceCheck: [Int]? {
+        guard showsGitControls, checkGitReferences != nil, let mentionSearch else { return nil }
+        return [mentionSearch.location, mentionSearch.fileScope]
+    }
+
+    private func gitReferences(matching query: String) -> [HermesGitReference] {
+        offersGitReferences && showsGitControls ? HermesGitReference.matching(query) : []
+    }
+
     private func searchMentions(_ query: String) async {
         async let files: Void? = searchFilePaths?(query)
         await sessionReferences?.search(query)
@@ -416,6 +427,7 @@ struct MessageComposerView: View {
         guard let mentionSearch else { return [] }
         return BotAtPanelSection.sections(
             botCompletions: botMentions?.completions(query: mentionSearch.query) ?? [],
+            gitReferences: gitReferences(matching: mentionSearch.query),
             sessionMatches: sessionReferences?.matches(for: mentionSearch.query) ?? [],
             fileMatches: filePathSearch.matches, isLoadingFiles: filePathSearch.isLoading
         )
@@ -440,6 +452,7 @@ struct MessageComposerView: View {
         for section in sections {
             switch section {
             case .bots(let completions): completions.first { .bot($0.id) == row }.map(applyBotCompletion)
+            case .git(let references): references.first { .git($0) == row }.map(applyGitCompletion)
             case .sessions(let cards): cards.first { .session($0.id) == row }.map(applySessionCompletion)
             case .files(let matches): matches.first { .file($0.id) == row }.map(applyFileCompletion)
             }
@@ -454,6 +467,14 @@ struct MessageComposerView: View {
         AppHaptics.play(.selection)
     }
 
+    private func applyGitCompletion(_ reference: HermesGitReference) {
+        guard let trigger = fileTrigger, gitReferences(matching: trigger.query).contains(reference) else { return }
+        let completed = trigger.applying(reference.rawValue + " ", to: draftMessage)
+        editDraft(completed.draft)
+        composerSelection = composerSelection.moved(to: completed.selection)
+        AppHaptics.play(.selection)
+    }
+
     private var mentionAutocomplete: some View {
         let sections = mentionSections
         return Group {
@@ -461,6 +482,7 @@ struct MessageComposerView: View {
                 BotAtAutocompleteView(
                     sections: sections, avatars: mentionAvatars, highlighted: highlightedMention(in: sections),
                     onSelectBot: applyBotCompletion,
+                    onSelectGit: applyGitCompletion,
                     onSelectSession: applySessionCompletion,
                     onSelectFile: applyFileCompletion
                 )
@@ -752,6 +774,9 @@ struct MessageComposerView: View {
         .onChange(of: mentionSearch) { mentionHighlight = nil }
         .task(id: mentionSearch) {
             if let mentionSearch { await searchMentions(mentionSearch.query) }
+        }
+        .task(id: gitReferenceCheck) {
+            if gitReferenceCheck != nil { await checkGitReferences?() }
         }
         .onChange(of: HermesSessionReference.references(in: draftMessage, isComplete: !isFocused), initial: true) { _, references in
             sessionReferences?.resolve(references)

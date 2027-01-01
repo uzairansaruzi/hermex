@@ -37,11 +37,12 @@ enum BotFilePathSearch {
 
             guard !path.isEmpty, !path.hasPrefix("/"),
                   browsing || !path.contains(where: \.isWhitespace),
-                  !path.split(separator: "/").contains(".."), seen.insert(path).inserted
+                  !path.split(separator: "/").contains(".."), seen.insert(path).inserted,
+                  let spelled = browsing ? path : HermesReferenceSyntax.inertPath(for: path)
             else { return nil }
 
             return ComposerFilePathSearch.Match(
-                path: path,
+                path: spelled,
                 name: String(path.split(separator: "/").last ?? Substring(path)),
                 parentPath: ComposerFilePathSearch.Match.parentPath(of: path),
                 isDirectory: isDirectory

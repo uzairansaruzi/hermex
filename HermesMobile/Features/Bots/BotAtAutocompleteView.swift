@@ -2,11 +2,13 @@ import SwiftUI
 
 enum BotAtPanelSection {
     case bots([BotMentions.Completion])
+    case git([HermesGitReference])
     case sessions([HermesSessionCard])
     case files([ComposerFilePathSearch.Match])
 
     enum RowID: Hashable {
         case bot(String)
+        case git(HermesGitReference)
         case session(String)
         case file(String)
     }
@@ -14,6 +16,7 @@ enum BotAtPanelSection {
     var rowIDs: [RowID] {
         switch self {
         case .bots(let completions): completions.map { .bot($0.id) }
+        case .git(let references): references.map { .git($0) }
         case .sessions(let cards): cards.map { .session($0.id) }
         case .files(let matches): matches.map { .file($0.id) }
         }
@@ -21,12 +24,14 @@ enum BotAtPanelSection {
 
     static func sections(
         botCompletions: [BotMentions.Completion],
+        gitReferences: [HermesGitReference] = [],
         sessionMatches: [HermesSessionCard],
         fileMatches: [ComposerFilePathSearch.Match],
         isLoadingFiles: Bool
     ) -> [BotAtPanelSection] {
         var sections: [BotAtPanelSection] = []
         if !botCompletions.isEmpty { sections.append(.bots(botCompletions)) }
+        if !gitReferences.isEmpty { sections.append(.git(gitReferences)) }
         if !sessionMatches.isEmpty { sections.append(.sessions(sessionMatches)) }
         if isLoadingFiles || !fileMatches.isEmpty { sections.append(.files(fileMatches)) }
         return sections
@@ -47,6 +52,7 @@ struct BotAtAutocompleteView: View {
     let avatars: [String: UIImage]
     let highlighted: BotAtPanelSection.RowID?
     let onSelectBot: (BotMentions.Completion) -> Void
+    let onSelectGit: (HermesGitReference) -> Void
     let onSelectSession: (HermesSessionCard) -> Void
     let onSelectFile: (ComposerFilePathSearch.Match) -> Void
 
@@ -58,6 +64,7 @@ struct BotAtAutocompleteView: View {
         for section in sections {
             switch section {
             case .bots(let completions): height += CGFloat(completions.count) * rowHeight
+            case .git(let references): height += CGFloat(references.count) * rowHeight
             case .sessions(let cards): height += CGFloat(cards.count) * rowHeight
             case .files(let matches): height += CGFloat(max(1, matches.count)) * rowHeight
             }
@@ -72,6 +79,7 @@ struct BotAtAutocompleteView: View {
                     ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                         switch section {
                         case .bots(let completions): botRows(completions)
+                        case .git(let references): gitRows(references)
                         case .sessions(let cards): sessionRows(cards)
                         case .files(let matches): fileRows(matches)
                         }
@@ -107,6 +115,15 @@ struct BotAtAutocompleteView: View {
         ForEach(completions, id: \.id) { item in
             BotMentionRow(item: item, avatars: avatars, onSelect: onSelectBot)
                 .modifier(HighlightableRow(id: .bot(item.id), highlighted: highlighted))
+        }
+    }
+
+    @ViewBuilder
+    private func gitRows(_ references: [HermesGitReference]) -> some View {
+        header("Git")
+        ForEach(references, id: \.self) { reference in
+            GitReferenceRow(reference: reference, onSelect: onSelectGit)
+                .modifier(HighlightableRow(id: .git(reference), highlighted: highlighted))
         }
     }
 
@@ -147,6 +164,62 @@ private struct HighlightableRow: ViewModifier {
             .background(id == highlighted ? Color(.appFillSecondary) : .clear)
             .accessibilityAddTraits(id == highlighted ? .isSelected : [])
             .id(id)
+    }
+}
+
+private struct GitReferenceRow: View {
+    let reference: HermesGitReference
+    let onSelect: (HermesGitReference) -> Void
+
+    private var title: LocalizedStringKey {
+        switch reference {
+        case .unstaged: "Unstaged Diff"
+        case .staged: "Staged for Commit"
+        }
+    }
+
+    private var spokenLabel: Text {
+        switch reference {
+        case .unstaged: Text("@diff, Unstaged Diff of tracked files")
+        case .staged: Text(verbatim: "\(reference.rawValue), ") + Text(title)
+        }
+    }
+
+    var body: some View {
+        Button {
+            onSelect(reference)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plusminus")
+                    .font(.system(size: 16))
+                    .foregroundStyle(reference == .staged ? .green : .yellow)
+                    .frame(width: 20)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: reference.rawValue)
+                        .font(AppFont.mono(style: .subheadline, weight: .semibold))
+                        .foregroundStyle(.appPrimary)
+                        .lineLimit(1)
+
+                    Text(title)
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "plus")
+                    .font(AppFont.caption2(weight: .semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .foregroundStyle(.appTertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 5)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spokenLabel)
     }
 }
 

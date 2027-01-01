@@ -989,6 +989,40 @@ final class ComposerUndoTests: XCTestCase {
         XCTAssertEqual(performed, [])
     }
 
+    func testTheGitAccentLeavesTextTypingColorAndUndoAlone() throws {
+        let editor = ComposerChipTextView()
+        editor.chipSessions = HermesSessionReferenceCatalog(profile: "default")
+        editor.textColor = .appText
+        editor.text = "Review @staged"
+        let layout = try XCTUnwrap(editor.textLayoutManager)
+        func accented() -> [String] {
+            var tokens: [String] = []
+            layout.enumerateRenderingAttributes(from: layout.documentRange.location, reverse: false) { _, attributes, range in
+                if attributes[.foregroundColor] != nil {
+                    let start = layout.offset(from: layout.documentRange.location, to: range.location)
+                    let length = layout.offset(from: range.location, to: range.endLocation)
+                    tokens.append((editor.text as NSString).substring(with: NSRange(location: start, length: length)))
+                }
+                return true
+            }
+            return tokens
+        }
+
+        editor.refreshChipsIfNeeded()
+        editor.selectedRange = NSRange(location: 14, length: 0)
+        XCTAssertEqual(accented(), ["@staged"])
+        XCTAssertEqual(editor.textColor, .appText)
+        XCTAssertEqual(editor.typingAttributes[.foregroundColor] as? UIColor, .appText)
+
+        editor.insertText("x")
+        editor.refreshChipsIfNeeded()
+        XCTAssertEqual(accented(), [])
+        editor.undoManager?.undo()
+        editor.refreshChipsIfNeeded()
+        XCTAssertEqual(editor.sourceText, "Review @staged")
+        XCTAssertEqual(accented(), ["@staged"])
+    }
+
     func testArrowsAndReturnServeTheMentionListOnlyWhileItAsksAndNeverDuringComposition() throws {
         let editor = ComposerChipTextView()
         var performed: [String] = []

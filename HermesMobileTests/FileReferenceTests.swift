@@ -94,6 +94,18 @@ final class FileReferenceTests: XCTestCase {
         XCTAssertNotNil(WorkspaceFileMention(path: "diffs/notes.md"))
     }
 
+    func testPickedPathsNeverCarryAHostDirective() {
+        let paths = ["diff.txt", "staged/old.md", "./diff/new.md", "git:3", "notes-@diff.patch", "demo-@staged.md",
+                     "cafe\u{301}@diff.md", "copy-@file:a.txt", "me@diff.md", "icons/@diff.svg", "logo@2x.png", "diffs/notes.md"]
+        let reply = BotJSON.object(["items": .array(paths.map { .object(["text": .string($0)]) })])
+
+        XCTAssertEqual(BotFilePathSearch.matches(from: reply).map(\.path),
+                       ["./diff.txt", "./staged/old.md", "./diff/new.md", "./git:3",
+                        "me@diff.md", "icons/@diff.svg", "logo@2x.png", "diffs/notes.md"])
+        XCTAssertEqual(BotFilePathSearch.matches(from: reply, browsing: true).map(\.path), paths)
+        XCTAssertNil(WorkspaceFileMention(path: "notes-@diff.patch"))
+    }
+
     func testRejectsWebAndAmbiguousRelativeLinks() {
         XCTAssertNil(parse("https://example.com/Users/hermes/projects/app/a.swift"))
         XCTAssertNil(parse("mailto:hermes@example.com"))

@@ -300,18 +300,30 @@ enum ComposerChipTextLine {
         _ text: String,
         tokens: [ComposerChipToken],
         style: ComposerChipTextStyle,
-        marksFiles: Bool = false
+        marksFiles: Bool = false,
+        accentsGitReferences: Bool = false
     ) -> Text {
-        guard !tokens.isEmpty else { return Text(verbatim: text) }
+        let references = accentsGitReferences ? HermesReferenceSyntax.gitRanges(in: text) : []
+        guard !tokens.isEmpty || !references.isEmpty else { return Text(verbatim: text) }
 
         let string = text as NSString
+        func plain(_ range: NSRange) -> Text {
+            let part = string.substring(with: range)
+            let accented = references.filter { NSIntersectionRange($0, range) == $0 }
+            guard !accented.isEmpty else { return Text(verbatim: part) }
+            var styled = AttributedString(part)
+            for reference in accented {
+                let local = NSRange(location: reference.location - range.location, length: reference.length)
+                if let token = Range(local, in: styled) { styled[token].foregroundColor = Color(.appLink) }
+            }
+            return Text(styled)
+        }
         var line = Text(verbatim: "")
         var cursor = 0
 
         for token in tokens where token.range.location >= cursor {
             if token.range.location > cursor {
-                let plain = string.substring(with: NSRange(location: cursor, length: token.range.location - cursor))
-                line = line + Text(verbatim: plain)
+                line = line + plain(NSRange(location: cursor, length: token.range.location - cursor))
             }
 
             var label: Text
@@ -343,7 +355,7 @@ enum ComposerChipTextLine {
         }
 
         if cursor < string.length {
-            line = line + Text(verbatim: string.substring(from: cursor))
+            line = line + plain(NSRange(location: cursor, length: string.length - cursor))
         }
 
         return line

@@ -1423,6 +1423,48 @@ import SwiftUI
         ])
     }
 
+    func testGitReferencesNeedBothTheHostTokensAndARepositoryForTheSameFolder() async {
+        let chat = await openChat(profile: "work")
+        nonisolated(unsafe) var root: BotJSON = .string("/work")
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/fs/git-root", HermesGitHost.query(request, "path") == "/work/app",
+                  HermesGitHost.query(request, "profile") == "work" else { return nil }
+            return .json(200, .object(["root": root]))
+        }
+        chat.host.always("complete.path", .init(result: completions(["@diff": "git diff", "@staged": "staged diff"])))
+
+        chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("ssh")]))
+        let overSSH = await chat.turn.offersGitReferences()
+        XCTAssertFalse(overSSH)
+        chat.receive(event(2, "session.info", ["terminal_backend": .string("local")]))
+        let inRepository = await chat.turn.offersGitReferences()
+        XCTAssertTrue(inRepository)
+
+        chat.host.next("complete.path", .init(result: completions([:])))
+        let withoutTokens = await chat.turn.offersGitReferences()
+        XCTAssertFalse(withoutTokens)
+        HermesHostFixture.script { root = .null }
+        let outsideGit = await chat.turn.offersGitReferences()
+        XCTAssertFalse(outsideGit)
+
+        HermesHostFixture.script { root = .string("/work") }
+        await chat.model.checkGitReferences()
+        XCTAssertTrue(chat.model.offersGitReferences)
+
+        chat.turn.engine.disconnect(BotFailure.transport)
+        XCTAssertFalse(chat.model.canCheckGitReferences)
+        await chat.model.reconnectStreamIfNeeded()
+        await waitUntil("reattached") { chat.model.canCheckGitReferences }
+        await chat.model.checkGitReferences()
+        XCTAssertTrue(chat.model.offersGitReferences)
+
+        chat.host.next("complete.path", .init(result: completions(["@diff": "git diff", "@staged": "staged diff"]), before: [
+            event(3, "session.info", ["cwd": .string("/elsewhere")])
+        ]))
+        await chat.model.checkGitReferences()
+        XCTAssertFalse(chat.model.offersGitReferences)
+    }
+
     func testAPanelReplyThatLandsAfterTheFolderMovedIsDropped() async {
         let chat = await openChat()
         chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
