@@ -46,6 +46,31 @@ import XCTest
         XCTAssertTrue(chat.connection.attachedRuntimes.contains("fork-runtime"))
     }
 
+    func testAForkOvertakenByANewerChoiceNeitherOpensNorReportsItsFailure() async throws {
+        let chat = await openChat(pages: [0: twoToolTurns])
+        let reply = try XCTUnwrap(chat.model.messages.firstIndex { $0.rowID == 8 })
+        let context = try XCTUnwrap(chat.model.actionContext(for: chat.model.messages[reply], visibleIndex: reply))
+
+        for outcome in [BotSocketHost.Reply(result: branched("fork")), .init(error: 5008, message: "branch failed")] {
+            chat.host.always("session.branch", outcome)
+            chat.host.withhold("session.branch")
+            let asked = expectation(description: "Fork sent")
+            chat.host.expect(asked, onNext: "session.branch")
+            var isCurrent = true
+            let fork = Task { await chat.model.forkHermesSession(from: context, isCurrent: { isCurrent }) }
+            await fulfillment(of: [asked], timeout: 3)
+            isCurrent = false
+            chat.host.allow("session.branch")
+            chat.host.releaseWithheld("session.branch")
+            let opened = await fork.value
+            XCTAssertNil(opened)
+            XCTAssertNil(chat.model.messageActionErrorMessage)
+        }
+        XCTAssertEqual(chat.writes("session.branch").count, 2, "each fork reaches the host once")
+        _ = await chat.model.forkHermesSession(from: context)
+        XCTAssertEqual(chat.model.messageActionErrorMessage, "branch failed")
+    }
+
     func testForkInALongSessionReadsTheOlderPagesFirst() async throws {
         let chat = await openChat(pages: [0: (101...200).map(alternating), 100: (1...100).map(alternating), 200: []])
         chat.host.always("session.branch", .init(result: branched("fork")))

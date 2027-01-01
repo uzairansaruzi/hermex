@@ -455,6 +455,7 @@ struct ChatView: View {
     @State private var pendingNotificationOffer: NotificationOffer.Offer?
     @State private var isOnScreen = false
     @State private var replyChatOpening: Task<Void, Never>?
+    @State private var forkOpening: UUID?
     @State private var responseCompletionBackgroundTask: UIBackgroundTaskIdentifier = .invalid
     @State private var activeStreamStatusRefreshTask: Task<Void, Never>?
     @State private var appearanceTask: Task<Void, Never>?
@@ -882,6 +883,7 @@ struct ChatView: View {
         replyChatOpening = nil
         sessionReferenceOpen?.cancel()
         sessionReferenceOpen = nil
+        forkOpening = nil
     }
 
     private func openSessionReference(_ reference: HermesSessionReference) {
@@ -2643,7 +2645,7 @@ struct ChatView: View {
             onRegenerate: beginRegenerateResponse,
             onEdit: beginEditMessage,
             onFork: { context in
-                Task { await forkFromMessage(context) }
+                forkFromMessage(context)
             },
             onCopy: copyTranscriptMessage,
             newChatItem: newChatItem,
@@ -3726,16 +3728,25 @@ struct ChatView: View {
         }
     }
 
-    private func forkFromMessage(_ context: MessageActionContext) async {
+    private func forkFromMessage(_ context: MessageActionContext) {
         if isHermesSession {
             cancelSessionOpening()
-            if let branch = await viewModel.forkHermesSession(from: context), mayOpenHermesSession { pushedHermesSession = branch }
+            let opening = UUID()
+            forkOpening = opening
+            Task {
+                let branch = await viewModel.forkHermesSession(from: context, isCurrent: {
+                    forkOpening == opening && mayOpenHermesSession
+                })
+                if let branch { pushedHermesSession = branch }
+            }
             return
         }
-        let session = await viewModel.forkFromMessage(context, modelContext: modelContext)
+        Task {
+            let session = await viewModel.forkFromMessage(context, modelContext: modelContext)
 
-        if let session {
-            pushedSession = session
+            if let session {
+                pushedSession = session
+            }
         }
     }
 

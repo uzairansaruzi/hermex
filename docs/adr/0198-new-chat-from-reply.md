@@ -46,6 +46,6 @@ Lives in: `HermesMobile/Features/Chat/ChatViewModel.swift`
 
 ## Let the latest choice open a chat
 
-New Chat from Reply and a tapped session reference both wait for the host and then open a chat in the same place. Starting either one, or a fork, cancels the other's wait. `openReplyChat` checks again just before it saves the quote, because a chat opened meanwhile cancels the wait only once its transition ends. A finished fork opens only if no other chat has and its source is still on screen; otherwise it waits in Sessions (#2164, #2169).
+New Chat from Reply and a tapped session reference both wait for the host and then open a chat in the same place. Starting either one, or a fork, cancels the other's wait. `openReplyChat` checks again just before it saves the quote, because a chat opened meanwhile cancels the wait only once its transition ends. The host still finishes a fork already sent, but once another choice, leaving the chat, a prompt page change or backgrounding has overtaken it, it neither opens nor reports a failure; a finished one waits in Sessions (#2164, #2169).
 
 Lives in: `HermesMobile/Features/Chat/ChatView.swift`, `HermesMobile/Features/Chat/ChatViewModel.swift`

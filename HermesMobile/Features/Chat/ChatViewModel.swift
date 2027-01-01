@@ -5550,7 +5550,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         }
     }
 
-    func forkHermesSession(from context: MessageActionContext) async -> HermesSessionChat? {
+    func forkHermesSession(from context: MessageActionContext, isCurrent: () -> Bool = { true }) async -> HermesSessionChat? {
         guard let hermesTurn else { return nil }
         guard !isViewingCachedData else {
             messageActionErrorMessage = String(localized: "Reconnect to the server to fork a conversation.")
@@ -5568,9 +5568,10 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         messageActionErrorMessage = nil
         defer { isForkingMessage = false }
         do {
-            return hermesBranchChat(try await hermesTurn.branch(through: rowID, name: nil), on: hermesTurn)
+            let branch = hermesBranchChat(try await hermesTurn.branch(through: rowID, name: nil), on: hermesTurn)
+            return isCurrent() ? branch : nil
         } catch {
-            messageActionErrorMessage = hermesBranchFailure(error)
+            if isCurrent() { messageActionErrorMessage = hermesBranchFailure(error) }
             return nil
         }
     }
