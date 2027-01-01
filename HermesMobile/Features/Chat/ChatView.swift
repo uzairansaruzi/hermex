@@ -436,7 +436,8 @@ struct ChatView: View {
     @State private var showsChatSettings = false
     @Environment(\.sidebarFind) private var sidebarFind
     private var chatFind: ChatFind { continuity.find }
-    private var browsingPrompts: Bool { chatFind.isPromptList && sidebarFind !== chatFind && !chatFind.isReading }
+    private var findHidesTranscript: Bool { chatFind.isPresented && sidebarFind !== chatFind && !chatFind.isReading }
+    private var browsingPrompts: Bool { chatFind.isPromptList && findHidesTranscript }
     @State private var pinnedNoticeStackHeight: CGFloat = 0
     @State private var hostNoticeHeight: CGFloat = 0
     @State private var composerIsFocused = false
@@ -1108,7 +1109,7 @@ struct ChatView: View {
         .toolbar(removing: viewModel.hermesBotChat == nil ? nil : .title)
         .modifier(ChatNavigationBackground())
         .accessibilityIdentifier("chat-detail:\(viewModel.displayTitle)")
-        .pushPresence(viewModel.pushPresence)
+        .pushPresence(viewModel.pushPresence, read: findHidesTranscript ? nil : viewModel.pushReadMark)
     }
 
     private var chatLifecycle: some View {

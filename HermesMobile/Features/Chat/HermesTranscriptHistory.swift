@@ -30,6 +30,11 @@ struct HermesTranscriptHistory: Equatable {
         return rows + page.dropFirst()
     }
 
+    func rowsAfterNewest(in page: [BotJSON]) -> [BotJSON]? {
+        guard let newest = rows.last.flatMap(Self.id), let index = page.lastIndex(where: { Self.id($0) == newest }) else { return nil }
+        return Array(page[(index + 1)...])
+    }
+
     mutating func mergeNewest(_ fresh: [BotJSON], reachedStart: Bool) {
         isPartial = !reachedStart && fresh.count < HermesREST.transcriptPageSize
         var seen = Set<Int>()
@@ -532,6 +537,23 @@ enum HermesTranscriptProjection {
             }
         }
         return ids
+    }
+
+    static func finishedCallIDs(_ rows: [BotJSON]) -> Set<String> {
+        var finished: Set<String> = []
+        for row in rows {
+            switch row["role"].text {
+            case "assistant":
+                for call in row["tool_calls"].list ?? [] {
+                    if let id = call["id"].text ?? call["call_id"].text { finished.remove(id) }
+                }
+            case "tool":
+                if let id = row["tool_call_id"].text, !id.isEmpty { finished.insert(id) }
+            default:
+                continue
+            }
+        }
+        return finished
     }
 
     static func unansweredCalls(_ rows: [BotJSON], since startedAt: Double?) -> [ToolCall] {

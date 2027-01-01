@@ -645,6 +645,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     var pushPresence: PushPresence.Viewer? {
         (hermesSessionLink?.key ?? sessionID).map { PushPresence.Viewer(server: server, sessionID: $0) }
     }
+    var pushReadMark: PushReadMark? { isViewingCachedData || promptJump?.page != nil ? nil : hermesTurn?.readMark }
     let client: APIClient
     private let streamCoordinator: ChatStreamCoordinator
     private let turn: any ChatTurnCoordinating

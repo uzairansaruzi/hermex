@@ -143,7 +143,7 @@ struct WebuiPushDestination: Hashable {
     }
 }
 
-@MainActor final class PushPresence {
+@MainActor @Observable final class PushPresence {
     static let shared = PushPresence(appLock: .shared)
 
     private let appLock: AppLock
@@ -159,14 +159,18 @@ struct WebuiPushDestination: Hashable {
 
     static let attentionKinds: Set<String> = ["approval", "clarify", "input", "turn_error"]
 
-    private var entry: (owner: UUID, viewer: Viewer)?
-    var viewer: Viewer? { appLock.isLocked ? nil : entry?.viewer }
+    private var entries: [(owner: UUID, viewer: Viewer?)] = []
+    private var shown: (owner: UUID, viewer: Viewer?)? { appLock.isLocked ? nil : entries.last }
+    var viewer: Viewer? { shown?.viewer }
 
-    func enter(_ viewer: Viewer, owner: UUID) { entry = (owner, viewer) }
+    func isShowing(_ owner: UUID) -> Bool { shown?.owner == owner }
 
-    func leave(owner: UUID) {
-        if entry?.owner == owner { entry = nil }
+    func enter(_ viewer: Viewer?, owner: UUID) {
+        if let index = entries.firstIndex(where: { $0.owner == owner }) { entries[index].viewer = viewer }
+        else { entries.append((owner, viewer)) }
     }
+
+    func leave(owner: UUID) { entries.removeAll { $0.owner == owner } }
 
     static func presentation(
         userInfo: [AnyHashable: Any], viewer: Viewer?, pairings: [URL: PushPairing]
@@ -187,33 +191,51 @@ struct WebuiPushDestination: Hashable {
 }
 
 extension View {
-    func pushPresence(_ viewer: PushPresence.Viewer?) -> some View {
-        modifier(PushPresenceModifier(viewer: viewer))
+    func coversPushPresence() -> some View { modifier(PushPresenceCover()) }
+
+    func pushPresence(_ viewer: PushPresence.Viewer?, read: PushReadMark?) -> some View {
+        modifier(PushPresenceModifier(viewer: viewer, read: read))
+    }
+}
+
+private struct PushPresenceCover: ViewModifier {
+    @State private var owner = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { PushPresence.shared.enter(nil, owner: owner) }
+            .onDisappear { PushPresence.shared.leave(owner: owner) }
     }
 }
 
 private struct PushPresenceModifier: ViewModifier {
     let viewer: PushPresence.Viewer?
+    let read: PushReadMark?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var owner = UUID()
     @State private var isVisible = false
+    @State private var cover = ChatCover()
+
+    private var seen: PushReadMark? {
+        scenePhase == .active && PushPresence.shared.isShowing(owner) ? read : nil
+    }
 
     func body(content: Content) -> some View {
         content
+            .background { ChatCoverProbe(cover: cover).accessibilityHidden(true) }
             .onAppear {
                 isVisible = true
-                record(viewer)
+                PushPresence.shared.enter(viewer, owner: owner)
             }
             .onDisappear {
                 isVisible = false
                 PushPresence.shared.leave(owner: owner)
             }
             .onChange(of: viewer) {
-                if isVisible { record(viewer) }
+                if isVisible { PushPresence.shared.enter(viewer, owner: owner) }
             }
-    }
-
-    private func record(_ viewer: PushPresence.Viewer?) {
-        if let viewer { PushPresence.shared.enter(viewer, owner: owner) }
-        else { PushPresence.shared.leave(owner: owner) }
+            .onChange(of: seen) {
+                if let seen, !cover.isCovered { DeliveredPushAlerts.shared.clearReplies(seen) }
+            }
     }
 }
