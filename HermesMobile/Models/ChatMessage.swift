@@ -134,6 +134,25 @@ struct ChatMessage: Decodable, Equatable, Identifiable {
         Self.strippedSteerText(from: content) ?? content ?? ""
     }
 
+    var sentPromptText: String? {
+        guard role == "user", [nil, Self.steerDisplayKind, "skill_invocation"].contains(displayKind) else { return nil }
+        return Self.sentPromptText(in: Self.strippedSteerText(from: content) ?? content ?? "")
+    }
+
+    static func sentPromptText(in content: String) -> String {
+        BotMentions.displayText(MessageAttachment.hermesReferences(in: content).text)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func isSentPrompt(_ prompt: String) -> Bool {
+        sentPromptText == Self.sentPromptText(in: prompt)
+            && Self.referencedPaths(in: attachmentSource ?? content ?? "") == Self.referencedPaths(in: prompt)
+    }
+
+    static func referencedPaths(in content: String) -> [String] {
+        MessageAttachment.hermesReferences(in: content).attachments.compactMap(\.path)
+    }
+
     static func strippedSteerText(from content: String?) -> String? {
         guard let content else { return nil }
         let lines = content

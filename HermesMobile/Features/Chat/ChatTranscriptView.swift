@@ -73,6 +73,7 @@ struct ChatTranscriptView: View {
     var activityProgress: TranscriptActivityProgress?
     let isCompacting: Bool
     let requestWithdrawal: BotRequestWithdrawal?
+    var followUpOffers: ChatFollowUpOffers?
     let showsScrollToBottomButton: Bool
     let shouldFollowLatestMessage: Bool
     let isDisclosureSettling: Bool
@@ -231,6 +232,17 @@ struct ChatTranscriptView: View {
         min(transcriptBottomInsetHeight, Self.workingRowHeight + transcriptSpacing)
     }
 
+    private static func isEditingText(at point: CGPoint) -> Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+        return windows.contains { window in
+            guard let touched = window.hitTest(point, with: nil) else { return false }
+            return sequence(first: touched, next: \.superview).contains { view in
+                guard let field = view as? UITextView else { return false }
+                return field.isEditable && field.isFirstResponder
+            }
+        }
+    }
+
     private var transcriptScrollView: some View {
         ScrollViewReader { proxy in
             GeometryReader { viewport in
@@ -259,7 +271,8 @@ struct ChatTranscriptView: View {
                     .onDisappear(perform: detachOutputPage)
                     .task(id: pageSelection) { await revealPageOutput(proxy: proxy) }
                     .simultaneousGesture(
-                        TapGesture().onEnded {
+                        SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+                            guard !Self.isEditingText(at: tap.location) else { return }
                             onDismissKeyboard()
                         }
                     )
@@ -595,7 +608,11 @@ struct ChatTranscriptView: View {
             workingRow
             turnOutcome
             if let requestWithdrawal {
-                BotRequestWithdrawalNote(withdrawal: requestWithdrawal)
+                BotRequestWithdrawalNote(withdrawal: requestWithdrawal,
+                                         onAskAgain: followUpOffers.flatMap { offers in
+                                             offers.asksAgain ? { offers.model.askForNewApproval() } : nil
+                                         })
+                    .disabled(followUpOffers?.isPaused == true)
             }
             turnChangesCard
             inlineCommitButton
@@ -647,6 +664,7 @@ struct ChatTranscriptView: View {
         .id(transcriptContentID)
         .environment(\.revealedToolRenderID, pageSelection?.toolRenderID ?? completedResponseRenderID)
         .environment(\.transcriptDisclosures, reader.disclosures)
+        .environment(\.followUpOffers, followUpOffers)
         .coordinateSpace(.named(Self.contentCoordinateSpace))
         .background {
             ChatScrollObserver(
@@ -1482,6 +1500,7 @@ private struct ChatWaitingSendRow: View {
 }
 
 private struct ChatTranscriptMessageRow: View {
+    @Environment(\.composerTakesQuotes) private var composerTakesQuotes
     @AppStorage(ChatTranscriptDisplaySettings.showsAssistantTurnTimestampsKey) private var showsTimestamps = ChatTranscriptDisplaySettings.defaultShowsTimestamps
 
     let message: ChatMessage
@@ -1537,6 +1556,7 @@ private struct ChatTranscriptMessageRow: View {
                             }
                             .buttonStyle(.chatTactile(.icon))
                             .foregroundStyle(.appSecondary)
+                            .disabled(!composerTakesQuotes)
                         }
                     }
                 }

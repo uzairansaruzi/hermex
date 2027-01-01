@@ -385,6 +385,30 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             renderedActivityAnchorIDs: renderedActivityAnchorIDs
         )
         recomputeCompressionReferenceCard()
+        updateMissedQuestions()
+    }
+    private var missedQuestions: MissedQuestions?
+    @ObservationIgnored private var newestClarifyID: String?
+    @ObservationIgnored private var promptsBeforeNewestClarify: Set<String> = []
+    private func updateMissedQuestions() {
+        guard hermesTurn != nil else { return }
+        let live = ToolCallGroup.live(anchorMessageID: toolCallAnchorMessageID, toolCalls: liveToolCalls)
+        let newest = MissedQuestions.newestCall(completed: completedToolCallGroups, live: live)?.id
+        if newest != newestClarifyID {
+            newestClarifyID = newest
+            promptsBeforeNewestClarify = Set(messages.filter { $0.sentPromptText != nil }.compactMap(\.messageId))
+        }
+        let latest = MissedQuestions(
+            completed: completedToolCallGroups, live: live, messages: messages, messageOffset: messagesOffset,
+            promptsBeforeLiveCall: promptsBeforeNewestClarify
+        )
+        if latest != missedQuestions { missedQuestions = latest }
+        if case .question(let question)? = followUp?.target, let saved = latest?.saved(question),
+           followUp?.liveCallMark.map({ prompts(after: $0.lastRowID, excluding: nil) == $0.laterPrompts }) != false {
+            followUp?.target = .question(saved)
+            followUp?.liveCallMark = nil
+        }
+        updateNewApprovalOffer()
     }
     private(set) var compressionReferenceCard: CompressionReferenceCard?
     @ObservationIgnored private var compressionAnchorMetadata: CompressionAnchorMetadata?
@@ -422,6 +446,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     private(set) var liveToolCalls: [ToolCall] = [] {
         didSet {
             if liveToolCalls.isEmpty { liveActivitySegments.removeAll { $0.kind == .tools } }
+            if oldValue.filter(ClarifyResult.isClarify) != liveToolCalls.filter(ClarifyResult.isClarify) { updateMissedQuestions() }
         }
     }
     private(set) var liveReasoningText = "" {
@@ -820,6 +845,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         self.listenAudioPlayerFactory = listenAudioPlayerFactory
         displayTitle = Self.displayTitle(from: session.title)
         turn.attach(delegate: self)
+        hermesTurn?.requests.withdrawalDidChange = { [weak self] in self?.approvalWithdrawalDidChange() }
         self.pendingActionCoordinator.delegate = self
         self.attachmentCoordinator.delegate = self
         hermesTurn?.slashCommands.onSkills = { [weak self] in self?.applySkillSlashSuggestions($0) }
@@ -3128,14 +3154,16 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         to hermes: HermesChatTurnCoordinator,
         shown: String? = nil,
         waitingOwner: Int? = nil,
-        delivering: Int? = nil
+        delivering: Int? = nil,
+        sendsStagedFiles: Bool = true,
+        mayDispatch: @escaping (_ promptID: String) -> Bool = { _ in true }
     ) async -> ChatSendOutcome {
         guard delivering != nil || !isHoldingWaitingSend else {
             sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
             return .kept
         }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let files = mode.startsTurn && shown == nil && delivering == nil ? attachmentCoordinator.pendingAttachments : []
+        let files = mode.startsTurn && shown == nil && delivering == nil && sendsStagedFiles ? attachmentCoordinator.pendingAttachments : []
         guard !text.isEmpty || !files.isEmpty, !stagedFilesAreSending else { return .kept }
         sendErrorMessage = nil
         promptJump?.backToLatest()
@@ -3184,7 +3212,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
                 submissionMarkOwner = promptID
                 try await drafts.flush()
             } stillCurrent: { [weak self] in
-                guard !superseded() else { throw BotFailure.stale }
+                guard !superseded(), mayDispatch(promptID) else { throw BotFailure.stale }
                 guard let delivering else { return }
                 guard self?.waitingSendGoes(delivering) == true else { throw BotFailure.stale }
             }
@@ -3426,6 +3454,200 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         case .interrupt: mode = activeStreamID == nil ? .send : .redirect
         }
         return await submitHermesPrompt(draft, mode: mode, to: hermes) == .started ? .executed(message: nil) : .notDelivered
+    }
+
+    private(set) var followUp: ChatFollowUp? {
+        didSet { if followUp == nil, oldValue != nil { followUpClosedAt = .now } }
+    }
+    @ObservationIgnored private var followUpClosedAt: ContinuousClock.Instant?
+    private var lostFollowUpSend: ChatFollowUp.LostSend?
+    @ObservationIgnored private var expiredApproval: ChatFollowUp.Target?
+    private var promptsAfterExpiredApproval: [String]?
+
+    var mayBeSecondTapOnFollowUp: Bool {
+        followUpClosedAt.map { ContinuousClock.now - $0 < .milliseconds(600) } ?? false
+    }
+
+    private func approvalWithdrawalDidChange() {
+        expiredApproval = hermesRequests.flatMap { requests in
+            requests.withdrawal?.allowsAskingAgain == true
+                ? .approval(requestsSeen: requests.approvalsSeen, after: promptMark) : nil
+        }
+        updateNewApprovalOffer()
+    }
+
+    private func updateNewApprovalOffer() {
+        var latest: [String]?
+        if case .approval(_, let mark)? = expiredApproval { latest = sentPrompts(after: mark.lastRowID, excluding: nil) }
+        if latest != promptsAfterExpiredApproval { promptsAfterExpiredApproval = latest }
+    }
+
+    var offersNewApproval: Bool {
+        guard let promptsAfterExpiredApproval, case .approval(let requestsSeen, let mark)? = expiredApproval,
+              hermesRequests?.approvalsSeen == requestsSeen else { return false }
+        return promptsAfterExpiredApproval + queuedPromptTexts == mark.laterPrompts
+    }
+
+    var requestWithdrawal: BotRequestWithdrawal? {
+        guard let withdrawal = hermesRequests?.withdrawal else { return nil }
+        return withdrawal.allowsAskingAgain && !offersNewApproval ? nil : withdrawal
+    }
+
+    private var queuedPromptTexts: [String] { hermesTurn?.queuedPrompts.map { ChatMessage.sentPromptText(in: $0.text) } ?? [] }
+
+    var openMissedQuestions: [MissedQuestions.Question] {
+        guard let hermesTurn, let missedQuestions else { return [] }
+        return missedQuestions.open(queued: hermesTurn.queuedPrompts.map(\.text))
+    }
+
+    var followUpWaitsForResponse: Bool { activeStreamID != nil || hermesTurn?.startsPromptAtOnce == false }
+
+    func beginFollowUp(_ next: ChatFollowUp) {
+        guard hermesTurn != nil, followUp == nil else { return }
+        followUp = next
+        if case .question(let question) = next.target, question.batch.isLive { followUp?.liveCallMark = promptMark }
+    }
+
+    func askForNewApproval() {
+        guard let expiredApproval, isOpen(expiredApproval, excluding: nil) else { return }
+        beginFollowUp(ChatFollowUp(askingAgainFor: expiredApproval))
+    }
+
+    func editFollowUp(_ id: UUID, text: String) {
+        guard followUp?.id == id, followUp?.text != text else { return }
+        followUp?.text = text
+    }
+
+    func endFollowUp(_ id: UUID) {
+        guard followUp?.id == id, followUp?.isSending == false else { return }
+        if let lostFollowUpSend, wasDelivered(lostFollowUpSend) { self.lostFollowUpSend = nil }
+        followUp = nil
+    }
+
+    func sendFollowUp(_ id: UUID) async -> Bool {
+        guard let hermesTurn, let sent = followUp, sent.id == id, !sent.isSending, sent.text.nonEmpty != nil else { return false }
+        guard !isViewingCachedData, !isHermesReconnecting else {
+            sendErrorMessage = String(localized: "Reconnect to the server to send a message.")
+            return false
+        }
+        guard !isClearingConversation else {
+            sendErrorMessage = String(localized: "Wait for the conversation to finish clearing.")
+            return false
+        }
+        guard !sent.isFromReplacedChat else {
+            sendErrorMessage = Self.notSentToReplacedChat
+            return false
+        }
+        guard !followUpWaitsForResponse else {
+            sendErrorMessage = String(localized: "Hermes is working")
+            return false
+        }
+        followUp?.isSending = true
+        let read: HermesChatTurnCoordinator.TurnMark
+        do {
+            read = try await readCurrentHistory(for: sent, on: hermesTurn)
+        } catch {
+            guard followUp?.id == id else { return false }
+            followUp?.isSending = false
+            sendErrorMessage = (error as? HermesSessionFenceRefusal)?.localizedDescription
+                ?? String(localized: "Reconnect to the server to send a message.")
+            return false
+        }
+        let expired = String(localized: "This request was already answered or has expired.")
+        guard followUp?.id == id else { return false }
+        guard mayStillSend(id, excluding: nil) else {
+            followUp?.isSending = false
+            sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
+            return false
+        }
+        let attempt = lostSendMark(for: sent)
+        var wasStillOpen = true, readIsCurrent = true
+        let accepted = await submitHermesPrompt(
+            sent.text, mode: .send, to: hermesTurn, sendsStagedFiles: false,
+            mayDispatch: { [weak self] promptID in
+                readIsCurrent = hermesTurn.turnMark == read
+                wasStillOpen = self?.mayStillSend(id, excluding: promptID) == true
+                return wasStillOpen && readIsCurrent
+            }
+        ) == .started
+        if !accepted, isHermesSubmissionUncertain { lostFollowUpSend = attempt }
+        guard followUp?.id == id else { return accepted }
+        followUp?.isSending = false
+        if accepted {
+            if followUp?.text == sent.text { followUp = nil }
+        } else if !readIsCurrent {
+            sendErrorMessage = HermesSessionFenceRefusal.changed.localizedDescription
+        } else if !wasStillOpen {
+            sendErrorMessage = followUpWaitsForResponse ? String(localized: "Hermes is working") : expired
+        }
+        return accepted
+    }
+
+    private func readCurrentHistory(
+        for sent: ChatFollowUp, on hermesTurn: HermesChatTurnCoordinator
+    ) async throws -> HermesChatTurnCoordinator.TurnMark {
+        let read = try await hermesTurn.refreshSettledHistory()
+        guard let lost = lostFollowUpSend else { return read }
+        let isDelivered = wasDelivered(lost)
+        lostFollowUpSend = nil
+        if isDelivered, let followUp, followUp.id == sent.id, lost.followUpID == sent.id,
+           followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text { self.followUp = nil }
+        return read
+    }
+
+    private func mayStillSend(_ id: UUID, excluding promptID: String?) -> Bool {
+        guard let followUp, followUp.id == id, !followUp.isFromReplacedChat, !followUpWaitsForResponse,
+              hermesTurn?.hasHistoryFailure == false else { return false }
+        if let mark = followUp.liveCallMark, prompts(after: mark.lastRowID, excluding: promptID) != mark.laterPrompts { return false }
+        return isOpen(followUp.target, excluding: promptID)
+    }
+
+    private func isOpen(_ target: ChatFollowUp.Target, excluding promptID: String?) -> Bool {
+        switch target {
+        case .question(let question):
+            missedQuestions?.isOpen(question, queued: hermesTurn?.queuedPrompts.map(\.text) ?? [], excluding: promptID) == true
+        case .approval(let requestsSeen, let mark):
+            hermesRequests?.approvalsSeen == requestsSeen
+                && prompts(after: mark.lastRowID, excluding: promptID) == mark.laterPrompts
+        }
+    }
+
+    private var lastRowID: Int { messages.compactMap(\.rowID).max() ?? 0 }
+
+    private var promptMark: ChatFollowUp.PromptMark {
+        ChatFollowUp.PromptMark(lastRowID: lastRowID, laterPrompts: prompts(after: lastRowID, excluding: nil))
+    }
+
+    private func prompts(after rowID: Int, excluding promptID: String?) -> [String] {
+        sentPrompts(after: rowID, excluding: promptID) + queuedPromptTexts
+    }
+
+    private func sentPrompts(after rowID: Int, excluding promptID: String?) -> [String] {
+        messages.filter { ($0.rowID ?? .max) > rowID && (promptID == nil || $0.messageId != promptID) }.compactMap(\.sentPromptText)
+    }
+
+    private func lostSendMark(for sent: ChatFollowUp) -> ChatFollowUp.LostSend {
+        let text = sent.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ChatFollowUp.LostSend(
+            followUpID: sent.id,
+            text: text,
+            lastRowID: lastRowID,
+            unsavedCopies: messages.count { $0.rowID == nil && $0.isSentPrompt(text) },
+            queuedIDs: Set(hermesTurn?.queuedPrompts.map(\.id) ?? [])
+        )
+    }
+
+    var deliveredFollowUpID: UUID? {
+        guard let followUp, !followUp.isSending, let lost = lostFollowUpSend, lost.followUpID == followUp.id,
+              followUp.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text else { return nil }
+        return wasDelivered(lost) ? followUp.id : nil
+    }
+
+    private func wasDelivered(_ lost: ChatFollowUp.LostSend) -> Bool {
+        let saved = messages.reversed().prefix { ($0.rowID ?? .max) > lost.lastRowID }
+            .count { $0.rowID != nil && $0.isSentPrompt(lost.text) }
+        let isQueued = hermesTurn?.queuedPrompts.contains { !lost.queuedIDs.contains($0.id) && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == lost.text } == true
+        return saved > lost.unsavedCopies || isQueued
     }
 
     @discardableResult
@@ -7956,6 +8178,9 @@ extension ChatViewModel {
 
     func hermesBotChatWasReplaced() {
         stopListening()
+        followUp?.isFromReplacedChat = true
+        expiredApproval = nil
+        lostFollowUpSend = nil
         messages = []
         promptCacheWarmUntil = nil
         hasOlderMessages = false
@@ -8846,7 +9071,9 @@ private extension ToolCall {
             isError: payload.isError ?? isError,
             isCompleted: true,
             startedAt: startedAt,
-            imagePath: payload.imagePath ?? imagePath
+            imagePath: payload.imagePath ?? imagePath,
+            savedCallID: savedCallID,
+            rowID: rowID
         )
     }
 }

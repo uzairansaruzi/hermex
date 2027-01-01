@@ -415,7 +415,7 @@ struct ChatView: View {
     }()
 
     private func rememberRestingComposerHeight(_ height: CGFloat, isResting: Bool) {
-        guard isResting, draftMessage.isEmpty, viewModel.pendingAttachments.isEmpty, !showsNewChatControls,
+        guard isResting, viewModel.followUp == nil, draftMessage.isEmpty, viewModel.pendingAttachments.isEmpty, !showsNewChatControls,
               height != ChatView.restingComposerHeight else { return }
         ChatView.restingComposerHeight = height
         UserDefaults.standard.set(Double(height), forKey: ChatView.restingComposerHeightKey)
@@ -561,10 +561,60 @@ struct ChatView: View {
         isReconcilingAttachmentDraft || viewModel.stagedFilesAreSending
     }
 
+    private var composerText: Binding<String> {
+        guard let followUp = viewModel.followUp else { return $draftMessage }
+        return Binding(
+            get: { viewModel.followUp?.id == followUp.id ? viewModel.followUp?.text ?? "" : "" },
+            set: { viewModel.editFollowUp(followUp.id, text: $0) }
+        )
+    }
+
+    private var composerFollowUp: ComposerFollowUp? {
+        guard let followUp = viewModel.followUp else { return nil }
+        return ComposerFollowUp(
+            id: followUp.id,
+            title: followUp.title,
+            isSending: followUp.isSending,
+            waitsForResponse: viewModel.followUpWaitsForResponse,
+            onCancel: { endFollowUp(followUp.id) }
+        )
+    }
+
+    private var followUpOffers: ChatFollowUpOffers? {
+        guard isHermesSession, viewModel.followUp == nil, !session.isSessionReadOnly else { return nil }
+        return ChatFollowUpOffers(questions: viewModel.openMissedQuestions, asksAgain: viewModel.offersNewApproval,
+                                  isPaused: composerHidesStop, model: viewModel)
+    }
+
+    private func followUpBegan() {
+        dismissKeyboard()
+        viewModel.clearComposerErrors(keepingAttachmentFailure: true)
+        viewModel.clearSteerFailure()
+        AppHaptics.play(.selection)
+    }
+
+    private func endFollowUp(_ id: UUID) {
+        guard viewModel.followUp?.id == id else { return }
+        viewModel.clearComposerErrors(keepingAttachmentFailure: true)
+        viewModel.clearSteerFailure()
+        viewModel.endFollowUp(id)
+    }
+
+    private func sendFollowUp(_ id: UUID) async {
+        prepareTranscriptForExplicitSend()
+        guard await viewModel.sendFollowUp(id) else { return }
+        AppHaptics.play(.light)
+        if dismissKeyboardAfterSend, isOnScreen { composerIsFocused = false }
+        onConversationStarted()
+        offerNotificationsIfNeeded()
+    }
+
     private var messageComposer: some View {
-        MessageComposerView(
-            draftMessage: $draftMessage,
-            quotes: persistedQuotesBinding,
+        let followUp = composerFollowUp
+        return MessageComposerView(
+            followUp: followUp,
+            draftMessage: composerText,
+            quotes: followUp == nil ? persistedQuotesBinding : .constant([]),
             isFocused: Binding(
                 get: { composerIsFocused },
                 set: { value in
@@ -574,12 +624,12 @@ struct ChatView: View {
             ),
             isSending: viewModel.isStartingChat || viewModel.isSendingVoiceNote || attachmentSendInProgress
                 || viewModel.isUndoingExchange || viewModel.hermesRequests?.answeringRequestID != nil
-                || viewModel.isCachedCopyProvisional,
+                || viewModel.isCachedCopyProvisional || followUp?.isSending == true,
             isCompressingSession: viewModel.isCompressingSession,
             isWaitingForStream: viewModel.activeStreamID != nil,
             isCancellingStream: viewModel.isCancellingStream,
             access: ChatComposerAccess(session: session, isViewingCachedData: viewModel.composerIsOffline,
-                                       offersWaitingSend: viewModel.offersWaitingSend,
+                                       offersWaitingSend: followUp == nil && viewModel.offersWaitingSend,
                                        hasWaitingSend: viewModel.waitingSend != nil),
             errorMessage: viewModel.sendErrorMessage,
             errorFixPrompt: viewModel.sendErrorRuntimeStale?.fixPrompt,
@@ -612,7 +662,7 @@ struct ChatView: View {
             showsReasoningControl: viewModel.showsReasoningEffortControl,
             isUpdatingConfiguration: viewModel.isUpdatingComposerConfiguration
                 || viewModel.hermesSettings?.controls.isApplying == true || viewModel.pendingHermesFolder != nil,
-            pendingAttachments: viewModel.pendingAttachments,
+            pendingAttachments: followUp == nil ? viewModel.pendingAttachments : [],
             attachmentTransfer: viewModel.attachmentTransfer,
             sendingAttachmentIDs: viewModel.sendingAttachmentIDs,
             isUploadingAttachment: viewModel.isUploadingAttachment || isRestoringDraftAttachments,
@@ -631,19 +681,20 @@ struct ChatView: View {
             checkGitReferences: viewModel.canCheckGitReferences ? { await viewModel.checkGitReferences() } : nil,
             filePathSearch: viewModel.filePathSearch,
             uploadAttachmentErrorMessage: viewModel.uploadAttachmentErrorMessage,
-            steerFailure: viewModel.steerFailureMessage.map { message in
+            steerFailure: followUp != nil ? nil : viewModel.steerFailureMessage.map { message in
                 ComposerRetryableStatus(message: message) {
-                    Task { await sendDraftMessage(behavior: .steer) }
+                    Task { await sendDraftMessage(behavior: .steer, followUpID: nil) }
                 }
             },
             streamingSendBehavior: streamingSendBehavior,
             onSend: { behavior in
-                Task { await sendDraftMessage(behavior: behavior) }
+                Task { await sendDraftMessage(behavior: behavior, followUpID: followUp?.id) }
             },
             onSendVoiceNote: { data, filename in
                 Task { await sendVoiceNote(audioData: data, filename: filename) }
             },
             onCancel: {
+                guard !viewModel.mayBeSecondTapOnFollowUp else { return }
                 Task { await cancelStream() }
             },
             onSelectModel: { option in
@@ -726,10 +777,10 @@ struct ChatView: View {
             },
             onDraftEdit: { text in
                 viewModel.clearComposerErrors(keepingAttachmentFailure: true)
-                persistDraftEdit(text)
+                if followUp == nil { persistDraftEdit(text) } else { viewModel.clearSteerFailure() }
             },
             recallLastSentText: { viewModel.lastSentText },
-            onPasteLargeText: isHermesSession ? { text in
+            onPasteLargeText: isHermesSession && followUp == nil ? { text in
                 viewModel.stagePastedText(text)
             } : nil,
             onOpenFileReference: { path in
@@ -780,6 +831,12 @@ struct ChatView: View {
             hermesLiveTranscriber: hermesLiveTranscriber,
             editorPosition: didHydrateDraft ? continuity.editorPosition(for: viewID) : nil
         )
+        .onChange(of: viewModel.followUp?.id) { _, id in
+            if id != nil { followUpBegan() }
+        }
+        .onChange(of: composerHidesStop ? nil : viewModel.deliveredFollowUpID) { _, id in
+            if let id { endFollowUp(id) }
+        }
         .environment(\.layoutDirection, chatLayoutDirection)
         .background(
             NavigationAppearanceCompletionObserver(action: handleInitialAppearanceCompletion)
@@ -1661,16 +1718,23 @@ struct ChatView: View {
 
     private var fileMentionHook: ((WorkspaceFileMention) -> Void)? {
         guard viewModel.offersFilePathSearch, !session.isSessionReadOnly,
-              !viewModel.isViewingCachedData, let scope = workspaceFiles?.scope else { return nil }
+              !viewModel.isViewingCachedData, viewModel.followUp?.isSending != true, let scope = workspaceFiles?.scope else { return nil }
         let workspace = viewModel.hermesWorkspace
         let key = draftKey
+        let followUpID = viewModel.followUp?.id
         return { mention in
             guard draftKey == key, !AppLock.shared.isLocked, workspaceFiles?.scope == scope,
                   viewModel.hermesWorkspace == workspace, viewModel.offersFilePathSearch,
-                  !viewModel.isViewingCachedData, !session.isSessionReadOnly else { return }
+                  !viewModel.isViewingCachedData, !session.isSessionReadOnly,
+                  viewModel.followUp?.id == followUpID, viewModel.followUp?.isSending != true else { return }
             viewModel.recordFileChipReference(mention.path)
-            draftMessage = mention.appending(to: draftMessage)
-            persistDraftEdit(draftMessage)
+            if let followUp = viewModel.followUp {
+                viewModel.clearSteerFailure()
+                viewModel.editFollowUp(followUp.id, text: mention.appending(to: followUp.text))
+            } else {
+                draftMessage = mention.appending(to: draftMessage)
+                persistDraftEdit(draftMessage)
+            }
             shouldRestoreComposerFocusAfterPreview = true
             showsChatFiles = false
             openedFileReference = nil
@@ -1678,8 +1742,9 @@ struct ChatView: View {
     }
 
     private var reviewCommentHook: ((String) -> Void)? {
-        guard !session.isSessionReadOnly else { return nil }
+        guard !session.isSessionReadOnly, viewModel.followUp == nil else { return nil }
         return { markdown in
+            guard viewModel.followUp == nil else { return }
             draftMessage = ReviewCommentComposer.appending(markdown, to: draftMessage)
             persistDraftEdit(draftMessage)
         }
@@ -1913,7 +1978,7 @@ struct ChatView: View {
 
     private var composerOffersStop: Bool {
         guard requestInsetID != nil, !session.isSessionReadOnly, !composerHidesStop else { return false }
-        return viewModel.activeStreamID != nil && draftQuotes.isEmpty
+        return viewModel.activeStreamID != nil && viewModel.followUp == nil && draftQuotes.isEmpty
             && draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && (!isHermesSession || viewModel.pendingAttachments.isEmpty)
     }
@@ -2179,6 +2244,7 @@ struct ChatView: View {
     private var showsHostNotice: Bool { viewModel.hermesHostNotices?.shown != nil }
 
     private var shownTextOrigin: ImportedTextOrigin? {
+        guard viewModel.followUp == nil else { return nil }
         if let removed = textBeforeHiddenRemoval { return removed.origin }
         guard let textOrigin, !draftMessage.isEmpty else { return nil }
         return textOrigin
@@ -2199,14 +2265,14 @@ struct ChatView: View {
                 textBeforeHiddenRemoval = (before, origin)
             },
             undoRemoval: {
-                guard let before = textBeforeHiddenRemoval else { return }
+                guard viewModel.followUp == nil, let before = textBeforeHiddenRemoval else { return }
                 persistDraftEdit(before.text)
                 draftMessage = before.text
                 textOrigin = before.origin
                 draftStore.setTextOrigin(before.origin, for: draftKey)
             },
             waiting: waitingShortcut,
-            dismiss: dismissShortcutNotice
+            dismiss: { if shownTextOrigin != nil { dismissShortcutNotice() } }
         )
     }
 
@@ -2587,7 +2653,8 @@ struct ChatView: View {
             workingRowStartedAt: live == nil ? nil : workingRowStartedAt,
             activityProgress: live == nil ? nil : activityProgress,
             isCompacting: live?.isCompacting == true,
-            requestWithdrawal: live?.hermesRequests?.withdrawal,
+            requestWithdrawal: live?.requestWithdrawal,
+            followUpOffers: live == nil ? nil : followUpOffers,
             showsScrollToBottomButton: live != nil && showsScrollToBottomButton,
             shouldFollowLatestMessage: live != nil && shouldFollowLatestMessage,
             isDisclosureSettling: isDisclosureSettling,
@@ -2751,6 +2818,7 @@ struct ChatView: View {
         .transcriptLinks(perform: handleTranscriptLink)
         .environment(\.chatWorkspaceRoot, transcriptWorkspaceRoot)
         .environment(\.resolvesBareMediaPaths, isHermesSession)
+        .environment(\.composerTakesQuotes, viewModel.followUp == nil)
         .environment(\.previewsHermesDocuments, isHermesSession)
         .environment(\.toolCallImageContext, toolCallImageContext)
         .transcriptHTMLReports(loadKey: viewModel.attachmentLoadKey, load: isHermesSession ? { [viewModel] reference in
@@ -3180,10 +3248,15 @@ struct ChatView: View {
         )
     }
 
-    private func sendDraftMessage(behavior: StreamingSendBehavior?) async {
+    private func sendDraftMessage(behavior: StreamingSendBehavior?, followUpID: UUID?) async {
+        guard viewModel.followUp?.id == followUpID, followUpID != nil || !viewModel.mayBeSecondTapOnFollowUp else { return }
         chatFind.close()
         guard !attachmentSendInProgress, !viewModel.isUploadingAttachment else { return }
         viewModel.clearSteerFailure()
+        if let followUpID {
+            await sendFollowUp(followUpID)
+            return
+        }
         let submittedContent = ComposerDraftContent(text: draftMessage, quotes: draftQuotes)
         let submittedDraft = submittedContent.text
         let outboundMessage = ComposerQuoteMessageFormatter.message(
@@ -3702,7 +3775,7 @@ struct ChatView: View {
     }
 
     private func addSelectedPassageToDraft(_ passage: String) {
-        guard !passage.isEmpty else { return }
+        guard !passage.isEmpty, viewModel.followUp == nil else { return }
         persistedQuotesBinding.wrappedValue = draftQuotes + [ComposerQuote(text: passage)]
         chatFind.close()
         requestComposerFocusIfPossible(replacingSearch: true)

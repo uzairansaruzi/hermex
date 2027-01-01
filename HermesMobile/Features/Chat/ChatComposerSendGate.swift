@@ -62,9 +62,10 @@ enum ChatComposerSendBlock: Equatable {
     case compressingSession
     case uploadingAttachment
     case updatingConfiguration
+    case responding
 
     init?(isWaitingForConnection: Bool = false, isOffline: Bool, isSending: Bool, isCompressingSession: Bool,
-          isUploadingAttachment: Bool, isUpdatingConfiguration: Bool) {
+          isUploadingAttachment: Bool, isUpdatingConfiguration: Bool, isResponding: Bool = false) {
         if isWaitingForConnection {
             self = .waitingForConnection
         } else if isOffline {
@@ -77,6 +78,8 @@ enum ChatComposerSendBlock: Equatable {
             self = .uploadingAttachment
         } else if isUpdatingConfiguration {
             self = .updatingConfiguration
+        } else if isResponding {
+            self = .responding
         } else {
             return nil
         }
@@ -90,6 +93,7 @@ enum ChatComposerSendBlock: Equatable {
         case .compressingSession: String(localized: "Compressing context...")
         case .uploadingAttachment: String(localized: "Uploading attachment...")
         case .updatingConfiguration: String(localized: "Updating composer settings...")
+        case .responding: String(localized: "Hermes is working")
         }
     }
 }

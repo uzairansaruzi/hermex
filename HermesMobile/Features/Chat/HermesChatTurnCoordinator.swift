@@ -123,7 +123,7 @@ struct HermesLostTurn: Equatable {
     var queueHeld: Bool { queueHold == true }
     private var holdsQueue: Bool { queueHold != nil }
     @ObservationIgnored private var queuedImages: [String: [MessageAttachment]] = [:]
-    @ObservationIgnored private var hiddenQueuedAdmissions: [String] = []
+    private var hiddenQueuedAdmissions: [String] = []
     let requests: HermesChatRequests
     let hostNotices: HermesHostNotices
     let sideTasks: HermesChatSideTasks
@@ -136,7 +136,7 @@ struct HermesLostTurn: Equatable {
 
     @ObservationIgnored private var turnStartedAt: Double?
     @ObservationIgnored private var hostTurnStartedAt: Double?
-    @ObservationIgnored private var hostRunning = false
+    private var hostRunning = false
     @ObservationIgnored private var infoTitle: String?
     private(set) var cwd: String?
     private(set) var terminalBackend: String?
@@ -303,6 +303,11 @@ struct HermesLostTurn: Equatable {
 
     var queuedPrompts: [HermesQueuedPrompt] {
         pendingPrompts.filter { $0.id != runningAdmission && !isSubmitting($0) }
+    }
+
+    var startsPromptAtOnce: Bool {
+        activeStreamID == nil && !hostRunning && !isCompacting && !queueHeld && lostTurn == nil
+            && queuedPrompts.isEmpty && hiddenQueuedAdmissions.isEmpty
     }
 
     private func isSubmitting(_ prompt: HermesQueuedPrompt) -> Bool {
@@ -1789,6 +1794,27 @@ struct HermesLostTurn: Equatable {
 
     var hasHistoryFailure: Bool { historyFailure != nil }
 
+    struct TurnMark: Equatable {
+        let connection: Int
+        let turns: Int
+    }
+
+    var turnMark: TurnMark { TurnMark(connection: engine.generation, turns: turnsStarted) }
+
+    func refreshSettledHistory() async throws -> TurnMark {
+        await activate()
+        guard engine.connectionState == .connected, isIdle else { throw BotFailure.transport }
+        let read = turnMark
+        await readNewestRows(attempt: read.connection)
+        try engine.check(read.connection)
+        if let historyFailure { throw historyFailure }
+        guard isIdle, turnMark == read else { throw HermesSessionFenceRefusal.changed }
+        let transcript = historyTranscript()
+        guard !transcript.messages.isEmpty else { throw BotFailure.stale }
+        delegate?.hermesReplaceTranscript(transcript)
+        return read
+    }
+
     private func reportHistoryFailure(_ error: Error) {
         delegate?.hermesHistoryDidFail(error, message: BotConnectionAdvice.message(for: error, address: engine.connection.address))
     }
@@ -2100,9 +2126,9 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
     }
 
     func conversationDidReplay(_ reply: BotJSON, frames: [BotJSON]) {
-        requests.didReplay(reply, frames: frames)
-        defer { requests.willReadSnapshot() }
         let lostFrames = engine.replayWasReset || needsRebuild
+        requests.didReplay(reply, frames: frames, appliesFrames: !lostFrames)
+        defer { requests.willReadSnapshot() }
         sideTasks.didReplay(frames, lostFrames: lostFrames)
         if lostFrames { activity.dropNotice() }
         guard !lostFrames else {
@@ -2165,12 +2191,16 @@ extension HermesChatTurnCoordinator: HermesConversationOwner {
             sideTasks.receive(frame)
             hostNotices.receive(frame, live: true)
             endDeferredPick(on: frame)
+            requests.didLoseFrames()
             return rebuildAfterGap()
         }
         apply(frame, live: true)
     }
 
-    func conversationDidLoseFrames() { rebuildAfterGap() }
+    func conversationDidLoseFrames() {
+        requests.didLoseFrames()
+        rebuildAfterGap()
+    }
 
     private func endDeferredPick(on frame: BotJSON) {
         switch frame["type"].text {

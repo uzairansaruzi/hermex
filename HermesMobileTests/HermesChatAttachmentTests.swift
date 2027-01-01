@@ -1,3 +1,4 @@
+import os
 import XCTest
 import UIKit
 @testable import HermesMobile
@@ -355,6 +356,396 @@ import UIKit
         XCTAssertTrue(chat.model.isHermesSubmissionUncertain, "a reopened mark holds Send")
         await chat.model.reconnectStreamIfNeeded()
         XCTAssertFalse(chat.model.isHermesSubmissionUncertain)
+    }
+
+    func testAMissedAnswerGoesOnceAndLeavesTheStagedDraftAlone() async throws {
+        let chat = await openChat(history: missedQuestions)
+        await chat.model.uploadAttachment(data: Data("notes".utf8), filename: "notes.txt")
+        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which region for @diff?", "Which color?"])
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        XCTAssertEqual(region.choices, ["Frankfurt", "Oregon"])
+
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+        XCTAssertEqual(chat.writes("prompt.submit"), [], "preparing sends nothing")
+        async let first = chat.model.sendFollowUp(followUp.id)
+        async let second = chat.model.sendFollowUp(followUp.id)
+        let accepted = await [first, second]
+        XCTAssertEqual(accepted.filter { $0 }.count, 1)
+
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+        let text = try XCTUnwrap(chat.writes("prompt.submit").first?["text"]?.text)
+        XCTAssertTrue(text.contains("Frankfurt"))
+        XCTAssertFalse(text.contains("@diff"), "the host would expand it into the message")
+        XCTAssertEqual(chat.writes("file.attach"), [])
+        XCTAssertEqual(chat.model.pendingAttachments.map(\.name), ["notes.txt"])
+        XCTAssertNil(chat.model.followUp)
+        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
+
+        chat.model.beginFollowUp(ChatFollowUp(answering: region, choice: "Oregon"))
+        let stale = try XCTUnwrap(chat.model.followUp)
+        let late = await chat.model.sendFollowUp(followUp.id)
+        let answered = await chat.model.sendFollowUp(stale.id)
+        XCTAssertFalse(late)
+        XCTAssertFalse(answered, "the question already has an answer")
+        XCTAssertEqual(chat.model.followUp?.text, stale.text)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+    }
+
+    func testAMissedAnswerWithALostAcknowledgmentClosesOnceHistoryShowsIt() async throws {
+        for isEdited in [false, true] {
+            let chat = await openChat(history: missedQuestions)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
+            let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+            let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+            chat.model.beginFollowUp(followUp)
+            let accepted = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertFalse(accepted)
+            XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+            XCTAssertNil(chat.model.deliveredFollowUpID)
+            XCTAssertEqual(chat.model.openMissedQuestions.count, 2)
+
+            _ = HermesHostFixture.configuration { request in
+                request.url?.path == "/api/sessions/tip/messages" ? .json(500, .object([:])) : nil
+            }
+            chat.turn.engine.suspend()
+            await chat.turn.activate()
+            XCTAssertEqual(chat.model.openMissedQuestions.count, 2, "the old history still shows the question as open")
+            let resent = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertFalse(resent)
+            XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+            XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+
+            serveHistory(missedQuestions + [historyRow(5, "user", followUp.text)])
+            if isEdited { chat.model.editFollowUp(followUp.id, text: "\(followUp.text) Thanks") }
+            let retried = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertFalse(retried)
+            XCTAssertEqual(chat.model.followUp?.text, isEdited ? "\(followUp.text) Thanks" : nil, "the host already has the first text")
+            XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
+            XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+        }
+    }
+
+    func testAMissedAnswerWaitsForTheRunningResponse() async throws {
+        let chat = await openChat(history: missedQuestions)
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        chat.receive(event(1, "message.start"))
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+        let early = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(early)
+        XCTAssertEqual(chat.writes("prompt.submit") + chat.writes("session.steer"), [])
+        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+
+        chat.receive(event(2, "message.complete", ["status": .string("complete")]))
+        chat.receive(event(3, "session.info", ["running": .bool(false)]))
+        chat.receive(event(4, "status.update", ["kind": .string("compressing")]))
+        let compressing = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(compressing, "the host queues prompts while it compresses")
+        chat.receive(event(5, "status.update", ["kind": .string("status"), "text": .string("ready")]))
+        chat.receive(event(6, "session.info", ["running": .bool(true)]))
+        let busy = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(busy, "the host can be busy without a message stream")
+        XCTAssertEqual(chat.writes("prompt.submit"), [])
+        chat.receive(event(7, "session.info", ["running": .bool(false)]))
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+    }
+
+    func testAnAnswerFromAnotherDeviceIsFoundBeforeSending() async throws {
+        let chat = await openChat(history: missedQuestions)
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+
+        _ = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/sessions/tip/messages" ? .json(500, .object([:])) : nil
+        }
+        let unread = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(unread)
+        serveHistory(missedQuestions + [historyRow(5, "user", followUp.text)])
+        let repeated = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(repeated)
+        XCTAssertEqual(chat.writes("prompt.submit"), [])
+        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+    }
+
+    func testATurnThatRunsWhileSendingRefusesThatTap() async throws {
+        let messages = "/api/sessions/tip/messages", git = "/api/git/review/rev-parse"
+        let sameAnswer = "For “Which region for @ diff?”, use Frankfurt.", otherAnswer = "For “Which color?”, use blue."
+        for (path, answer, staysOpen) in [(messages, sameAnswer, false), (git, sameAnswer, false), (git, otherAnswer, true)] {
+            let chat = await openChat(history: missedQuestions)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+            chat.receive(event(1, "session.info", ["cwd": .string("/work/app"), "terminal_backend": .string("local")]))
+            let followUp = ChatFollowUp(answering: try XCTUnwrap(chat.model.openMissedQuestions.first), choice: "Frankfurt")
+            chat.model.beginFollowUp(followUp)
+
+            let edited = "\(followUp.text) And"
+            let before = missedQuestions, after = missedQuestions + [historyRow(5, "user", answer), historyRow(6, "assistant", "Done.")]
+            let turn = [event(2, "message.start"), event(3, "message.complete", ["status": .string("complete")]),
+                        event(4, "session.info", ["running": .bool(false)])]
+            let isAnswered = OSAllocatedUnfairLock(initialState: false)
+            _ = HermesHostFixture.configuration { request in
+                let wasAnswered = isAnswered.withLock { answered in
+                    defer { if request.url?.path == path { answered = true } }
+                    return answered
+                }
+                if request.url?.path == path, !wasAnswered {
+                    DispatchQueue.main.sync {
+                        MainActor.assumeIsolated {
+                            chat.model.editFollowUp(followUp.id, text: edited)
+                            turn.forEach { chat.receive($0) }
+                        }
+                    }
+                }
+                return request.url?.path == messages
+                    ? .json(200, .object(["messages": .array(wasAnswered ? after : before)]))
+                    : HermesGitHost.repositoryReply(request, root: "/work/app")
+            }
+            let accepted = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertFalse(accepted, path)
+            XCTAssertTrue(isAnswered.withLock { $0 }, path)
+            XCTAssertEqual(chat.writes("prompt.submit"), [], path)
+            XCTAssertEqual(chat.model.followUp?.text, edited, path)
+
+            let again = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertEqual(again, staysOpen, path)
+            XCTAssertEqual(chat.writes("prompt.submit").map { $0["text"]?.text }, staysOpen ? [edited] : [], path)
+        }
+    }
+
+    func testAnotherFileIsNotProofOfDelivery() async throws {
+        for (file, isDelivered) in [("two.txt", false), ("one.txt", true)] {
+            let chat = await openChat(history: missedQuestions)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
+            let followUp = ChatFollowUp(answering: try XCTUnwrap(chat.model.openMissedQuestions.first), choice: "Frankfurt")
+            chat.model.beginFollowUp(followUp)
+            chat.model.editFollowUp(followUp.id, text: "@file:one.txt")
+            _ = await chat.model.sendFollowUp(followUp.id)
+            serveHistory(missedQuestions + [historyRow(5, "user", "@file:\(file)")])
+            chat.turn.engine.suspend()
+            await chat.turn.activate()
+            let resent = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertFalse(resent, file)
+            XCTAssertEqual(chat.model.followUp?.text, isDelivered ? nil : "@file:one.txt", file)
+            XCTAssertEqual(chat.writes("prompt.submit").count, 1, file)
+        }
+    }
+
+    func testALateDeliveryNeverClosesALaterAnswerWithTheSameWords() async throws {
+        let chat = await openChat(history: missedQuestions)
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("something new")])))
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let first = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(first)
+        _ = await chat.model.sendFollowUp(first.id)
+        chat.model.endFollowUp(first.id)
+        let second = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(second)
+
+        serveHistory(missedQuestions + [historyRow(5, "user", first.text)])
+        chat.turn.engine.suspend()
+        await chat.turn.activate()
+        XCTAssertNil(chat.model.deliveredFollowUpID)
+        let resent = await chat.model.sendFollowUp(second.id)
+        XCTAssertFalse(resent)
+        XCTAssertEqual(chat.model.followUp?.text, second.text)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 1)
+    }
+
+    func testASteerBeforeALiveQuestionDoesNotAnswerIt() async throws {
+        let chat = await openChat()
+        chat.host.always("session.steer", .init(result: .object(["status": .string("queued")])))
+        chat.receive(event(1, "message.start"))
+        chat.receive(event(2, "message.delta", ["text": .string("Working")]))
+        _ = await chat.model.submitStreamingMessage("Use the staging host", behavior: .steer)
+        XCTAssertEqual(chat.model.messages.last?.sentPromptText, "Use the staging host")
+        chat.receive(event(3, "tool.start", ["tool_id": .string("call_1"), "name": .string("clarify")]))
+        chat.receive(event(4, "tool.complete", ["tool_id": .string("call_1"), "name": .string("clarify"),
+                                                "result": .string(missedQuestionsResult)]))
+        XCTAssertEqual(chat.model.openMissedQuestions.count, 2)
+    }
+
+    func testAPreparedAnswerOnlyGoesToTheBatchItWasPreparedFor() async throws {
+        for (savedCallIDs, firstRow, isSent) in [(["call_1"], 1, true), (["call_1", "call_2"], 1, false),
+                                                 (["call_1", "call_1"], 1, false), (["call_1"], 20, false)] {
+            let chat = await openChat(history: [historyRow(1, "user", "Deploy it")])
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+            chat.receive(event(1, "message.start"))
+            chat.receive(event(2, "tool.start", ["tool_id": .string("call_1"), "name": .string("clarify")]))
+            chat.receive(event(3, "tool.complete", ["tool_id": .string("call_1"), "name": .string("clarify"),
+                                                    "result": .string(missedQuestionsResult)]))
+            let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+            let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+            chat.model.beginFollowUp(followUp)
+
+            let saved = [historyRow(firstRow, "user", "Deploy it")] + savedCallIDs.enumerated().flatMap { index, callID in
+                missedBatch(callID, firstRow: firstRow + 1 + index * 3)
+            }
+            serveHistory(saved)
+            chat.turn.engine.suspend()
+            await chat.turn.activate()
+            XCTAssertEqual(chat.model.openMissedQuestions.first?.text, region.text)
+            let accepted = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertEqual(accepted, isSent, "\(savedCallIDs) from row \(firstRow)")
+            XCTAssertEqual(chat.writes("prompt.submit").count, isSent ? 1 : 0)
+            XCTAssertEqual(chat.model.followUp?.text, isSent ? nil : followUp.text)
+        }
+    }
+
+    func testAskingAgainClosesWhenTheSamePromptIsSentAgain() async throws {
+        let first = [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")]
+        let chat = await openChat(history: first)
+        chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+            "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+        ])]))
+        chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+        chat.model.askForNewApproval()
+        let followUp = try XCTUnwrap(chat.model.followUp)
+
+        serveHistory(first + [historyRow(3, "user", "Deploy it"), historyRow(4, "assistant", "Deployed.")])
+        chat.turn.engine.suspend()
+        await chat.turn.activate()
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit"), [])
+        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+        XCTAssertFalse(chat.model.offersNewApproval, "another prompt moved the chat on")
+    }
+
+    func testAskingAgainSurvivesItsOwnPromptBeingSaved() async throws {
+        let chat = await openChat()
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        let prompt = "Review this\n\n@file:README.md"
+        _ = await chat.model.submitStreamingMessage(prompt, behavior: .queue)
+        chat.receive(event(1, "message.start"))
+        chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+            "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+        ])]))
+        chat.receive(event(2, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+        chat.model.askForNewApproval()
+        let followUp = try XCTUnwrap(chat.model.followUp)
+        serveHistory([historyRow(1, "user", prompt), historyRow(2, "assistant", "Skipped.")])
+        chat.receive(event(3, "message.complete", ["status": .string("complete")]))
+        chat.receive(event(4, "session.info", ["running": .bool(false)]))
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit").count, 2)
+    }
+
+    func testAskingAgainAfterALostAcknowledgmentNeedsNoNewerApproval() async throws {
+        let newer = event(2, "request.cancel", ["id": .string("srq-a2"), "method": .string("approval"), "reason": .string("resolved")])
+        for missed in [[], [newer]] {
+            let chat = await openChat(history: [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")])
+            chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+                "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+            ])]))
+            chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+            chat.model.askForNewApproval()
+            let followUp = try XCTUnwrap(chat.model.followUp)
+            chat.host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 1 + missed.count, events: missed)))
+            chat.host.next("prompt.submit", .init(result: .object(["status": .string("something new")])))
+            _ = await chat.model.sendFollowUp(followUp.id)
+            await chat.turn.activate()
+            XCTAssertEqual(chat.turn.engine.connectionState, .connected)
+            chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+            let accepted = await chat.model.sendFollowUp(followUp.id)
+            XCTAssertEqual(accepted, missed.isEmpty)
+            XCTAssertEqual(chat.writes("prompt.submit").count, missed.isEmpty ? 2 : 1)
+        }
+    }
+
+    func testAskAgainIsStillOfferedAfterBackgroundingUnlessANewerApprovalWasMissed() async throws {
+        let newer = event(2, "request.cancel", ["id": .string("srq-a2"), "method": .string("approval"), "reason": .string("resolved")])
+        for missed in [[], [newer]] {
+            let chat = await openChat(history: [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")])
+            chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+                "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+            ])]))
+            chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+            chat.host.always("session.events.since", .init(result: BotFixtureWire.replay(latest: 1 + missed.count, events: missed)))
+            chat.model.suspendStreamForBackground()
+            await chat.model.reconnectStreamIfNeeded()
+            XCTAssertEqual(chat.turn.engine.connectionState, .connected)
+            XCTAssertEqual(chat.model.requestWithdrawal?.allowsAskingAgain, missed.isEmpty ? true : nil)
+            chat.model.askForNewApproval()
+            XCTAssertEqual(chat.model.followUp != nil, missed.isEmpty)
+        }
+    }
+
+    func testAskingAgainClosesWhenANewerApprovalWasSettledUnseen() async throws {
+        let chat = await openChat(history: [historyRow(1, "user", "Deploy it"), historyRow(2, "assistant", "Waiting.")])
+        chat.receive(.object(["jsonrpc": .string("2.0"), "id": .string("srq-a1"), "method": .string("approval"), "params": .object([
+            "session_id": .string("runtime"), "request_id": .string("q-1"), "command": .string("deploy"), "description": .string("Deploy")
+        ])]))
+        chat.receive(event(1, "request.cancel", ["id": .string("srq-a1"), "method": .string("approval"), "reason": .string("timeout")]))
+        chat.model.askForNewApproval()
+        let followUp = try XCTUnwrap(chat.model.followUp)
+        chat.receive(event(2, "request.cancel", ["id": .string("srq-a2"), "method": .string("approval"), "reason": .string("resolved")]))
+        XCTAssertFalse(chat.model.offersNewApproval)
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit"), [])
+    }
+
+    func testAFollowUpNeverReachesTheBotChatThatReplacedItsOwn() async throws {
+        let chat = await openChat(history: missedQuestions)
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+        chat.model.hermesBotChatWasReplaced()
+        serveHistory(missedQuestions)
+        chat.turn.engine.suspend()
+        await chat.turn.activate()
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(chat.writes("prompt.submit"), [])
+        XCTAssertEqual(chat.model.followUp?.text, followUp.text)
+    }
+
+    func testAnAnswerRetiresAQuestionThatEndsTheSavedHistory() async throws {
+        let chat = await openChat(history: Array(missedQuestions.dropLast()))
+        chat.host.always("prompt.submit", .init(result: .object(["status": .string("streaming")])))
+        let region = try XCTUnwrap(chat.model.openMissedQuestions.first)
+        let followUp = ChatFollowUp(answering: region, choice: "Frankfurt")
+        chat.model.beginFollowUp(followUp)
+        let accepted = await chat.model.sendFollowUp(followUp.id)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(chat.model.openMissedQuestions.map(\.text), ["Which color?"])
+    }
+
+    private func serveHistory(_ rows: [BotJSON]) {
+        _ = HermesHostFixture.configuration { request in
+            request.url?.path == "/api/sessions/tip/messages" ? .json(200, .object(["messages": .array(rows)])) : nil
+        }
+    }
+
+    private var missedQuestions: [BotJSON] {
+        [historyRow(1, "user", "Deploy it")] + missedBatch("call_1", firstRow: 2)
+    }
+
+    private let missedQuestionsResult = #"{"responses":[{"question":"Database?","choices_offered":null,"status":"answered","user_response":"Postgres"},{"question":"Branch?","choices_offered":null,"status":"skipped","user_response":null},{"question":"Which region for @diff?","choices_offered":["Frankfurt","Oregon"],"status":"unanswered","user_response":null},{"question":"Which color?","choices_offered":null,"status":"unanswered","user_response":null}],"outcome":"timed_out"}"#
+
+    private func missedBatch(_ callID: String, firstRow: Int) -> [BotJSON] {
+        [
+            historyRow(firstRow, "assistant", "", ["tool_calls": .array([.object([
+                "id": .string(callID), "type": .string("function"),
+                "function": .object(["name": .string("clarify"), "arguments": .string("{}")])
+            ])])]),
+            historyRow(firstRow + 1, "tool", missedQuestionsResult,
+                       ["tool_call_id": .string(callID), "tool_name": .string("clarify")]),
+            historyRow(firstRow + 2, "assistant", "I carried on.")
+        ]
+    }
+
+    private func historyRow(_ id: Int, _ role: String, _ content: String, _ extra: [String: BotJSON] = [:]) -> BotJSON {
+        .object([
+            "id": .number(Double(id)), "session_id": .string("tip"), "role": .string(role), "content": .string(content),
+            "timestamp": .number(1_790_000_000 + Double(id)), "active": .number(1), "compacted": .number(0)
+        ].merging(extra) { $1 })
     }
 
     func testQueueCannotResubmitUploadedFilesWhileAwaitingAcknowledgment() async throws {
