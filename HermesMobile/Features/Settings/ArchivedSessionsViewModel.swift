@@ -216,6 +216,7 @@ final class ArchivedSessionsViewModel {
               bulkChangingKeys.insert(key).inserted else { return .unchanged }
         defer { bulkChangingKeys.remove(key) }
         guard let hermes, let wire else { return .failed(hermesFailure(BotFailure.transport), endsRun: true) }
+        if isLoadingMore { dropReads() }
         let read = pagesRead
         do {
             try await wire.updateSession(.archived(archived), key: key, profile: item.profile, validateDispatch: permit.validate)
