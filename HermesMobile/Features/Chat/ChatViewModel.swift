@@ -1828,6 +1828,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
     }
 
     var hermesTurnBase: GitTurnBase? { hermesTurn?.latestTurnBase }
+    var hermesTranscriber: ComposerTranscriber? { hermesTurn?.transcriber }
+    var hermesLiveTranscriber: ComposerLiveTranscriber? { hermesTurn?.liveTranscriber }
 
     var hermesWorkspaceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles() }
     var hermesReferenceFiles: HermesWorkspaceFileClient? { hermesTurn?.workspaceFiles(forLocalReference: true) }

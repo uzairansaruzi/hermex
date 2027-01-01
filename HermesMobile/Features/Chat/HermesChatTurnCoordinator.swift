@@ -265,6 +265,14 @@ struct HermesLostTurn: Equatable {
                   writeBotAvatar: BotLiveActivity.writeAvatar, pushAlerts: .shared)
     }
 
+    var transcriber: ComposerTranscriber? {
+        (engine.wire as? BotClient).map { HermesTranscription.transcriber(on: $0.http, profile: engine.target.profile) }
+    }
+
+    var liveTranscriber: ComposerLiveTranscriber? {
+        (engine.wire as? BotClient).map { HermesTranscription.liveTranscriber(on: $0.http, profile: engine.target.profile) }
+    }
+
     private(set) var screenUse: BotScreenUse?
 
     var botProfile: BotProfile? {

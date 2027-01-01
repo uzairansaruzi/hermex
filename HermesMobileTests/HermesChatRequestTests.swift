@@ -523,6 +523,46 @@ import XCTest
         XCTAssertNil(chat.requests.onScreen)
     }
 
+    func testAReconnectKeepsThePromptsOriginalDeadlineAndItsDraft() async throws {
+        let opened = Date.now.timeIntervalSince1970 - 40
+        let live: [String: BotJSON] = [
+            "kind": .string("clarify"), "prompt_id": .string("p1"), "execution_generation": .number(1),
+            "question": .string("Which check should I run?"), "choices": .array([.string("Lint")]), "multi_select": .bool(false),
+            "timeout_s": .number(90), "created_at": .number(opened), "deadline_at": .number(opened + 90)
+        ]
+        let chat = await openChat(canonical: [])
+        defer { chat.model.suspendStreamForBackground() }
+        chat.receive(.object(["type": .string("clarify.request"), "session_id": .string("tip"), "seq": .number(1),
+                              "payload": .object(live)]))
+        XCTAssertEqual(chat.requests.deadline(for: "p1")?.endsAt, Date(timeIntervalSince1970: opened + 90))
+        chat.requests.questionDraft.typed[""] = "Unit tests"
+
+        chat.model.suspendStreamForBackground()
+        XCTAssertNil(chat.requests.onScreen)
+        var snapshot = live
+        snapshot["remaining_s"] = .number(50)
+        chat.host.always("session.resume", .init(result: canonicalResume(prompts: [.object(snapshot)])))
+        chat.host.always("session.events.since", .init(result: replay(runtime: "tip", latest: 1)))
+        await chat.model.reconnectStreamIfNeeded()
+        XCTAssertEqual(chat.requests.deadline(for: "p1")?.endsAt, Date(timeIntervalSince1970: opened + 90))
+        XCTAssertEqual(chat.requests.questionDraft.typed[""], "Unit tests")
+
+        var durationOnly = live
+        durationOnly["created_at"] = nil; durationOnly["deadline_at"] = nil
+        chat.receive(.object(["type": .string("clarify.request"), "session_id": .string("tip"), "seq": .number(2),
+                              "payload": .object(durationOnly)]))
+        XCTAssertNil(chat.requests.deadline(for: "p1"), "a duration alone never says when the host stops waiting")
+        XCTAssertNotNil(chat.requests.onScreen)
+
+        let shared = await openChat(openRequests: [
+            request("clarify", id: "p1", live, runtime: "another"),
+            request("clarify", id: "p1", ["question": .string("Which mailbox?")])
+        ])
+        defer { shared.model.suspendStreamForBackground() }
+        XCTAssertEqual(shared.requests.onScreen?.requestID, "p1")
+        XCTAssertNil(shared.requests.deadline(for: "p1"), "another chat's prompt never lends its deadline")
+    }
+
     func testVaultPromptsAreAnsweredWithTheirValueAndSkippedEmpty() async throws {
         let chat = await openChat()
         chat.host.always("request.answer", .init(result: .object(["status": .string("ok")])))
@@ -1174,18 +1214,21 @@ import XCTest
         addTeardownBlock { BotQuestionDrafts.shared.forgetAll() }
         let host = BotSocketHost()
         let runtime = prompts == nil ? runtime : "tip"
-        var snapshot = resume(runtime: runtime, openRequests: openRequests, info: info, pendingConnection: pendingConnection)
-        if let prompts, var fields = snapshot.fields {
-            fields["session_key"] = nil
-            fields["stored_session_id"] = .string("tip"); fields["replay_epoch"] = .string("epoch")
-            fields["execution_generation"] = .number(1); fields["prompts"] = .array(prompts)
-            snapshot = .object(fields)
-        }
+        let attached = resume(runtime: runtime, openRequests: openRequests, info: info, pendingConnection: pendingConnection)
+        let snapshot = prompts.map { canonicalResume(attached, prompts: $0) } ?? attached
         host.always("session.resume", .init(result: snapshot))
         host.always("session.events.since", .init(result: replay(runtime: runtime, openRequests: openRequests)))
         let client = BotClient(http: host.connection(connection, rpcDeadline: rpcDeadline, canonical: prompts != nil))
         let (turn, model) = await open(conversation(client))
         return Chat(model: model, turn: turn, host: host, client: client)
+    }
+
+    private func canonicalResume(_ attached: BotJSON? = nil, prompts: [BotJSON]) -> BotJSON {
+        var fields = (attached ?? resume(runtime: "tip")).fields ?? [:]
+        fields["session_key"] = nil
+        fields["stored_session_id"] = .string("tip"); fields["replay_epoch"] = .string("epoch")
+        fields["execution_generation"] = .number(1); fields["prompts"] = .array(prompts)
+        return .object(fields)
     }
 
     private func action(_ chat: Chat, file: StaticString = #filePath, line: UInt = #line) throws -> HermesAnswerAction {

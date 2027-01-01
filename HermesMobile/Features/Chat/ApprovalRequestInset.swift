@@ -119,6 +119,7 @@ struct ApprovalTargetDetails: View {
 struct ApprovalRequestCard: View {
     let content: ApprovalRequestContent
     var identity: String? = nil
+    var deadline: BotPromptDeadline? = nil
     let isResponding: Bool
     let errorMessage: String?
     let onChoice: (ApprovalChoice) -> Void
@@ -160,9 +161,7 @@ struct ApprovalRequestCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(content.target?.title ?? content.review?.title ?? String(localized: "Approval required"))
                     .font(AppFont.headline())
-                if let identity {
-                    Text(identity).font(AppFont.caption()).foregroundStyle(.appSecondary)
-                }
+                HermesRequestDetailLine(identity: identity ?? "", deadline: deadline)
             }
 
             Spacer(minLength: 8)
