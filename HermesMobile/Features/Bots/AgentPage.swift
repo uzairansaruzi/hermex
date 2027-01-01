@@ -46,7 +46,7 @@ struct AgentPage: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(model.activity != nil)
         .safeAreaInset(edge: .bottom) { primaryButton }
-        .task { await model.loadSetup(of: agent) }
+        .task(id: agent) { await model.loadSetup(of: agent) }
         .messageAlert(copy == nil ? "Couldn't Add Agent" : "Couldn't Open Chat", message: $model.failure)
         .alert("Name This Agent", isPresented: Binding(isPresenting: $model.namePrompt), presenting: model.namePrompt) { _ in
             TextField("Name", text: $newName)
@@ -81,13 +81,19 @@ struct AgentPage: View {
         Group {
             BotEditorHeading(title: "Access")
             BotEditorGroup {
-                fact(String(localized: "Tools"), model.tools[agent.id].map { $0.map(Self.toolName) })
+                fact(String(localized: "Tools"), model.tools(of: agent).map { $0.map(Self.toolName) })
                 fact(String(localized: "Connects to"), agent.apps)
                 fact(String(localized: "Plugins"), agent.plugins)
                 fact(String(localized: "Needs key"), agent.keys)
                 ForEach(agent.servers, id: \.name) { server in
                     fact(String(localized: "MCP server"), [server.name, server.detail].filter { !$0.isEmpty })
                 }
+            }
+            if model.hasUnreadSetup {
+                Button("Try Again") { Task { await model.loadSetup(of: agent) } }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .disabled(model.activity != nil)
+                    .padding(.top, 10)
             }
         }
     }
@@ -96,7 +102,7 @@ struct AgentPage: View {
         if values?.isEmpty != true {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: title).font(AppFont.footnote()).foregroundStyle(.appSecondary)
-                Text(verbatim: values?.formatted(.list(type: .and, width: .narrow)) ?? (model.hasUnreadTools ? String(localized: "Unavailable") : "…"))
+                Text(verbatim: values?.formatted(.list(type: .and, width: .narrow)) ?? (model.hasUnreadSetup ? String(localized: "Unavailable") : "…"))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.vertical, 11)

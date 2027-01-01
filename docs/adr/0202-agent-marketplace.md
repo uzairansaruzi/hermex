@@ -32,7 +32,7 @@ Lives in: `HermesMobile/Features/Bots/AgentMarketModel.swift`, `HermesMobile/Fea
 
 ## Send model keys to Providers and the rest to API Keys
 
-The setup route names missing keys without saying what they are for. API Keys doesn't list a key such as `XAI_API_KEY`, which the host files under `provider`, so `AgentMarketModel` looks up each name in `/api/env` and links to the screen that shows it.
+The setup route names missing keys without saying what they are for. API Keys doesn't list a key such as `XAI_API_KEY`, which the host files under `provider`, so `AgentMarketModel` looks up each name in `/api/env` and links to the screen that shows it. If either read fails, the setup counts as unknown: the agent's page stays open and offers Try Again, because guessing could link to a screen without the key.
 
 Lives in: `HermesMobile/Features/Bots/AgentMarketModel.swift`
 

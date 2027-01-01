@@ -25,8 +25,8 @@ import Observation
     private(set) var state = State.loading
     private(set) var catalog: HermesAgentCatalog?
     private(set) var activity: Activity?
-    private(set) var tools: [String: [String]] = [:]
-    private(set) var hasUnreadTools = false
+    private(set) var hasUnreadSetup = false
+    private var toolsRead: (agent: HermesAgent, tools: [String])?
     private(set) var warnings: [String: [String]] = [:]
     private(set) var missingKeys: [String: MissingKeys] = [:]
     private(set) var lacksPlugins: Set<String> = []
@@ -56,6 +56,7 @@ import Observation
 
     func agent(_ id: String) -> HermesAgent? { catalog?.agents.first { $0.id == id } }
     func copy(of agent: HermesAgent) -> HermesAddedAgent? { catalog?.added.first { $0.agentID == agent.id } }
+    func tools(of agent: HermesAgent) -> [String]? { toolsRead?.agent == agent ? toolsRead?.tools : nil }
     func isTooNew(_ agent: HermesAgent) -> Bool { HermesCompatibility.isTooOld(client.http.serverVersion, for: agent.requiresHermes) }
 
     func load() async {
@@ -78,17 +79,21 @@ import Observation
     }
 
     func loadSetup(of agent: HermesAgent) async {
+        hasUnreadSetup = false
         let profile = copy(of: agent)?.profile
-        let setup = try? await client.setup(of: agent, profile: profile)
-        guard !Task.isCancelled else { return }
-        hasUnreadTools = setup == nil
-        guard let setup else { return }
-        tools[agent.id] = setup.tools
-        guard let profile else { return }
-        let missing = await sorted(setup.missingKeys, on: profile)
-        guard !Task.isCancelled else { return }
-        missingKeys[profile] = missing
-        if setup.needsPlugins { lacksPlugins.insert(profile) } else { lacksPlugins.remove(profile) }
+        do {
+            let setup = try await client.setup(of: agent, profile: profile)
+            guard !Task.isCancelled else { return }
+            toolsRead = (agent, setup.tools)
+            guard let profile else { return }
+            let missing = try await sorted(setup.missingKeys, on: profile)
+            guard !Task.isCancelled else { return }
+            missingKeys[profile] = missing
+            if setup.needsPlugins { lacksPlugins.insert(profile) } else { lacksPlugins.remove(profile) }
+        } catch {
+            guard !Task.isCancelled else { return }
+            hasUnreadSetup = true
+        }
     }
 
     func add(_ agent: HermesAgent, title: String? = nil, usesModelKey: Bool) async -> HermesAddedAgent? {
@@ -124,7 +129,7 @@ import Observation
     }
 
     func needsSetup(_ copy: HermesAddedAgent) -> Bool {
-        !(warnings[copy.profile] ?? []).isEmpty || lacksPlugins.contains(copy.profile) || missingKeys[copy.profile]?.isEmpty == false
+        !(warnings[copy.profile] ?? []).isEmpty || lacksPlugins.contains(copy.profile) || missingKeys[copy.profile]?.isEmpty != true
     }
 
     func prepareChat(with copy: HermesAddedAgent) async -> Bool {
@@ -144,10 +149,9 @@ import Observation
         }
     }
 
-    private func sorted(_ names: [String], on profile: String) async -> MissingKeys {
+    private func sorted(_ names: [String], on profile: String) async throws -> MissingKeys {
         guard !names.isEmpty else { return MissingKeys() }
-        let known = (try? await HermesEnvironmentClient(http: client.http).keys(profile: profile)) ?? []
-        let providers = Set(known.filter(\.isForProvider).map(\.name))
+        let providers = Set(try await HermesEnvironmentClient(http: client.http).keys(profile: profile).filter(\.isForProvider).map(\.name))
         return MissingKeys(forProviders: names.filter(providers.contains), others: names.filter { !providers.contains($0) })
     }
 
