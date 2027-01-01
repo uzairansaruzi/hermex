@@ -63,7 +63,7 @@ import XCTest
             let added = await model.add(agent, usesModelKey: false)
 
             XCTAssertEqual(added?.profile, "x-pulse")
-            XCTAssertNil(model.namePrompt)
+            XCTAssertNil(model.takenName)
             XCTAssertNil(model.failure)
         }
     }
@@ -91,7 +91,7 @@ import XCTest
         }
         let refused = await model.add(agent, usesModelKey: false)
         XCTAssertNil(refused)
-        XCTAssertEqual(model.namePrompt, agent)
+        XCTAssertEqual(model.takenName, "X Pulse")
 
         let added = await model.add(agent, title: "News Desk", usesModelKey: false)
 

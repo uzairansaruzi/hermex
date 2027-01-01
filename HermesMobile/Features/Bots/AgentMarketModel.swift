@@ -34,7 +34,7 @@ import Observation
     var query = ""
     var category: String?
     var failure: String?
-    var namePrompt: HermesAgent?
+    var takenName: String?
 
     let client: HermesAgentsClient
     private let makeWire: @MainActor (HermesConnection) -> any BotTransport
@@ -120,7 +120,7 @@ import Observation
             if let found = added?.first(where: copy.isSameCopy) { return await finish(agent, found, warnings: []) }
             if refusal == .nameTaken, added != nil {
                 Self.unanswered[pending(agent.id)] = nil
-                namePrompt = agent
+                takenName = copy.title
                 return nil
             }
             failure = String(localized: "Hermes didn’t confirm that it added this agent. It may still be working. Try again in a moment.")

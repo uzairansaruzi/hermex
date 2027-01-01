@@ -54,14 +54,14 @@ struct AgentPage: View {
         .safeAreaInset(edge: .bottom) { primaryButton }
         .task(id: SetupRead(agent: agent, attempt: setupAttempt)) { await model.loadSetup(of: agent) }
         .messageAlert(copy == nil ? "Couldn't Add Agent" : "Couldn't Open Chat", message: $model.failure)
-        .alert("Name This Agent", isPresented: Binding(isPresenting: $model.namePrompt), presenting: model.namePrompt) { _ in
+        .alert("Name This Agent", isPresented: Binding(isPresenting: $model.takenName), presenting: model.takenName) { _ in
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
             Button("Add") { add(named: newName) }
                 .disabled(!BotProfileName.isValid(BotProfileName.slug(from: newName)))
-        } message: { Text("A bot named “\($0.title)” already exists on this Hermes.") }
+        } message: { Text("A bot named “\($0)” already exists on this Hermes.") }
         .onChange(of: agent) { usesModelKey = false }
-        .onChange(of: model.namePrompt) { if model.namePrompt != nil { newName = "" } }
+        .onChange(of: model.takenName) { if model.takenName != nil { newName = "" } }
     }
 
     private var header: some View {
