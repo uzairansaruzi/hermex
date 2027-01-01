@@ -44,12 +44,16 @@ import XCTest
     }
 
     func testAMentionNeedsAFileTheLocalWorkspaceStillLists() async throws {
-        let context = Self.context(terminalBackend: nil)
+        let context = Self.context(cwd: "/Users/agent/caf\u{e9}", terminalBackend: nil)
+        let otherSpelling = "/Users/agent/cafe\u{301}"
         var hostHasStat = true
         let resolvedPaths = [
             "/reports/ridge.html": "/private\(context.cwd)/reports/ridge.html",
             "/reports/inner-link.html": "/private\(context.cwd)/drafts/final.html",
-            "/reports/outer-link.html": "/private\(context.cwd)-other/reports/outer-link.html"
+            "/reports/outer-link.html": "/private\(context.cwd)-other/reports/outer-link.html",
+            "/reports/twin-link.html": "\(otherSpelling)/reports/twin-link.html",
+            "/reports/linked-twin.html": "/private\(otherSpelling)/reports/linked-twin.html",
+            "/reports/r\u{e9}sum\u{e9}.html": "\(context.cwd)/reports/r\u{e9}sum\u{e9}.html"
         ]
         let client = Self.client(context: context) { request in
             switch request.url?.path {
@@ -67,7 +71,8 @@ import XCTest
             case "/api/fs/list" where Self.queryPath(request) == context.cwd + "/reports":
                 return Self.listing(context.cwd + "/reports", [
                     ("ridge.html", false), ("inner-link.html", false), ("outer-link.html", false),
-                    ("broken-link.html", false), ("drafts", true)
+                    ("broken-link.html", false), ("drafts", true), ("twin-link.html", false), ("linked-twin.html", false),
+                    ("re\u{301}sume\u{301}.html", false)
                 ])
             case "/api/fs/list": return .json(200, .object(["entries": .array([]), "error": .string("ENOENT")]))
             default: return nil
@@ -80,7 +85,8 @@ import XCTest
             try await client.confirmMention(report)
             try await client.confirmMention(innerLink)
 
-            for path in ["reports/deleted.html", "reports/broken-link.html", "reports/outer-link.html", "reports/drafts", "gone/ridge.html"] {
+            for path in ["reports/deleted.html", "reports/broken-link.html", "reports/outer-link.html", "reports/drafts", "gone/ridge.html",
+                         "reports/twin-link.html", "reports/linked-twin.html", "reports/r\u{e9}sum\u{e9}.html"] {
                 let mention = try XCTUnwrap(WorkspaceFileMention(path: path))
                 await XCTAssertThrowsErrorAsync(try await client.confirmMention(mention), BotArtifactFailure.unavailable, path)
             }

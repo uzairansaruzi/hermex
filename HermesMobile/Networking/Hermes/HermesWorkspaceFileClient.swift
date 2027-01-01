@@ -54,7 +54,9 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     func confirmMention(_ mention: WorkspaceFileMention) async throws {
         do {
             let folder = try await directoryList(path: FileTree.parentPath(of: mention.path))
-            let isListed = folder.entries?.contains { $0.path == mention.path && !$0.isBrowsableDirectory } == true
+            let isListed = folder.entries?.contains {
+                $0.path?.hasSameBytes(as: mention.path) == true && !$0.isBrowsableDirectory
+            } == true
             guard isListed, supportsFileMentions else { throw BotArtifactFailure.unavailable }
         } catch is WorkspaceFolderReadFailure {
             throw BotArtifactFailure.unavailable
@@ -86,7 +88,8 @@ struct HermesWorkspaceContext: Hashable, Sendable {
     nonisolated private static func isPath(_ path: String, inside folder: String) -> Bool {
         guard path.hasPrefix("/"), folder.hasPrefix("/") else { return false }
         let parts = path.split(separator: "/"), folderParts = folder.split(separator: "/")
-        return !parts.contains("..") && parts.count > folderParts.count && parts.starts(with: folderParts)
+        return !parts.contains("..") && parts.count > folderParts.count
+            && parts.starts(with: folderParts, by: { $0.utf8.elementsEqual($1.utf8) })
     }
 
     private func workspacePath(_ path: String) async throws -> String {

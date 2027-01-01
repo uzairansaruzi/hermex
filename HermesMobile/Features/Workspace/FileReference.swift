@@ -33,8 +33,8 @@ struct FileReference: Hashable, Identifiable {
               let last = path.split(separator: "/").last, last != ".", last != "..",
               let root = pathComponents(ofAbsolutePath: workspaceRoot),
               let parts = absolutePath(for: path, rootComponents: root),
-              let name = parts.last, parts != root else { return nil }
-        let isInWorkspace = !root.isEmpty && parts.starts(with: root)
+              let name = parts.last, !parts.elementsEqual(root, by: { $0.hasSameBytes(as: $1) }) else { return nil }
+        let isInWorkspace = !root.isEmpty && parts.starts(with: root, by: { $0.hasSameBytes(as: $1) })
         let display = isInWorkspace ? parts.dropFirst(root.count).joined(separator: "/") : name
         return ("/" + parts.joined(separator: "/"), display, isInWorkspace)
     }
@@ -82,7 +82,7 @@ struct FileReference: Hashable, Identifiable {
         let position = splitPosition(path: target.path, fragment: target.fragment)
         guard let absolute = absolutePath(for: position.path, rootComponents: rootComponents),
               absolute.count > rootComponents.count,
-              absolute.starts(with: rootComponents) else { return nil }
+              absolute.starts(with: rootComponents, by: { $0.hasSameBytes(as: $1) }) else { return nil }
 
         return FileReference(
             path: absolute.dropFirst(rootComponents.count).joined(separator: "/"),
