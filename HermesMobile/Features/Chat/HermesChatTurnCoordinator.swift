@@ -136,7 +136,7 @@ struct HermesLostTurn: Equatable {
 
     @ObservationIgnored private var turnStartedAt: Double?
     @ObservationIgnored private var hostTurnStartedAt: Double?
-    @ObservationIgnored private var hostRunning = false
+    private var hostRunning = false
     @ObservationIgnored private var infoTitle: String?
     private(set) var cwd: String?
     private(set) var terminalBackend: String?
@@ -299,7 +299,7 @@ struct HermesLostTurn: Equatable {
     }
 
     var startsPromptAtOnce: Bool {
-        activeStreamID == nil && !isCompacting && !queueHeld && lostTurn == nil
+        activeStreamID == nil && !hostRunning && !isCompacting && !queueHeld && lostTurn == nil
             && queuedPrompts.isEmpty && hiddenQueuedAdmissions.isEmpty
     }
 
