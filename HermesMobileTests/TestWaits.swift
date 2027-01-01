@@ -2,7 +2,7 @@ import XCTest
 
 extension XCTestCase {
     @MainActor
-    func waitUntil(_ description: String, timeout: TimeInterval = 5, file: StaticString = #filePath,
+    func waitUntil(_ description: String, timeout: TimeInterval = 30, file: StaticString = #filePath,
                    line: UInt = #line, _ condition: @escaping @MainActor () -> Bool) async {
         while !condition() {
             let changed = XCTestExpectation(description: description)

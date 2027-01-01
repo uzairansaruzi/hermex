@@ -987,8 +987,9 @@ extension SessionListViewModel {
 
         wire.failingActive = []
         wire.emit("sessions.changed")
-        await waitUntil("states read again") { list.hermesStaleProfiles.isEmpty }
-        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
+        await waitUntil("states read again") {
+            list.hermesStaleProfiles.isEmpty && list.hermesAttentionStates == [.init(profile: "research", key: "ask"): .input]
+        }
         XCTAssertEqual(wire.requested.filter { $0.method == "session.active_list" }.compactMap(\.profile), [])
     }
 
@@ -1589,8 +1590,7 @@ extension SessionListViewModel {
         XCTAssertFalse(list.hermesStaleProfiles.isEmpty, "rows vouch for no run")
         wire.holdsActive = false
         wire.release()
-        await waitUntil("states read") { list.hermesStaleProfiles.isEmpty }
-        XCTAssertEqual(list.states(), ["a": .input])
+        await waitUntil("states read") { list.hermesStaleProfiles.isEmpty && list.states() == ["a": .input] }
 
         wire.onDisconnect?(BotFailure.outdated("0.20.0"))
         XCTAssertEqual(list.states(), [:], "a refusal leaves nothing to reconnect to")
