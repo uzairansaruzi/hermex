@@ -284,24 +284,25 @@ struct ChatOutputsView: View {
     }
 
     private func mentionAction(for item: ChatOutputs.Item, on surface: FileMentionRequest.Surface) -> (() -> Void)? {
-        guard onMention != nil, item.mention != nil, isCurrent, mentionScope == files.scope else { return nil }
+        guard let onMention, let mention = item.mention, isCurrent, mentionScope == files.scope else { return nil }
         return {
             guard let generation = chat.attachmentLoadKey else { return }
             pendingReveal = nil
             guard mentionRequest?.item != item else { return }
-            mentionRequest = FileMentionRequest(item: item, surface: surface, generation: generation)
+            mentionRequest = FileMentionRequest(item: item, surface: surface, generation: generation,
+                                                insert: { onMention(mention) })
         }
     }
 
     private func confirmsMention(on surface: FileMentionRequest.Surface) -> FileMentionConfirmation {
         FileMentionConfirmation(request: $mentionRequest, surface: surface) { request in
-            guard let onMention, let mention = request.item.mention, isCurrent else { throw CancellationError() }
+            guard onMention != nil, let mention = request.item.mention, isCurrent else { throw CancellationError() }
             let confirmation: Result<Void, Error>
             do { confirmation = .success(try await files.confirmMention(mention)) } catch { confirmation = .failure(error) }
             guard !Task.isCancelled, mentionRequest == request, isCurrent,
                   chat.attachmentLoadKey == request.generation else { throw CancellationError() }
             try confirmation.get()
-            onMention(mention)
+            request.insert()
         }
     }
 
@@ -339,6 +340,9 @@ private struct FileMentionRequest: Equatable {
     let item: ChatOutputs.Item
     let surface: Surface
     let generation: Int
+    let insert: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
 private struct FileMentionConfirmation: ViewModifier {
