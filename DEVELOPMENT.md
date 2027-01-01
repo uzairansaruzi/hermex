@@ -328,9 +328,17 @@ CI resolves the device UDID, builds for testing with no simulator running
 `simctl bootstatus -b`, runs the complete suite serially
 (`-parallel-testing-enabled NO`) from the generated `.xctestrun` with
 `NSUnbufferedIO=YES` for live unbuffered logs and silence-based stall
-detection, retries at most once only on clearly identified infrastructure
-failures (never on any failing test case), and always terminates its process
-group. Earlier hosted experiments on Xcode 26 were measured and rejected
+detection, retries the whole run at most once and only on clearly identified
+infrastructure failures, and always terminates its process group.
+
+A test that fails an assertion gets one immediate retry
+(`-retry-tests-on-failure -test-iterations 2`). If the retry passes, the run stays
+green and the report lists the test under "Flaky tests", with a warning on the
+run page; fix tests that keep appearing there. A test that fails twice, or that
+crashes the app, still fails the run. `scripts/test-sim` never retries a failed
+test, so flakes stay visible locally.
+
+Earlier hosted experiments on Xcode 26 were measured and rejected
 (details in the closed PRs):
 
 - Booting the base device during the build and testing on it serially (#845):

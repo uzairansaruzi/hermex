@@ -56,6 +56,22 @@ class ReportTests(unittest.TestCase):
         self.assertLess(text.index("Suite / slow"), text.index("Suite / fast"))
         self.assertNotIn("Suite / skipped", text)
 
+    def test_only_a_test_that_passed_on_retry_is_listed_as_flaky(self):
+        def case(name, result, *runs):
+            return {"name": name, "nodeIdentifier": f"RoomTests/{name}", "nodeType": "Test Case", "result": result,
+                    "children": [{"nodeType": "Repetition", "result": run, "children": [
+                        {"nodeType": "Failure Message", "name": f"{name} timed out"}] if run == "Failed" else []}
+                        for run in runs]}
+        nodes = [{"nodeType": "Test Suite", "result": "Failed", "children": [
+            case("testFlaky()", "Passed", "Failed", "Passed"),
+            case("testBroken()", "Failed", "Failed", "Failed"),
+            case("testSteady()", "Passed"),
+        ]}]
+        self.assertEqual(list(report.flaky_tests(nodes)), [("RoomTests/testFlaky()", "testFlaky() timed out")])
+        with tempfile.TemporaryDirectory() as directory:
+            text = report.render({"TEST_OUTCOME": "failure"}, Path(directory), {}, {"testNodes": nodes})
+        self.assertIn("RoomTests/testFlaky(): testFlaky() timed out", text)
+
     def test_error_excerpt_excludes_passing_tests_with_failed_in_their_names(self):
         with tempfile.TemporaryDirectory() as directory:
             logs = Path(directory)
