@@ -65,6 +65,7 @@ final class ComposerVoiceInputController {
     }
     private(set) var isTryingOnDevice = false
     private(set) var failedTake: ComposerFailedTake?
+    @ObservationIgnored private var draftFailedTake: ComposerFailedTake?
     private(set) var dictationPreview: String?
     private(set) var errorMessage: String?
     private(set) var deniedPermission: ComposerVoicePermission?
@@ -273,8 +274,26 @@ final class ComposerVoiceInputController {
         }
     }
 
+    func beginFollowUp() {
+        stopBeforeSubmittingDraft()
+        dismissError()
+        draftFailedTake = failedTake
+        failedTake = nil
+    }
+
+    func endFollowUp() {
+        stopBeforeSubmittingDraft()
+        dismissError()
+        discardFailedTake()
+        failedTake = draftFailedTake
+        draftFailedTake = nil
+    }
+
     func leaveComposer() {
         stopBeforeSubmittingDraft()
+        discardFailedTake()
+        failedTake = draftFailedTake
+        draftFailedTake = nil
         discardFailedTake()
     }
 

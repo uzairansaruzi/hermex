@@ -760,7 +760,9 @@ struct MessageComposerView: View {
             voiceNoteRecorder.dismissError()
             voiceInput.dismissError()
         }
-        .onChange(of: followUp?.id) { _, id in
+        .onChange(of: followUp?.id) { previousID, id in
+            if previousID != nil { voiceInput.endFollowUp() }
+            if id != nil { voiceInput.beginFollowUp() }
             let kept = id == nil ? editorPosition?.wrappedValue : nil
             let position = kept?.draft == draftMessage ? kept : nil
             toolSearch = nil

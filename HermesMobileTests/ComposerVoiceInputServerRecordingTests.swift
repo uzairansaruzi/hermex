@@ -312,6 +312,46 @@ final class ComposerVoiceInputServerRecordingTests: APIClientTestCase {
         }
     }
 
+    func testAFollowUpsDictationKeepsTheDraftsTakeAndDropsItsLateRetry() async {
+        let recorder = DictationTestRecorder()
+        let controller = makeController(recorder)
+        let host = HeldTranscriber()
+        var uploads = 0
+        controller.allowsRetry = true
+        controller.transcribe = { _, _ in
+            uploads += 1
+            guard uploads == 2 else { return TranscribeResponse(ok: false, transcript: nil, error: "Offline \(uploads)") }
+            defer { host.returned.fulfill() }
+            return try await host.reply()
+        }
+        let draft = DictationTestDraft("Draft") { _ in XCTFail("Late words must not land") }
+        await controller.toggle(draft: draft)
+        await finishRecording(controller)
+        let draftTake = recorder.url
+        controller.retryFailedTake(draft: draft)
+        await fulfillment(of: [host.asked], timeout: 2)
+
+        controller.beginFollowUp()
+        XCTAssertNil(controller.failedTake)
+        host.answer("late words")
+        await fulfillment(of: [host.returned], timeout: 2)
+        recorder.url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
+        await controller.toggle(draft: DictationTestDraft("Reply") { _ in XCTFail("Nothing transcribed") })
+        await finishRecording(controller)
+        XCTAssertEqual(controller.failedTake?.reason, "Offline 3")
+
+        controller.endFollowUp()
+        XCTAssertEqual(controller.failedTake?.recording.url, draftTake)
+        XCTAssertEqual(controller.failedTake?.isRetrying, false)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: draftTake.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recorder.url.path))
+
+        controller.beginFollowUp()
+        controller.leaveComposer()
+        XCTAssertNil(controller.failedTake)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: draftTake.path))
+    }
+
     func testATakeTooLargeForItsOnlyProviderOffersNoRetry() async throws {
         let recorder = DictationTestRecorder()
         let controller = makeController(recorder)
