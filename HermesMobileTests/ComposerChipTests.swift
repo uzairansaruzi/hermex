@@ -789,7 +789,7 @@ final class ComposerFocusTransitionTests: XCTestCase {
         state.isFocused = false
         host.rootView = ComposerPresentationHarness(state: state, updateRevision: 1)
         host.view.layoutIfNeeded()
-        wait(for: [blurred], timeout: 5)
+        wait(for: [blurred], timeout: transitionTimeout)
         XCTAssertFalse(editor.isFirstResponder)
         XCTAssertEqual(state.text, draft)
     }
@@ -812,7 +812,7 @@ final class ComposerFocusTransitionTests: XCTestCase {
             await Task.yield()
             settled.fulfill()
         }
-        wait(for: [settled], timeout: 5)
+        wait(for: [settled], timeout: transitionTimeout)
         XCTAssertTrue(editor.isFirstResponder)
         XCTAssertTrue(state.isFocused)
     }

@@ -987,8 +987,9 @@ extension SessionListViewModel {
 
         wire.failingActive = []
         wire.emit("sessions.changed")
-        await waitUntil("states read again") { list.hermesStaleProfiles.isEmpty }
-        XCTAssertEqual(list.hermesAttentionStates, [.init(profile: "research", key: "ask"): .input])
+        await waitUntil("states read again") {
+            list.hermesStaleProfiles.isEmpty && list.hermesAttentionStates == [.init(profile: "research", key: "ask"): .input]
+        }
         XCTAssertEqual(wire.requested.filter { $0.method == "session.active_list" }.compactMap(\.profile), [])
     }
 

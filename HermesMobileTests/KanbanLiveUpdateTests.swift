@@ -796,7 +796,7 @@ final class KanbanLiveUpdateTests: XCTestCase {
 
     private func until(_ description: String, file: StaticString = #filePath, line: UInt = #line,
                        _ condition: @escaping @MainActor () -> Bool) async {
-        await waitUntil(description, timeout: 10, file: file, line: line, condition)
+        await waitUntil(description, file: file, line: line, condition)
     }
 
     private static func eventsFrame(cursor: Int, kind: String) -> KanbanStreamFrame {
