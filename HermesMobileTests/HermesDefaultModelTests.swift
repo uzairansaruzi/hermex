@@ -129,6 +129,11 @@ import XCTest
         XCTAssertEqual(host.saved("work")["fallback_providers"], .array([Self.manual, Self.plain]))
         XCTAssertEqual(routes.fallbacks.map(\.model), ["trail-mapper", "primary-spare"])
         XCTAssertNil(routes.fallbackProblem)
+
+        let sameNames = ModelCatalogOption(id: "trail-mapper", displayName: "trail-mapper", providerID: "custom")
+        for _ in 1...2 { await routes.add(sameNames, owner: routes.serial) }
+        let added = BotJSON.object(["provider": .string("custom"), "model": .string("trail-mapper")])
+        XCTAssertEqual(host.saved("work")["fallback_providers"], .array([Self.manual, Self.plain, added]))
     }
 
     func testAListChangedElsewhereIsShownInsteadOfOverwritten() async {
@@ -198,6 +203,19 @@ import XCTest
         let plain = ["fallback_providers": BotJSON.array([Self.plain])]
         let pinned = RoutingHost.effective(["fallback_providers": .array([Self.manual])])
         XCTAssertFalse(HermesModelRouting(saved: plain, effective: pinned).canEditFallbacks)
+        func running(_ key: String, _ value: String) -> HermesModelRouting {
+            func config(_ row: BotJSON) -> [String: BotJSON] {
+                let list = ["fallback_providers": BotJSON.array([row])]
+                return list.merging(["delegation": .object(list)]) { $1 }
+            }
+            let row = BotJSON.object((Self.manual.fields ?? [:]).merging([key: .string(value)]) { $1 })
+            return HermesModelRouting(saved: config(Self.manual), effective: RoutingHost.effective(config(row)))
+        }
+        let moved = running("base_url", "https://pinned.invalid/v1"), expandedKey = running("api_key", "opaque-value")
+        XCTAssertFalse(moved.canEditFallbacks || moved.canEditDelegation)
+        XCTAssertFalse(String(reflecting: moved).contains("pinned.invalid"))
+        XCTAssertTrue(expandedKey.canEditFallbacks && expandedKey.canEditDelegation)
+        XCTAssertFalse(String(reflecting: expandedKey).contains("opaque-value"))
         let complete = plain.merging(["delegation": .object([:]), "toolsets": .array([])]) { $1 }
         let nested = complete.merging(["delegation": .object(["max_iterations": .number(9)])]) { $1 }
         XCTAssertTrue(HermesModelRouting(saved: complete, effective: nested).canEditFallbacks)

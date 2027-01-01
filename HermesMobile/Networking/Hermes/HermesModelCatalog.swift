@@ -64,7 +64,7 @@ struct HermesFallbackEntry: Identifiable, Equatable, Sendable {
     }
 
     func names(_ option: ModelCatalogOption) -> Bool {
-        option.matchesSelection(modelID: model, providerID: provider)
+        saved?.endpoint.isEmpty != false && option.matchesSelection(modelID: model, providerID: provider)
     }
 
     static func list(_ value: BotJSON, keepsSaved: Bool, known: Set<String>? = nil) -> [HermesFallbackEntry] {
@@ -154,7 +154,8 @@ struct HermesModelRouting: Equatable, Sendable {
         let entries = HermesFallbackEntry.list(.array(rows), keepsSaved: false)
         let active = HermesFallbackEntry.list(.array(activeRows), keepsSaved: false)
         let isActive = entries.map { [$0.provider, $0.model] } == active.map { [$0.provider, $0.model] }
-        canEditFallbacks = isSavedCopy && isActive && (saved["fallback_model"] ?? .null).isBlankFallback
+        canEditFallbacks = isSavedCopy && isActive && rows.map(\.endpoint) == activeRows.map(\.endpoint)
+            && (saved["fallback_model"] ?? .null).isBlankFallback
             && (list == .null || list.list?.allSatisfy(\.isSafeFallback) == true)
         let known = Set(entries.flatMap { [$0.model, $0.provider].compactMap { $0 } })
         fallbacks = canEditFallbacks ? HermesFallbackEntry.list(.array(rows), keepsSaved: true)
@@ -167,6 +168,7 @@ struct HermesModelRouting: Equatable, Sendable {
         let runsAsSaved = savedDelegation.runs(like: activeDelegation)
         delegation = savedDelegation.runs(like: activeDelegation, allowingHiddenNames: true) ? savedDelegation : .withheld
         canEditDelegation = isSavedCopy && runsAsSaved && !savedDelegation.isCustom && !savedDelegation.hasEndpoint
+            && Self.endpoints(savedBlock) == Self.endpoints(activeBlock)
             && ![savedBlock, activeBlock].contains { $0["request_overrides"].carriesCredential }
     }
 
@@ -192,6 +194,10 @@ struct HermesModelRouting: Equatable, Sendable {
         case .inheritDelegatedModel: !delegation.isSeparate
         case .delegatedFallbacks(let off): delegation.fallbacks == (off ? .off : .inherited)
         }
+    }
+
+    private static func endpoints(_ delegation: BotJSON) -> [String] {
+        (delegation["fallback_providers"].list ?? []).map(\.endpoint)
     }
 
     private static func chain(_ config: [String: BotJSON]) -> [BotJSON] {
@@ -268,10 +274,12 @@ private extension JSONValue {
         return list?.allSatisfy { row in ["model", "provider"].allSatisfy { row[$0].filledText != nil } } == true
     }
 
+    var endpoint: String {
+        String((self["base_url"].filledText ?? "").reversed().drop { $0 == "/" }.reversed())
+    }
+
     var route: [String] {
-        let endpoint = self["base_url"].filledText ?? ""
-        return ["provider", "model"].map { self[$0].filledText?.lowercased() ?? "" }
-            + [String(endpoint.reversed().drop { $0 == "/" }.reversed()).lowercased()]
+        ["provider", "model"].map { self[$0].filledText?.lowercased() ?? "" } + [endpoint.lowercased()]
     }
 
     var carriesCredential: Bool {
