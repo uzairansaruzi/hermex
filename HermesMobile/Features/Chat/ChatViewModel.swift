@@ -5628,8 +5628,8 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             saved = drafts.moveDraft(from: rowKey, to: key)
         }
         if saved?.isEmpty != false { drafts.setQuotes([ComposerQuote(text: reply)], for: key) }
-        if let folder = saved?.replyFolder, case .new(let profile, _, let model, let reply) = chat.target {
-            chat.target = .new(profile: profile, cwd: folder, model: model, reply: reply)
+        if let folder = saved?.replyFolder, case .new(let profile, _, let model, let source) = chat.target {
+            chat.target = .new(profile: profile, cwd: folder, model: model, source: source)
         }
         return chat
     }
@@ -5657,7 +5657,7 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
         return HermesSessionChat(
             server: engine.server, connection: engine.connection,
             target: .new(profile: engine.target.profile, cwd: hermesTurn.policy == .botChat ? nil : hermesTurn.cwd ?? listedFolder,
-                         reply: HermesReplySource(sessionKey: source, messageID: replyID))
+                         source: .reply(HermesReplySource(sessionKey: source, messageID: replyID)))
         )
     }
 

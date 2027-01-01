@@ -87,12 +87,29 @@ struct HermesReplySource: Hashable, Sendable {
     let messageID: String
 }
 
+struct HermesTaskRunSource: Hashable, Sendable {
+    let taskID: String
+    let evidence: Set<String>
+
+    func isProvenSameRun(as other: HermesTaskRunSource) -> Bool {
+        guard taskID == other.taskID, !evidence.isDisjoint(with: other.evidence) else { return false }
+        let known = evidence.union(other.evidence)
+        return Set(known.map { $0.prefix { $0 != ":" } }).count == known.count
+    }
+}
+
+enum HermesNewChatSource: Hashable, Sendable {
+    case reply(HermesReplySource)
+    case taskRun(HermesTaskRunSource)
+}
+
 struct ChatDraftKey: Hashable, Sendable {
     enum Context: Hashable, Sendable {
         case session(String)
         case bot(connectionID: UUID, profile: String)
         case hermesSession(connectionID: UUID, profile: String, key: String?, cwd: String?)
         case hermesReply(connectionID: UUID, profile: String, reply: HermesReplySource)
+        case hermesTaskRun(connectionID: UUID, profile: String, run: HermesTaskRunSource)
         case newChat
     }
 
@@ -127,11 +144,21 @@ struct ChatDraftKey: Hashable, Sendable {
              context: .hermesReply(connectionID: connectionID, profile: profile, reply: reply))
     }
 
-    var isReplyDraft: Bool { replySourceKey != nil }
+    var isSourcedNewChat: Bool {
+        switch context {
+        case .hermesReply, .hermesTaskRun: true
+        case .session, .bot, .hermesSession, .newChat: false
+        }
+    }
 
     fileprivate var replySourceKey: Self? {
         guard case .hermesReply(let connectionID, let profile, let reply) = context else { return nil }
         return .hermesSession(serverID: serverID, connectionID: connectionID, profile: profile, key: reply.sessionKey, cwd: nil)
+    }
+
+    static func hermesTaskRun(server: URL, connectionID: UUID, profile: String, run: HermesTaskRunSource) -> Self {
+        Self(serverID: server.absoluteString,
+             context: .hermesTaskRun(connectionID: connectionID, profile: profile, run: run))
     }
 
     static func newChat(server: URL) -> Self {
@@ -183,6 +210,8 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
         var profile: String?
         var cwd: String?
         var replyID: String?
+        var taskID: String?
+        var runEvidence: [String]?
         var botSubmissionUncertain: Bool?
         var sharedImportIDs: [String]?
         var textOrigin: String?
@@ -191,7 +220,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
 
         let lastUsedAt: Date?
 
-        private static let uncertainContexts: Set = ["bot", "hermesSession", "hermesReply"]
+        private static let uncertainContexts: Set = ["bot", "hermesSession", "hermesReply", "hermesTaskRun"]
 
         private enum CodingKeys: String, CodingKey {
             case serverID
@@ -200,7 +229,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             case text
             case quotes
             case attachments
-            case settings, connectionID, profile, cwd, replyID, botSubmissionUncertain, lastUsedAt, sharedImportIDs, textOrigin
+            case settings, connectionID, profile, cwd, replyID, taskID, runEvidence, botSubmissionUncertain, lastUsedAt, sharedImportIDs, textOrigin
             case waitingSendText, waitingSendCreatedAt
         }
 
@@ -225,6 +254,14 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 context = "hermesReply"
                 sessionID = reply.sessionKey
                 replyID = reply.messageID
+                cwd = draft.replyFolder
+                self.connectionID = connectionID
+                self.profile = profile
+            case .hermesTaskRun(let connectionID, let profile, let run):
+                context = "hermesTaskRun"
+                sessionID = nil
+                taskID = run.taskID
+                runEvidence = run.evidence.sorted()
                 cwd = draft.replyFolder
                 self.connectionID = connectionID
                 self.profile = profile
@@ -254,6 +291,8 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
             profile = try? container.decodeIfPresent(String.self, forKey: .profile)
             cwd = (try? container.decodeIfPresent(String.self, forKey: .cwd)) ?? nil
             replyID = (try? container.decodeIfPresent(String.self, forKey: .replyID)) ?? nil
+            taskID = (try? container.decodeIfPresent(String.self, forKey: .taskID)) ?? nil
+            runEvidence = (try? container.decodeIfPresent([String].self, forKey: .runEvidence)) ?? nil
             botSubmissionUncertain = (try? container.decodeIfPresent(Bool.self, forKey: .botSubmissionUncertain))
                 ?? (context.map(Self.uncertainContexts.contains) == true && container.contains(.botSubmissionUncertain))
             text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? nil
@@ -299,6 +338,12 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 key = ChatDraftKey(serverID: serverID, context: .hermesReply(
                     connectionID: connectionID, profile: profile,
                     reply: HermesReplySource(sessionKey: sessionID, messageID: replyID)))
+            case "hermesTaskRun":
+                guard let connectionID, let profile, !profile.isEmpty, let taskID, !taskID.isEmpty, let runEvidence, !runEvidence.isEmpty
+                else { return nil }
+                key = ChatDraftKey(serverID: serverID, context: .hermesTaskRun(
+                    connectionID: connectionID, profile: profile,
+                    run: HermesTaskRunSource(taskID: taskID, evidence: Set(runEvidence))))
             case "newChat":
                 key = ChatDraftKey(serverID: serverID, context: .newChat)
             default:
@@ -315,7 +360,7 @@ actor ChatDraftFilePersistence: ChatDraftPersisting {
                 sharedImportIDs: Set(sharedImportIDs ?? []),
                 textOrigin: textOrigin.flatMap(ImportedTextOrigin.init(rawValue:)),
                 waitingSend: waitingSendText.flatMap { $0.isEmpty ? nil : .init(text: $0, createdAt: waitingSendCreatedAt ?? .distantPast) },
-                replyFolder: context == "hermesReply" ? cwd : nil
+                replyFolder: context == "hermesReply" || context == "hermesTaskRun" ? cwd : nil
             )
             guard !draft.isEmpty else { return nil }
             return (key, draft)
@@ -395,7 +440,7 @@ final class ChatDraftStore {
     private var drafts: [ChatDraftKey: ChatDraft] = [:]
     private var changesBeforeLoad: [(inout [ChatDraftKey: ChatDraft]) -> Void] = []
     private var deletedSessionKeys: Set<ChatDraftKey> = []
-    private var sendingReplyDrafts: [ChatDraftKey] = []
+    private var sendingSourcedDrafts: [ChatDraftKey] = []
     private var loadTask: Task<[ChatDraftKey: ChatDraft], any Error>?
     private var persistTask: Task<Void, Never>?
     private var isLoaded = false
@@ -426,6 +471,28 @@ final class ChatDraftStore {
         await lockStorage()
         defer { unlockStorage() }
         return drafts[key]
+    }
+
+    func load() async throws {
+        await loadIfNeeded()
+        guard isLoaded else { throw ChatDraftStorageError.unavailable }
+    }
+
+    func savedTaskRun(matching source: HermesTaskRunSource, server: URL, connectionID: UUID,
+                      profile: String) -> HermesTaskRunSource? {
+        let matches = drafts.compactMap { key, draft -> HermesTaskRunSource? in
+            guard key.serverID == server.absoluteString, !draft.isEmpty,
+                  case .hermesTaskRun(connectionID, profile, let run) = key.context,
+                  run.isProvenSameRun(as: source) else { return nil }
+            return run
+        }
+        if matches.contains(source) { return source }
+        guard matches.count == 1, let saved = matches.first else { return nil }
+        guard !source.evidence.isSubset(of: saved.evidence) else { return saved }
+        let proven = HermesTaskRunSource(taskID: source.taskID, evidence: saved.evidence.union(source.evidence))
+        let key = { ChatDraftKey.hermesTaskRun(server: server, connectionID: connectionID, profile: profile, run: $0) }
+        moveDraft(from: key(saved), to: key(proven))
+        return proven
     }
 
     @Observable fileprivate final class SessionDraftChanges {
@@ -459,23 +526,34 @@ final class ChatDraftStore {
 
     func isSendingReplyDraft(for key: ChatDraftKey) -> Bool {
         _ = sessionDraftChanges.revision
-        return sendingReplyDrafts.contains(key)
+        return sendingSourcedDrafts.contains(key)
     }
 
-    func beginReplySend(for key: ChatDraftKey) {
-        guard key.isReplyDraft else { return }
-        sendingReplyDrafts.append(key)
+    func isSendingTaskRun(matching source: HermesTaskRunSource, server: URL, connectionID: UUID, profile: String) -> Bool {
+        _ = sessionDraftChanges.revision
+        return sendingSourcedDrafts.contains { key in
+            guard key.serverID == server.absoluteString,
+                  case .hermesTaskRun(connectionID, profile, let run) = key.context else { return false }
+            return run.isProvenSameRun(as: source)
+        }
+    }
+
+    func beginSourcedSend(for key: ChatDraftKey) {
+        guard key.isSourcedNewChat else { return }
+        sendingSourcedDrafts.append(key)
         sessionDraftChanges.revision &+= 1
     }
 
-    func endReplySend(for key: ChatDraftKey) {
-        guard let index = sendingReplyDrafts.firstIndex(of: key) else { return }
-        sendingReplyDrafts.remove(at: index)
+    func endSourcedSend(for key: ChatDraftKey) {
+        guard let index = sendingSourcedDrafts.firstIndex(of: key) else { return }
+        sendingSourcedDrafts.remove(at: index)
         sessionDraftChanges.revision &+= 1
     }
+
+    func replyFolder(for key: ChatDraftKey) -> String? { drafts[key]?.replyFolder }
 
     func setReplyFolder(_ folder: String, for key: ChatDraftKey) {
-        guard key.isReplyDraft, drafts[key] != nil else { return }
+        guard key.isSourcedNewChat, drafts[key] != nil else { return }
         updateDraft(for: key) { $0.replyFolder = folder }
     }
 
@@ -485,7 +563,7 @@ final class ChatDraftStore {
 
     func setBotSubmissionUncertain(_ uncertain: Bool, for key: ChatDraftKey) {
         switch key.context {
-        case .bot, .hermesSession, .hermesReply: break
+        case .bot, .hermesSession, .hermesReply, .hermesTaskRun: break
         case .session, .newChat: return
         }
         updateDraft(for: key) { $0.botSubmissionUncertain = uncertain }
@@ -519,7 +597,8 @@ final class ChatDraftStore {
             let id: UUID, name: String
             switch key.context {
             case .bot(let keyConnection, let keyProfile), .hermesSession(let keyConnection, let keyProfile, _, _),
-                 .hermesReply(let keyConnection, let keyProfile, _):
+                 .hermesReply(let keyConnection, let keyProfile, _),
+                 .hermesTaskRun(let keyConnection, let keyProfile, _):
                 (id, name) = (keyConnection, keyProfile)
             case .session, .newChat: return false
             }
@@ -1051,7 +1130,7 @@ final class ChatDraftStore {
             if listed != (drafts[key]?.isEmpty == false) {
                 switch key.context {
                 case .hermesSession(_, _, .some, _), .hermesReply: sessionDraftChanges.revision &+= 1
-                case .hermesSession, .session, .bot, .newChat: break
+                case .hermesSession, .hermesTaskRun, .session, .bot, .newChat: break
                 }
             }
             schedulePersist()

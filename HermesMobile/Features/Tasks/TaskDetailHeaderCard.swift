@@ -13,6 +13,9 @@ struct TaskDetailHeaderCard: View {
     var stop: () -> Void = {}
     let togglePauseResume: () -> Void
     let seeFullOutput: () -> Void
+    var failedDeliveryService: String?
+    var canOpenFix = false
+    var fixInChat: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -22,10 +25,21 @@ struct TaskDetailHeaderCard: View {
                 titleRow
                 nextRunBlock
 
-                if let failure = job.failureSummary {
-                    failureBlock(failure)
+                if let failure = job.failure {
+                    TaskLastRunSteps(
+                        failure: failure,
+                        ranAt: job.lastRunAt?.date,
+                        deliveryService: failedDeliveryService,
+                        seeFullOutput: canSeeFullOutput ? seeFullOutput : nil,
+                        canOpenFix: canOpenFix,
+                        fixInChat: fixInChat
+                    )
                 } else if runningElapsed == nil, let stop = job.lastRunStop {
                     stoppedLine(stop)
+                }
+
+                if let scheduleError = job.scheduleError {
+                    scheduleErrorBlock(scheduleError)
                 }
             }
         } footer: {
@@ -91,28 +105,17 @@ struct TaskDetailHeaderCard: View {
         }
     }
 
-    @ViewBuilder
-    private func failureBlock(_ failure: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(failure)
-                    .font(AppFont.footnote())
-                    .foregroundStyle(.appPrimary)
-                    .lineLimit(3)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text("Last run failed. \(failure)"))
-
-            if canSeeFullOutput {
-                Button("See full output", action: seeFullOutput)
-                    .font(AppFont.footnote(weight: .semibold))
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.tint)
-            }
+    private func scheduleErrorBlock(_ message: String) -> some View {
+        Label {
+            Text(message)
+                .font(AppFont.footnote())
+                .foregroundStyle(.appPrimary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
         }
+        .accessibilityElement(children: .combine)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -235,6 +238,167 @@ struct TaskDetailHeaderCard: View {
             return .red
         case .needsAttention:
             return .yellow
+        }
+    }
+}
+
+extension TaskFailure {
+    var label: String {
+        switch self {
+        case .run: String(localized: "Run failed")
+        case .delivery: String(localized: "Delivery failed")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .run: "exclamationmark.circle.fill"
+        case .delivery: "paperplane"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .run: .red
+        case .delivery: .orange
+        }
+    }
+}
+
+private struct TaskLastRunSteps: View {
+    let failure: TaskFailure
+    let ranAt: Date?
+    let deliveryService: String?
+    let seeFullOutput: (() -> Void)?
+    let canOpenFix: Bool
+    let fixInChat: (() -> Void)?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var symbolWidth: CGFloat = 20
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Divider()
+                .padding(.horizontal, -16)
+
+            sideBySide {
+                Text("Last run")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let ranAt {
+                    Text(ranAt.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+                }
+            }
+            .font(AppFont.footnote())
+            .foregroundStyle(.appSecondary)
+            .accessibilityElement(children: .combine)
+
+            switch failure {
+            case .run(let reason):
+                step(String(localized: "Run"), result: String(localized: "Failed"), symbol: "exclamationmark.circle.fill",
+                     color: failure.color, reason: reason) {
+                    fixButton
+                    outputButton
+                }
+            case .delivery(let reason):
+                step(String(localized: "Run"), result: String(localized: "Report finished"), symbol: "checkmark.circle",
+                     color: .green, isResultQuiet: true, reason: nil, leadsToNext: true) {
+                    outputButton
+                }
+                step(String(localized: "Delivery"),
+                     result: deliveryService.map { String(localized: "\($0) failed") } ?? String(localized: "Failed"),
+                     symbol: "exclamationmark.circle.fill", color: failure.color, reason: reason) {
+                    fixButton
+                }
+            }
+        }
+    }
+
+    private func sideBySide(@ViewBuilder content: () -> some View) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return layout(content)
+    }
+
+    private func step(
+        _ name: String,
+        result: String,
+        symbol: String,
+        color: Color,
+        isResultQuiet: Bool = false,
+        reason: String?,
+        leadsToNext: Bool = false,
+        @ViewBuilder actions: () -> some View
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol)
+                .font(AppFont.subheadline(weight: .medium))
+                .foregroundStyle(color)
+                .frame(width: symbolWidth)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 2) {
+                    sideBySide {
+                        Text(name)
+                            .font(AppFont.subheadline(weight: .semibold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(result)
+                            .font(AppFont.subheadline())
+                            .foregroundStyle(isResultQuiet ? AnyShapeStyle(.appSecondary) : AnyShapeStyle(color))
+                    }
+                    if let reason = reason?.firstLineSummary(limit: 240) {
+                        Text(reason)
+                            .font(AppFont.footnote())
+                            .foregroundStyle(.appPrimary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 5)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+
+                sideBySide(content: actions)
+            }
+        }
+        .background(alignment: .topLeading) {
+            if leadsToNext {
+                Capsule()
+                    .fill(.appSecondary.opacity(0.35))
+                    .frame(width: 2)
+                    .padding(.leading, symbolWidth / 2 - 1)
+                    .padding(.top, symbolWidth + 4)
+                    .padding(.bottom, -4)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var fixButton: some View {
+        if let fixInChat {
+            Button(action: fixInChat) {
+                Label("Fix in Chat", systemImage: "bubble.left")
+                    .labelStyle(.titleAndIcon)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .font(AppFont.footnote(weight: .semibold))
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .disabled(!canOpenFix)
+        }
+    }
+
+    @ViewBuilder
+    private var outputButton: some View {
+        if let seeFullOutput {
+            Button(action: seeFullOutput) {
+                Text("See full output")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .font(AppFont.footnote(weight: .semibold))
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
         }
     }
 }

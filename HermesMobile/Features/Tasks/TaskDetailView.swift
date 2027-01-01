@@ -12,6 +12,10 @@ struct TaskDetailView: View {
     @State private var runNowTask: Task<Void, Never>?
     @State private var stopTask: Task<Void, Never>?
     @State private var selectedRun: CronRunHistoryItem?
+    @State private var refreshing: Task<Void, Never>?
+    @State private var fixAfterRunCloses: FailedTaskRun?
+    @State private var fixOpening: Task<Void, Never>?
+    @State private var fixChat: HermesSessionChat?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -52,7 +56,10 @@ struct TaskDetailView: View {
                     togglePauseResume: { Task { await togglePauseResume() } },
                     seeFullOutput: {
                         if let latest = viewModel.latestRun { open(latest) }
-                    }
+                    },
+                    failedDeliveryService: viewModel.failedDeliveryService,
+                    canOpenFix: viewModel.failedLastRun.map { viewModel.canOpenFix(for: $0) } ?? false,
+                    fixInChat: viewModel.failedLastRun.map { failed in { fixInChat(failed) } }
                 )
 
                 actionStatusSection
@@ -83,7 +90,7 @@ struct TaskDetailView: View {
         .editorNavigationBar()
         .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
         .preserveNavigationOnResize()
-        .refreshable { await loadDetail() }
+        .refreshable { await refresh() }
         .toolbar { toolbarContent }
         .sheet(isPresented: $isPresentingEditTask, onDismiss: viewModel.clearActionError) {
             CronJobEditorSheet(
@@ -103,14 +110,33 @@ struct TaskDetailView: View {
                 return didUpdate
             }
         }
-        .sheet(item: $selectedRun, onDismiss: viewModel.clearRunOutput) { run in
+        .sheet(item: $selectedRun, onDismiss: finishRunSheet) { run in
             TaskRunOutputSheet(
                 run: run,
                 output: viewModel.runOutput,
                 isLoading: viewModel.isLoadingRunOutput,
                 errorMessage: viewModel.runOutputErrorMessage,
-                retry: { Task { await viewModel.loadRunOutput(for: run) } }
+                retry: { Task { await viewModel.loadRunOutput(for: run) } },
+                failure: viewModel.outcome(of: run)?.failure,
+                canOpenFix: viewModel.failedRun(run).map { viewModel.canOpenFix(for: $0) } ?? false,
+                fixInChat: viewModel.failedRun(run).map { failed in
+                    {
+                        fixAfterRunCloses = failed
+                        selectedRun = nil
+                    }
+                }
             )
+        }
+        .navigationDestination(item: $fixChat) { chat in
+            ChatView(hermesSession: chat, onReplace: { fixChat = $0 })
+                .modifier(SessionScreenModifier(chat: chat))
+                .id(chat.id)
+                .preserveNavigationOnResize()
+        }
+        .alert("Task Profile not found", isPresented: $viewModel.isOwnerMissing) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Hermex could not find this Task's Profile, so no chat was opened.")
         }
         .alert("Delete Task?", isPresented: $isConfirmingDelete) {
             Button("Delete", role: .destructive) {
@@ -140,6 +166,11 @@ struct TaskDetailView: View {
             runNowTask = nil
             stopTask?.cancel()
             stopTask = nil
+            refreshing?.cancel()
+            refreshing = nil
+            fixOpening?.cancel()
+            fixOpening = nil
+            fixAfterRunCloses = nil
         }
     }
 
@@ -177,7 +208,7 @@ struct TaskDetailView: View {
 
     @ViewBuilder
     private var latestOutputCard: some View {
-        if viewModel.job.hasFailedRun || viewModel.isHistoryUnavailable,
+        if viewModel.job.failure != nil || viewModel.isHistoryUnavailable,
            let output = viewModel.outputs.first,
            let content = output.content,
            !content.isEmpty {
@@ -294,7 +325,7 @@ struct TaskDetailView: View {
                 .disabled(isActionDisabled)
 
                 Button {
-                    Task { await loadDetail() }
+                    Task { await refresh() }
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
@@ -324,9 +355,35 @@ struct TaskDetailView: View {
         Task { await viewModel.loadRunOutput(for: run) }
     }
 
+    private func finishRunSheet() {
+        viewModel.clearRunOutput()
+        guard let failed = fixAfterRunCloses else { return }
+        fixAfterRunCloses = nil
+        fixInChat(failed)
+    }
+
+    private func fixInChat(_ failed: FailedTaskRun) {
+        guard fixOpening == nil else { return }
+        fixOpening = Task {
+            let chat = await viewModel.openFix(for: failed)
+            guard !Task.isCancelled else { return }
+            fixOpening = nil
+            guard selectedRun == nil, !isPresentingEditTask else { return }
+            fixChat = chat
+        }
+    }
+
+    private func refresh() async {
+        refreshing?.cancel()
+        let load = Task { await loadDetail() }
+        refreshing = load
+        await load.value
+    }
+
     private func loadDetail() async {
         await viewModel.load()
 
+        guard !Task.isCancelled else { return }
         if let mutation = viewModel.lastMutation {
             onMutation(mutation)
         }

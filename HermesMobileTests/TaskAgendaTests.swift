@@ -21,13 +21,15 @@ final class TaskAgendaTests: XCTestCase {
         nextRunAt: Date? = nil,
         lastStatus: String? = "ok",
         lastError: String? = nil,
-        lastDeliveryError: String? = nil
+        lastDeliveryError: String? = nil,
+        lastRunSilent: Bool = false
     ) throws -> CronJob {
         var payload: [String: Any] = [
             "name": name,
             "enabled": enabled,
             "state": state,
-            "toast_notifications": true
+            "toast_notifications": true,
+            "last_run_silent": lastRunSilent
         ]
         if let id { payload["id"] = id }
         if let schedule { payload["schedule"] = ["kind": "cron", "expr": schedule, "display": schedule] }
@@ -271,6 +273,23 @@ final class TaskAgendaTests: XCTestCase {
         XCTAssertEqual(TaskAgenda.count(of: .live, in: jobs, runningJobIDs: []), 3)
         XCTAssertEqual(TaskAgenda.count(of: .paused, in: jobs, runningJobIDs: []), 8)
         XCTAssertEqual(TaskAgenda.count(of: .errors, in: jobs, runningJobIDs: []), 1)
+    }
+
+    func testOnlyTheLastRunsOwnFailureCounts() throws {
+        let cases: [(CronJob, TaskFailure?)] = try [
+            (makeJob(lastStatus: "error", lastError: "exit 1", lastDeliveryError: "old 403"), .run("exit 1")),
+            (makeJob(lastStatus: "delivery_failed", lastDeliveryError: "403"), .delivery("403")),
+            (makeJob(lastStatus: "delivery_queued", lastDeliveryError: "old 403"), nil),
+            (makeJob(lastStatus: "cancelled", lastDeliveryError: "old 403"), nil),
+            (makeJob(lastDeliveryError: "old 403", lastRunSilent: true), nil),
+            (makeJob(state: "paused", lastError: "old exit 1"), nil),
+            (makeJob(state: "error", lastError: "Failed to compute next run"), nil)
+        ]
+
+        for (job, failure) in cases {
+            XCTAssertEqual(job.failure, failure, "\(job.lastStatus ?? "") \(job.state ?? "")")
+        }
+        XCTAssertEqual(cases.map(\.0.needsAttention), [true, true, false, false, false, false, true])
     }
 
     func testTheErrorsFilterSelectsTheFailingJob() throws {

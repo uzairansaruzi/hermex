@@ -2,6 +2,7 @@ import Foundation
 
 protocol CronDataClient: Sendable {
     var cronFeatures: CronFeatures { get }
+    @MainActor var chatConnection: BotConnection? { get }
     func cronJobs() async throws -> CronJobList
     func cronRecent() async throws -> CronRecentCompletionsResponse
     func cronDeliveryOptions(profile: String?) async throws -> CronDeliveryOptionsResponse
@@ -24,6 +25,10 @@ protocol CronDataClient: Sendable {
     func cronModelGroups(profile: String?) async throws -> [ModelCatalogGroup]
     func cronProfiles() async throws -> [ProfileSummary]
     func cronSkills(profile: String?) async throws -> [SkillSummary]
+}
+
+extension CronDataClient {
+    @MainActor var chatConnection: BotConnection? { nil }
 }
 
 struct CronFeatures: Equatable, Sendable {

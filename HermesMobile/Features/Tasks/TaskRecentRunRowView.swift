@@ -21,7 +21,7 @@ struct TaskRecentRunRowView: View {
                     Text(completion.displayName)
                         .font(AppFont.subheadline())
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    if completion.outcome == .stopped {
+                    if [.stopped, .deliveryFailed, .deliveryQueued].contains(completion.outcome) {
                         Text(status.word)
                             .font(AppFont.footnote())
                             .foregroundStyle(.appSecondary)
@@ -48,6 +48,8 @@ struct TaskRecentRunRowView: View {
         switch completion.outcome {
         case .completed: (String(localized: "Completed"), "checkmark.circle", .green)
         case .failed: (String(localized: "Failed"), "exclamationmark.circle.fill", .red)
+        case .deliveryFailed: (String(localized: "Delivery failed"), "paperplane", .orange)
+        case .deliveryQueued: (String(localized: "Delivery queued"), "clock", Color(.appTextSecondary))
         case .stopped: (String(localized: "Stopped"), "stop.circle", Color(.appTextSecondary))
         case .unknown: (String(localized: "Unknown Status"), "questionmark.circle", Color(.appTextSecondary))
         }

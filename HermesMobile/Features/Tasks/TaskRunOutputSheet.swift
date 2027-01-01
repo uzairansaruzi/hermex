@@ -7,6 +7,9 @@ struct TaskRunOutputSheet: View {
     let isLoading: Bool
     let errorMessage: String?
     let retry: () -> Void
+    var failure: TaskFailure?
+    var canOpenFix = false
+    var fixInChat: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -46,6 +49,9 @@ struct TaskRunOutputSheet: View {
                 }
             }
             .themedPageBackground()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let failure { failureBar(failure) }
+            }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -63,6 +69,41 @@ struct TaskRunOutputSheet: View {
                 }
             }
         }
+    }
+
+    private func failureBar(_ failure: TaskFailure) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Image(systemName: failure.symbol)
+                    .foregroundStyle(failure.color)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(failure.label)
+                        .font(AppFont.subheadline(weight: .semibold))
+                    if let reason = failure.reason?.firstLineSummary(limit: 240), matchingText?.contains(reason) != true {
+                        Text(reason)
+                            .font(AppFont.footnote())
+                            .lineLimit(5)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            if let fixInChat {
+                Button(action: fixInChat) {
+                    Label("Fix in Chat", systemImage: "bubble.left")
+                        .font(AppFont.subheadline(weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color(.appSurface), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canOpenFix)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.bar)
     }
 
     private var title: String {

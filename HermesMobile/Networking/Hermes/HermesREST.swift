@@ -86,7 +86,7 @@ enum HermesREST: Equatable, Sendable {
     case sessionRow(key: String, profile: String)
     case importSessions(body: Data, identity: HermesSessionWriteIdentity)
     case sessionSearch(query: String, profile: String, limit: Int = sessionSearchLimit, scheduled: Bool = false)
-    case cronJobs
+    case cronJobs(profile: String?)
     case cronCreate(profile: String?, fields: [String: BotJSON])
     case cronUpdate(id: String, profile: String?, updates: [String: BotJSON])
     case cronPause(id: String, profile: String?)
@@ -364,7 +364,7 @@ enum HermesREST: Equatable, Sendable {
                 "q": query, "profile": profile, "limit": String(limit), "sources": scheduled ? "cron" : nil,
                 "exclude_sources": (scheduled ? "" : "cron,") + "kanban,oneshot,subagent,tool"
             ], when: !query.isEmpty && !profile.isEmpty)
-        case .cronJobs: return .get("api/cron/jobs")
+        case .cronJobs(let profile): return .get("api/cron/jobs", query: ["profile": present(profile)])
         case .cronCreate(let profile, let fields):
             return .send("POST", "api/cron/jobs", query: ["profile": present(profile)], body: fields)
         case .cronUpdate(let id, let profile, let updates):

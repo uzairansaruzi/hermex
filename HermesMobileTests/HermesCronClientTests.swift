@@ -17,7 +17,7 @@ import XCTest
         XCTAssertEqual(list.jobs.map(\.jobId), ["a1", "b2", "c3"])
         XCTAssertEqual(list.jobs.map(\.profile), ["default", "research", "research"])
         XCTAssertEqual(list.jobs.map(\.state), ["scheduled", "paused", "completed"])
-        XCTAssertEqual(list.jobs.map(\.latestExecutionStatus), [nil, nil, "completed"])
+        XCTAssertEqual(list.jobs.map(\.latestExecution?.status), [nil, nil, "completed"])
         let request = try XCTUnwrap(HermesHostFixture.requests.last)
         XCTAssertEqual(request.url?.path, "/api/cron/jobs")
         XCTAssertNil(request.url?.query, "The host's default lists every Profile")
@@ -422,7 +422,7 @@ extension CronManagementViewModelTests {
         guard case .upsert(let forwarded)? = viewModel.lastMutation else {
             return XCTFail("The list gets the job the detail re-read")
         }
-        XCTAssertEqual(forwarded.latestExecutionStatus, "running")
+        XCTAssertEqual(forwarded.latestExecution?.status, "running")
     }
 
     @MainActor
@@ -739,7 +739,7 @@ extension CronManagementViewModelTests {
         XCTAssertNil(viewModel.runningElapsed)
         XCTAssertEqual(viewModel.actionNotice, "Stopped")
         XCTAssertEqual(viewModel.job.lastRunStop, CronRunStop(reason: "cancelled on request (Stop)"))
-        XCTAssertNil(viewModel.job.failureSummary)
+        XCTAssertNil(viewModel.job.failure)
         XCTAssertEqual([viewModel.job.state, viewModel.job.nextRunAt.map { _ in "next" }], ["scheduled", "next"])
         XCTAssertEqual(host.cancels, ["a1?profile=research"])
         XCTAssertEqual(host.triggers, [])
@@ -943,6 +943,8 @@ extension CronManagementViewModelTests {
     private(set) var listReads = 0
     var cancelAnswer = CronCancelResponse(cancelled: true, detail: "Cancel requested; the run stops at its next cancel check.")
     var duringListRead: (@MainActor () async -> Void)?
+    var chatConnection: BotConnection?
+    var profiles: @MainActor () async throws -> [String] = { throw BotFailure.unsupported }
     private let lists: [[BotJSON]]
     private var answers: [Int: CheckedContinuation<CronMutationResponse, Error>] = [:]
 
@@ -999,7 +1001,11 @@ extension CronManagementViewModelTests {
         throw BotFailure.unsupported
     }
     func cronModelGroups(profile _: String?) async throws -> [ModelCatalogGroup] { throw BotFailure.unsupported }
-    func cronProfiles() async throws -> [ProfileSummary] { throw BotFailure.unsupported }
+    func cronProfiles() async throws -> [ProfileSummary] {
+        try await profiles().map {
+            ProfileSummary(name: $0, path: nil, isDefault: nil, isActive: nil, model: nil, provider: nil, skillCount: nil)
+        }
+    }
     func cronSkills(profile _: String?) async throws -> [SkillSummary] { throw BotFailure.unsupported }
 }
 

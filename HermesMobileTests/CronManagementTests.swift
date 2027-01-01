@@ -239,7 +239,7 @@ final class CronManagementViewModelTests: APIClientTestCase {
 
         XCTAssertEqual(viewModel.deliveryOptions?.map(\.value), ["local"])
         XCTAssertEqual(viewModel.recentRuns.map(\.jobId), ["job-gone", "b-id", "job-a"], "Newest first; the entry without a usable time is dropped.")
-        XCTAssertEqual(viewModel.recentRuns.map(\.outcome), [.failed, .completed, .unknown])
+        XCTAssertEqual(viewModel.recentRuns.map(\.outcome), [.deliveryFailed, .completed, .unknown])
 
         XCTAssertEqual(viewModel.job(for: viewModel.recentRuns[2])?.name, "Digest", "Id wins over a stale name.")
         XCTAssertEqual(viewModel.job(for: viewModel.recentRuns[1])?.name, "Backup", "Name is the fallback when the list has no id.")
@@ -390,8 +390,7 @@ final class CronManagementViewModelTests: APIClientTestCase {
         """)
 
         XCTAssertEqual(job.lastRunStop, CronRunStop(reason: "cancelled on request (Stop)"))
-        XCTAssertFalse(job.hasFailedRun)
-        XCTAssertNil(job.failureSummary)
+        XCTAssertNil(job.failure)
         XCTAssertEqual(job.status, .active)
         XCTAssertFalse(TaskAgenda.matches(job, filter: .errors, isRunning: false))
     }

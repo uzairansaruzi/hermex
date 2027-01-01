@@ -16,32 +16,39 @@ struct CronJobRowView: View {
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
         let timing = timingText
         let summary = summaryText
-        VStack(alignment: .leading, spacing: 4) {
-            layout {
-                Text(job.displayName)
-                    .font(AppFont.body(weight: .semibold))
-                    .foregroundStyle(group == .paused ? .appSecondary : .appPrimary)
-                    .lineLimit(stacked ? nil : 2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let timing {
-                    Text(timing)
-                        .font(AppFont.subheadline(weight: .medium))
-                        .monospacedDigit()
-                        .layoutPriority(1)
-                }
+        HStack(spacing: 12) {
+            if group == .needsAttention, let failure = job.failure {
+                Image(systemName: failure.symbol)
+                    .font(AppFont.body(weight: .medium))
+                    .foregroundStyle(failure.color)
             }
-            layout {
-                Text(summary)
-                    .font(AppFont.footnote())
-                    .lineLimit(stacked ? nil : group == .needsAttention ? 2 : 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let profile {
-                    Text(verbatim: profile)
+            VStack(alignment: .leading, spacing: 4) {
+                layout {
+                    Text(job.displayName)
+                        .font(AppFont.body(weight: .semibold))
+                        .foregroundStyle(group == .paused ? .appSecondary : .appPrimary)
+                        .lineLimit(stacked ? nil : 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let timing {
+                        Text(timing)
+                            .font(AppFont.subheadline(weight: .medium))
+                            .monospacedDigit()
+                            .layoutPriority(1)
+                    }
+                }
+                layout {
+                    Text(summary)
                         .font(AppFont.footnote())
-                        .lineLimit(stacked ? nil : 1)
+                        .lineLimit(stacked ? nil : group == .needsAttention ? 2 : 1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let profile {
+                        Text(verbatim: profile)
+                            .font(AppFont.footnote())
+                            .lineLimit(stacked ? nil : 1)
+                    }
                 }
+                .foregroundStyle(.appSecondary)
             }
-            .foregroundStyle(.appSecondary)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
@@ -78,9 +85,8 @@ struct CronJobRowView: View {
         case .now:
             return String(localized: "Running")
         case .needsAttention:
-            let headline = String(localized: "Last run failed")
-            guard let reason = job.failureSummary else { return headline }
-            return "\(headline) · \(reason)"
+            guard let failure = job.failure else { return job.scheduleError ?? scheduleSentence }
+            return [failure.label, failure.reason?.firstLineSummary()].compactMap { $0 }.joined(separator: " · ")
         case .paused:
             return scheduleSentence
         case .laterToday, .tomorrow, .thisWeek, .later:

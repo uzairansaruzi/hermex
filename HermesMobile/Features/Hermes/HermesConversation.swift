@@ -5,7 +5,7 @@ import OSLog
 enum ConversationTarget: Hashable, Sendable {
     case canonicalChat(profile: String)
     case session(profile: String, key: String)
-    case new(profile: String, cwd: String? = nil, model: HermesCall.Model? = nil, reply: HermesReplySource? = nil)
+    case new(profile: String, cwd: String? = nil, model: HermesCall.Model? = nil, source: HermesNewChatSource? = nil)
 
     var profile: String {
         switch self {
@@ -18,8 +18,10 @@ enum ConversationTarget: Hashable, Sendable {
         case .canonicalChat(let profile): return .bot(server: server, connectionID: connectionID, profile: profile)
         case .session(let profile, let key):
             return .hermesSession(server: server, connectionID: connectionID, profile: profile, key: lineageRoot ?? key)
-        case .new(let profile, _, _, let reply?):
+        case .new(let profile, _, _, .reply(let reply)?):
             return .hermesReply(server: server, connectionID: connectionID, profile: profile, reply: reply)
+        case .new(let profile, _, _, .taskRun(let run)?):
+            return .hermesTaskRun(server: server, connectionID: connectionID, profile: profile, run: run)
         case .new(let profile, let cwd, _, nil):
             return .hermesSession(server: server, connectionID: connectionID, profile: profile, key: nil, cwd: cwd)
         }
