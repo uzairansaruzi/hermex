@@ -236,11 +236,12 @@ struct MissedQuestions: Equatable {
     }
 
     private static func labels(for texts: [String]) -> [String] {
-        var taken = Set(texts)
-        return texts.map { text in
-            guard texts.count(where: { $0 == text }) > 1 else { return text }
+        let quoted = texts.map(ChatFollowUp.quotable)
+        var taken = Set(quoted)
+        return zip(texts, quoted).map { text, quote in
+            guard quoted.count(where: { $0 == quote }) > 1 else { return text }
             var number = 1
-            while !taken.insert("\(text) (\(number))").inserted { number += 1 }
+            while !taken.insert(ChatFollowUp.quotable("\(text) (\(number))")).inserted { number += 1 }
             return "\(text) (\(number))"
         }
     }
