@@ -99,6 +99,8 @@ long chats open faster and scroll more smoothly. ([#2016], [#2199], [#2039],
 - Sessions and Bots waiting for you show under the right Profile. ([#2180])
 - With Show Previews on, a notification clears once you read the reply or
   settle the request. ([#2182])
+- Send Test Notification now registers your iPhone with the relay again first,
+  and shows an error if that fails instead of saying it was sent. ([#2211])
 - Your submitted answers stay in the chat when another question in the same
   batch times out or is skipped. ([#2176])
 - Plain-language approval summaries no longer assume a command runs in the
@@ -243,6 +245,7 @@ long chats open faster and scroll more smoothly. ([#2016], [#2199], [#2039],
 [#2206]: https://github.com/uzairansaruzi/hermex/pull/2206
 [#2208]: https://github.com/uzairansaruzi/hermex/pull/2208
 [#2210]: https://github.com/uzairansaruzi/hermex/pull/2210
+[#2211]: https://github.com/uzairansaruzi/hermex/pull/2211
 
 ## [2.7.1] - 2026-12-29
 
