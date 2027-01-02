@@ -7,7 +7,7 @@ import XCTest
         defer { chat.model.suspendStreamForBackground() }
         chat.receive(approvalRequest(id: "summary-envelope", requestID: "summary-loading"))
         guard case .approval(let approval)? = chat.requests.onScreen else { return XCTFail("Expected approval") }
-        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval, workingDirectory: nil))
+        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval))
         defer { presentation.summaries.retain([], in: presentation.key.scope) }
         chat.host.withhold("llm.oneshot")
         let sent = expectation(description: "summary model request on the wire")
@@ -30,7 +30,7 @@ import XCTest
         defer { chat.model.suspendStreamForBackground() }
         chat.receive(approvalRequest(id: "refused-envelope", requestID: "refused-approval"))
         guard case .approval(let approval)? = chat.requests.onScreen else { return XCTFail("Expected approval") }
-        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval, workingDirectory: nil))
+        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval))
         chat.host.withhold("llm.oneshot")
         let sent = expectation(description: "summary model request on the wire")
         chat.host.expect(sent, onNext: "llm.oneshot")
@@ -40,7 +40,7 @@ import XCTest
         let taken = await chat.requests.respond(try action(chat), choice: .once)
         XCTAssertFalse(taken)
         XCTAssertEqual(presentation.summaries.states[presentation.key], .loading, "the approval is still waiting")
-        XCTAssertEqual(chat.requests.summaryPresentation(for: approval, workingDirectory: nil)?.key, presentation.key)
+        XCTAssertEqual(chat.requests.summaryPresentation(for: approval)?.key, presentation.key)
         presentation.summaries.retain([], in: presentation.key.scope)
         await summary.value
     }
@@ -54,7 +54,7 @@ import XCTest
             guard case .approval(let approval)? = row.pending, approval.requestID == "pending-summary" else { return nil }
             return approval
         }.first)
-        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval, workingDirectory: nil))
+        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval))
         defer { presentation.summaries.retain([], in: presentation.key.scope) }
         chat.host.always("llm.oneshot", .init(result: .object(["text": .string("Explains the pending command.")])))
         let queued = expectation(description: "summary waiting to dispatch")
@@ -74,7 +74,7 @@ import XCTest
         await fulfillment(of: [answering], timeout: 3)
         XCTAssertEqual(chat.requests.answeringRequestID, "answered-approval")
         XCTAssertFalse(chat.requests.mayAnswer)
-        XCTAssertEqual(chat.requests.summaryPresentation(for: approval, workingDirectory: nil)?.key, presentation.key,
+        XCTAssertEqual(chat.requests.summaryPresentation(for: approval)?.key, presentation.key,
                        "another request's answer must not remove this summary")
         XCTAssertEqual(presentation.summaries.states[presentation.key], .loading)
         dispatch?.resume(); await summary.value
@@ -89,7 +89,7 @@ import XCTest
         let chat = await openChat()
         chat.receive(approvalRequest(id: "summary-envelope", requestID: "summary-leave"))
         guard case .approval(let approval)? = chat.requests.onScreen else { return XCTFail("Expected approval") }
-        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval, workingDirectory: nil))
+        let presentation = try XCTUnwrap(chat.requests.summaryPresentation(for: approval))
         defer { presentation.summaries.retain([], in: presentation.key.scope) }
         let sent = expectation(description: "summary request started")
         chat.host.withhold("llm.oneshot")
@@ -100,7 +100,7 @@ import XCTest
         await summary.value
         XCTAssertEqual(presentation.summaries.states[presentation.key], .unavailable,
                        "leaving cancels work but retains a terminal state for that pending approval")
-        XCTAssertNil(chat.requests.summaryPresentation(for: approval, workingDirectory: nil), "no direct connection means no summary slot")
+        XCTAssertNil(chat.requests.summaryPresentation(for: approval), "no direct connection means no summary slot")
     }
 
     func testARecordedApprovalOffersTheHostsChoicesAndAnswersByItsRequestID() async throws {

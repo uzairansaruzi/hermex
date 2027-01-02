@@ -13,21 +13,22 @@ import SwiftUI
         chat.receive(frame)
         let requests = chat.turn.requests
         guard case .approval(let approval)? = requests.onScreen else { return XCTFail("approval must be shown") }
-        let presentation = try XCTUnwrap(requests.summaryPresentation(for: approval, workingDirectory: "/workspace"))
+        let presentation = try XCTUnwrap(requests.summaryPresentation(for: approval))
         defer { presentation.summaries.retain([], in: presentation.key.scope) }
         chat.host.always("llm.oneshot", .init(result: .object(["text": .string("Removes the draft file.")])))
         await presentation.summaries.show(presentation.key, load: presentation.load)
         XCTAssertEqual(presentation.summaries.states[presentation.key], .ready("Removes the draft file."))
         XCTAssertEqual(chat.writes("llm.oneshot").last?["session_id"]?.text, "runtime")
         let input = try XCTUnwrap(chat.writes("llm.oneshot").last?["input"]?.text)
-        XCTAssertTrue(input.contains("Deletes files") && input.contains("rm ./draft.txt") && input.contains("/workspace"))
+        XCTAssertTrue(input.contains("Deletes files") && input.contains("rm ./draft.txt"))
+        XCTAssertFalse(input.contains("Working directory"), "the host named no folder for this command")
 
         let snapshot = resume(running: false).replacing("open_requests", with: .array([frame]))
         chat.model.suspendStreamForBackground()
         chat.host.always("session.events.since", .init(result: BotFixtureWire.replay().replacing("open_requests", with: .array([frame]))))
         chat.host.always("session.resume", .init(result: snapshot))
         await chat.model.reconnectStreamIfNeeded()
-        let returned = try XCTUnwrap(requests.summaryPresentation(for: approval, workingDirectory: "/workspace"))
+        let returned = try XCTUnwrap(requests.summaryPresentation(for: approval))
         XCTAssertEqual(returned.key, presentation.key)
         await returned.summaries.show(returned.key, load: returned.load)
         XCTAssertEqual(chat.writes("llm.oneshot").count, 1)
