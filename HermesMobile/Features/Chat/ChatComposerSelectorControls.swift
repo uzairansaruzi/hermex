@@ -267,6 +267,7 @@ struct ComposerModelEffortSelection: Equatable, Sendable {
     let supportedEfforts: [String]?
     let supportsEffort: Bool?
     var sentEffort: String? = nil
+    var keepsUnofferedEffort = false
 
     var modelProviderID: String? {
         model.providerID ?? model.id.modelIDProviderPrefix
@@ -284,7 +285,9 @@ struct ComposerModelEffortSelection: Equatable, Sendable {
     }
 
     var staticEffort: ReasoningEffortOption? {
-        ReasoningEffortOption.singleOption(forSupportedEfforts: supportedEfforts)
+        guard let only = ReasoningEffortOption.singleOption(forSupportedEfforts: supportedEfforts),
+              !keepsUnofferedEffort || normalizedEffort(effort) ?? only.id == only.id else { return nil }
+        return only
     }
 
     var committedEffort: String? {
@@ -316,10 +319,11 @@ struct ComposerModelEffortSelection: Equatable, Sendable {
     }
 
     func replacingEffort(with level: String) -> Self {
-        Self(model: model, effort: level, supportedEfforts: supportedEfforts, supportsEffort: supportsEffort)
+        Self(model: model, effort: level, supportedEfforts: supportedEfforts, supportsEffort: supportsEffort,
+             keepsUnofferedEffort: keepsUnofferedEffort)
     }
 
-    private var loweredEffort: String? {
+    var loweredEffort: String? {
         guard let effort = committedEffort, let sent = normalizedEffort(sentEffort), sent != effort else { return nil }
         return sent
     }

@@ -30,12 +30,15 @@ import SwiftUI
 struct ThinkingLadder: Equatable {
     let levels: [String]
     let currentIndex: Int?
+    private let current: String?
 
-    init(levels: [String], current: String?) {
+    init(levels: [String], current: String?, sent: String? = nil) {
         var levels = levels
-        if let current, !levels.contains(current) { levels.append(current) }
+        let sentIndex = sent.flatMap(levels.firstIndex(of:))
+        if let current, !levels.contains(current), sentIndex == nil { levels.append(current) }
         self.levels = levels
-        currentIndex = current.flatMap(levels.firstIndex(of:))
+        self.current = current
+        currentIndex = current.flatMap { levels.firstIndex(of: $0) ?? sentIndex }
     }
 
     static func position(atX x: CGFloat, width: CGFloat) -> Double {
@@ -53,7 +56,7 @@ struct ThinkingLadder: Equatable {
     }
 
     func commit(at index: Int) -> String? {
-        guard levels.indices.contains(index), index != currentIndex else { return nil }
+        guard levels.indices.contains(index), levels[index] != current else { return nil }
         return levels[index]
     }
 
@@ -78,7 +81,8 @@ struct ThinkingControl: View {
     @State private var drag = ThinkingSliderDrag()
 
     private var ladder: ThinkingLadder {
-        ThinkingLadder(levels: selection.effortOptions.map(\.id), current: selection.committedEffort)
+        ThinkingLadder(levels: selection.effortOptions.map(\.id), current: selection.committedEffort,
+                       sent: selection.loweredEffort)
     }
 
     private var shownIndex: Int? {
@@ -118,7 +122,11 @@ struct ThinkingControl: View {
     }
 
     private var valueTitle: String {
-        shownIndex.map { ReasoningEffortOption.title(for: ladder.levels[$0]) } ?? String(localized: "Default")
+        if drag.position == nil, let effort = selection.committedEffort, !ladder.levels.contains(effort),
+           let effortTitle = selection.effortTitle {
+            return effortTitle
+        }
+        return shownIndex.map { ReasoningEffortOption.title(for: ladder.levels[$0]) } ?? String(localized: "Default")
     }
 
     private var labels: some View {
@@ -253,7 +261,7 @@ struct ThinkingInteractiveTrack: View {
     }
 
     private func select(_ index: Int) {
-        guard index != ladder.currentIndex else { return }
+        guard ladder.commit(at: index) != nil else { return }
         AppHaptics.play(.selection)
         onSelect(index)
     }

@@ -20,6 +20,14 @@ final class ChatComposerSendGateTests: XCTestCase {
         XCTAssertEqual(ladder.currentIndex, 2)
     }
 
+    func testThinkingLadderRestsOnTheSentLevelWhenTheModelLacksTheCurrentOne() {
+        let ladder = ThinkingLadder(levels: ["none", "low", "high"], current: "medium", sent: "low")
+
+        XCTAssertEqual(ladder.levels, ["none", "low", "high"])
+        XCTAssertEqual(ladder.currentIndex, 1)
+        XCTAssertEqual(ladder.commit(at: 1), "low")
+    }
+
     func testThinkingLadderSendsOnlyAChangeFromWhereTheDragLands() {
         let ladder = ThinkingLadder(levels: ["low", "medium", "high"], current: "medium")
 

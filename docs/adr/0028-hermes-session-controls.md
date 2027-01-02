@@ -8,6 +8,12 @@ Area: chat-composer
 
 Lives in: `HermesMobile/Features/Chat/HermesChatSettings.swift`
 
+## Offer only the Thinking levels the model declares
+
+The host sends `reasoning_efforts` in `model.options` only for a model whose levels are declared, in the user's config or its local model catalog; for any other model the whole ladder stays, as in Hermes Desktop. `none` follows `can_disable_reasoning` alone, because Off is a switch rather than a declared level. A custom provider's row is listed as `lab` while the session reports `custom:lab`, so `HermesModelCatalog` also files each model's capabilities under the row's `aliases`. Switching to a model that lacks the chat's current level sends nothing: the host keeps the level, and the slider rests on the one it reports in `reasoning_effort_wire` while the label still names both ("Medium · sent as Low") (#2146).
+
+Lives in: `HermesMobile/Features/Chat/HermesChatSettings.swift`, `HermesMobile/Features/Chat/ThinkingControl.swift`, `HermesMobile/Networking/Hermes/HermesModelCatalog.swift`
+
 ## Send a canonical Fast toggle without a scope
 
 On a canonical host, Fast is `config.set fast` without the `scope` the host refuses there. The host acknowledges it as recorded, and it changes this chat alone.

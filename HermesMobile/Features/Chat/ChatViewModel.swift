@@ -4804,7 +4804,9 @@ final class ChatViewModel: ChatAudioPlaybackOwner {
             return .unsupported(friendlyMessage: String(localized: "This model doesn't take a reasoning level."))
         }
         guard ladder.contains(level) else {
-            return .unsupported(friendlyMessage: String(localized: "This model can't turn reasoning off."))
+            return .unsupported(friendlyMessage: level == "none"
+                ? String(localized: "This model can't turn reasoning off.")
+                : String(localized: "This model doesn't offer the \(level) reasoning level."))
         }
         guard level != settings.controls.effort else { return .executed(message: nil) }
         guard activeStreamID == nil else {
