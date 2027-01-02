@@ -174,12 +174,12 @@ import Observation
                      conversation: .session(profile: engine.target.profile, key: root))
     }
 
-    func summaryPresentation(for approval: BotApprovalRequest, workingDirectory: String?) -> ApprovalSummaryPresentation? {
+    func summaryPresentation(for approval: BotApprovalRequest) -> ApprovalSummaryPresentation? {
         guard engine.connectionState == .connected, answeringRequestID != approval.requestID,
               let runtime = engine.runtime, let scope = summaryScope,
               open.contains(where: { $0.pending == .approval(approval) }),
               let input = ApprovalSummaries.input(description: approval.consequence, command: approval.command,
-                                                  cwd: approval.workingDirectory ?? workingDirectory) else { return nil }
+                                                  cwd: approval.workingDirectory) else { return nil }
         let key = ApprovalSummaries.Key(scope: scope, request: .approval(approval.requestID))
         let attempt = engine.generation
         return ApprovalSummaryPresentation(key: key) { [weak self] in

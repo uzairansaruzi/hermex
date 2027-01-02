@@ -19,3 +19,9 @@ Lives in: `HermesMobile/Features/Chat/ApprovalSummary.swift`
 `ApprovalSummaries.cancel`, used when leaving or turning the switch off, ends unfinished work but marks the key `.unavailable` instead of clearing it. A still-pending approval therefore never becomes eligible for a second model request; only `remove(_:)`, when the host settled or withdrew the approval, clears its state.
 
 Lives in: `HermesMobile/Features/Chat/ApprovalSummary.swift`
+
+## Never give a summary the chat's folder
+
+`ApprovalSummaries.input` names a working directory only when the approval itself carries `cwd`, and the instructions tell the model not to name or assume one otherwise. Hermes 1.1.3 sends no folder with an approval. The chat's folder is no substitute: the command runs in the call's own `workdir`, or wherever an earlier `cd` left the terminal, and neither reliably moves the chat.
+
+Lives in: `HermesMobile/Features/Chat/ApprovalSummary.swift`, `HermesMobile/Features/Chat/HermesChatRequests.swift`, `HermesMobile/Networking/Hermes/HermesCall.swift`

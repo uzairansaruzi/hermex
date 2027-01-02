@@ -1088,7 +1088,7 @@ struct ChatView: View {
                 errorMessage: requests.errorMessage,
                 onChoice: onChoice,
                 onSkipAll: onSkipAll,
-                summary: requests.summaryPresentation(for: approval, workingDirectory: viewModel.hermesWorkspace?.cwd),
+                summary: requests.summaryPresentation(for: approval),
                 onToggleJob: { requests.toggleScheduledJob($0, of: approval) },
                 pinsReviewActions: true
             )
