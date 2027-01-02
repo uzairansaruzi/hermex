@@ -315,6 +315,7 @@ struct MessageComposerView: View {
     var onSelectApprovalMode: (HermesApprovalMode) -> Void = { _ in }
     var showsNewChatControls = false
     var canShowStartMark = false
+    var firstPrompts: [HermesAgentPrompt] = []
     var uploadsAttachmentsOnSend = false
     var onCancelAttachmentUpload: (() -> Void)?
     var hermesTranscriber: ComposerTranscriber?
@@ -641,9 +642,23 @@ struct MessageComposerView: View {
         return tools
     }
 
-    private var showsStartTools: Bool {
-        showsSetupControls && draftMessage.isEmpty && quotes.isEmpty && pendingAttachments.isEmpty
-            && composerStatus == nil && !availableTools.isEmpty
+    private var hasUntouchedDraft: Bool {
+        showsSetupControls && draftMessage.isEmpty && quotes.isEmpty && pendingAttachments.isEmpty && composerStatus == nil
+    }
+
+    private var showsStartTools: Bool { hasUntouchedDraft && !availableTools.isEmpty }
+
+    private var showsFirstPrompts: Bool {
+        hasUntouchedDraft && !firstPrompts.isEmpty && !isReadOnly && followUp == nil && !viewportIsShort
+    }
+
+    private func draft(_ prompt: HermesAgentPrompt) {
+        guard showsFirstPrompts else { return }
+        editDraft(prompt.text)
+        composerSelection = composerSelection.moved(to: NSRange(location: prompt.text.utf16.count, length: 0))
+        isCardOpen = true
+        isFocused = true
+        AppHaptics.play(.selection)
     }
 
     private var startTools: some View {
@@ -696,6 +711,12 @@ struct MessageComposerView: View {
                     .layoutPriority(-1)
 
                 if showsSetupControls {
+                    if showsFirstPrompts {
+                        ComposerFirstPrompts(prompts: firstPrompts, onSelect: draft)
+                            .padding(.horizontal, -13)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    }
                     if showsStartTools { startTools }
                     newChatControls
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

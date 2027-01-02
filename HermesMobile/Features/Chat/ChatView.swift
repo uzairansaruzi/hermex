@@ -350,6 +350,7 @@ struct ChatView: View {
     private var onReturnToSessionSearch: (() -> Void)?
 
     @State private var draftMessage = ""
+    @State private var firstPrompts: [HermesAgentPrompt] = []
     @State private var reconnectAttempt: Task<Void, Never>?
     @State private var draftQuotes: [ComposerQuote] = []
     @State private var composerHidesStop = false
@@ -820,7 +821,8 @@ struct ChatView: View {
                 Task { await viewModel.selectApprovalMode(mode) }
             },
             showsNewChatControls: showsNewChatControls,
-            canShowStartMark: isInitialComposerContentReady && !viewModel.isLoading && viewModel.errorMessage == nil,
+            canShowStartMark: isEmptyChatReady,
+            firstPrompts: isEmptyChatReady ? firstPrompts : [],
             uploadsAttachmentsOnSend: isHermesSession,
             onCancelAttachmentUpload: viewModel.isSendingAttachments ? { viewModel.cancelAttachmentUpload() } : nil,
             hermesTranscriber: viewModel.hermesTranscriber,
@@ -2822,6 +2824,12 @@ struct ChatView: View {
         .transcriptHTMLReports(loadKey: viewModel.attachmentLoadKey, load: isHermesSession ? { [viewModel] reference in
             try await viewModel.transcriptHTMLReportData(for: reference)
         } : nil)
+        .task(id: readsFirstPrompts) {
+            guard readsFirstPrompts, firstPrompts.isEmpty, let chat = viewModel.hermesBotChat else { return }
+            let prompts = await chat.firstPrompts()
+            guard !Task.isCancelled else { return }
+            firstPrompts = prompts
+        }
         .task(id: transcriptSkillReferenceCount) {
             await loadSkillSuggestionsForTranscriptChipsIfNeeded()
         }
@@ -3012,6 +3020,14 @@ struct ChatView: View {
             workspacePath: viewModel.selectedWorkspacePath ?? hermesRowWorkspace,
             profileTitle: viewModel.selectedProfileTitle
         )
+    }
+
+    private var isEmptyChatReady: Bool {
+        isInitialComposerContentReady && !viewModel.isLoading && viewModel.errorMessage == nil
+    }
+
+    private var readsFirstPrompts: Bool {
+        showsNewChatControls && isEmptyChatReady && viewModel.hermesBotChat?.canReadFirstPrompts == true
     }
 
     private var showsNewChatControls: Bool {

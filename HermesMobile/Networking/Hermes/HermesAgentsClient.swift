@@ -73,12 +73,24 @@ struct HermesAgent: Identifiable, Equatable, Sendable {
     }
 }
 
+struct HermesAgentPrompt: Equatable, Sendable {
+    let title: String
+    let text: String
+
+    init?(_ row: BotJSON) {
+        guard let title = row["label"].text?.nonEmpty, let text = row["prompt"].text?.nonEmpty else { return nil }
+        self.title = HiddenPromptCharacters.removing(from: title)
+        self.text = HiddenPromptCharacters.removing(from: text)
+    }
+}
+
 struct HermesAddedAgent: Identifiable, Equatable, Sendable {
     let agentID: String
     let profile: String
     let title: String
     let removalReason: String?
     let hasPausedTasks: Bool
+    let firstPrompts: [HermesAgentPrompt]
 
     var id: String { profile }
 
@@ -88,6 +100,7 @@ struct HermesAddedAgent: Identifiable, Equatable, Sendable {
         self.title = title
         removalReason = nil
         hasPausedTasks = false
+        firstPrompts = []
     }
 
     init?(_ row: BotJSON) {
@@ -97,6 +110,7 @@ struct HermesAddedAgent: Identifiable, Equatable, Sendable {
         title = row["display_name"].text?.nonEmpty ?? profile
         removalReason = row["recalled"].text
         hasPausedTasks = row["recalled_paused"].flag == true
+        firstPrompts = (row["starters"].list ?? []).compactMap(HermesAgentPrompt.init)
     }
 
     func isSameCopy(_ other: HermesAddedAgent) -> Bool { agentID == other.agentID && profile == other.profile }
