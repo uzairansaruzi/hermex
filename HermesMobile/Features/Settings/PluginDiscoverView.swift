@@ -221,13 +221,14 @@ private struct PluginCatalogDetail: View {
     }
 }
 
-private struct PluginCatalogImage: View {
+struct PluginCatalogImage: View {
     private static let fullWidth: CGFloat = 440
 
     let url: URL?
     let fallback: String
     let size: CGSize?
     let cornerRadius: CGFloat
+    var aspectRatio: CGFloat = 2
 
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
@@ -249,7 +250,7 @@ private struct PluginCatalogImage: View {
         if let size {
             content.frame(width: size.width, height: size.height)
         } else {
-            Color.clear.aspectRatio(2, contentMode: .fit).overlay { content }
+            Color.clear.aspectRatio(aspectRatio, contentMode: .fit).overlay { content }
         }
     }
 

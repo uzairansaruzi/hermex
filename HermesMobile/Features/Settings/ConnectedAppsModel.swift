@@ -27,7 +27,10 @@ final class ConnectedAppsModel {
     private let client: HermesConnectedAppsClient
     @ObservationIgnored private var readSerial = 0
 
-    init(client: HermesConnectedAppsClient) { self.client = client }
+    init(client: HermesConnectedAppsClient, profile: String? = nil) {
+        self.client = client
+        self.profile = profile
+    }
 
     var apps: [HermesConnectedApp] {
         if case .loaded(let apps) = state { return apps }

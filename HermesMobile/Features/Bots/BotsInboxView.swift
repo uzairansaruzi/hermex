@@ -21,6 +21,8 @@ import SwiftUI
     @State private var openedRevision: UUID?
     @State private var editSelection: BotProfileEditSelection?
     @State private var creation: BotCreationIntent?
+    @State private var isBrowsingAgents = false
+    @State private var addedAgent: BotDestination?
     @State private var roomCreator: BotRoomCreator?
     @State private var createdRoom: BotRoomKey?
     @State private var deleting: BotProfile?
@@ -268,6 +270,7 @@ import SwiftUI
             } else {
                 BotAvatarMarkView(name: "Hermes", appearance: BotProfileAppearance(look: [:], fallbackTitle: "Hermes"), size: 72)
                 Button("Add a bot", systemImage: "plus") { creation = .new }
+                Button("Browse Agents", systemImage: "square.grid.2x2") { isBrowsingAgents = true }
             }
         }
         .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
@@ -316,6 +319,7 @@ import SwiftUI
 
     @ViewBuilder private var creationButtons: some View {
         Button("New Bot", systemImage: "plus.bubble") { creation = .new }
+        Button("Browse Agents", systemImage: "square.grid.2x2") { isBrowsingAgents = true }
         Button("New Group Chat", systemImage: "person.2") {
             guard let connection = inbox.connection else { return }
             roomCreator = BotRoomCreator(server: server, connection: connection, roster: inbox.profiles,
@@ -375,6 +379,13 @@ import SwiftUI
         pendingDestination = nil
         inbox.selection.open(destination, connection: inbox.connection, profiles: inbox.profiles)
         if destination.opensScreen, let profile = inbox.selection.profile { openScreen(profile) }
+    }
+
+    private func openAddedAgent() {
+        guard !isBrowsingAgents, let destination = addedAgent,
+              inbox.profiles.contains(where: { $0.id == destination.profile }) else { return }
+        addedAgent = nil
+        inbox.selection.open(destination, connection: inbox.connection, profiles: inbox.profiles)
     }
 
     private func openSearchSelection() {
@@ -697,6 +708,16 @@ extension BotsInboxView {
                                                       source: intent.source, onCreated: { _ in revision = UUID() }))
                 }
             }
+            .sheet(isPresented: $isBrowsingAgents, onDismiss: openAddedAgent) {
+                if let connection = inbox.connection {
+                    AgentMarketView(server: server, connection: connection) { revision = UUID() } onOpen: { profile in
+                        guard inbox.connection?.id == connection.id else { return }
+                        addedAgent = BotDestination(server: server, connectionID: connection.id, profile: profile)
+                        if !inbox.profiles.contains(where: { $0.id == profile }) { revision = UUID() }
+                    }
+                    .preserveNavigationOnResize()
+                }
+            }
             .confirmationDialog(Text("Delete “\(deleting?.name ?? "")”?"), isPresented: Binding(isPresenting: $deleting), titleVisibility: .visible, presenting: deleting) { profile in
                 Button("Delete Bot", role: .destructive) { Task { await inbox.delete(profile) } }
                 Button("Hide Instead") { Task { await inbox.setHidden(true, profile) } }
@@ -745,6 +766,7 @@ extension BotsInboxView {
                 inbox.selection.room = nil; inbox.selection.conversation = nil
                 editSelection = nil
                 creation = nil
+                isBrowsingAgents = false; addedAgent = nil
                 roomCreator?.suspend(); roomCreator = nil; createdRoom = nil
                 deleting = nil
                 renamingRoom = nil; disbanding = nil; filing = nil
@@ -787,6 +809,8 @@ extension BotsInboxView {
             }
             .onChange(of: inbox.link) { openPendingDestination() }
             .onChange(of: pendingDestination) { openPendingDestination() }
+            .onChange(of: inbox.profiles) { openAddedAgent() }
+            .onChange(of: inbox.selection.pick) { addedAgent = nil }
             .refreshable { await inbox.open() }
             .onChange(of: scenePhase) {
                 switch scenePhase {

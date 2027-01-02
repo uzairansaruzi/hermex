@@ -65,6 +65,9 @@ enum HermesREST: Equatable, Sendable {
     case revokeMessagingAccess(platform: String, userID: String, profile: String)
     case memoryStatus(profile: String)
     case pluginCatalog
+    case agentCatalog(includeEntries: Bool = true)
+    case addAgent(HermesAgent, profile: String, title: String, usesModelKey: Bool)
+    case agentSetup(id: String, profile: String? = nil)
     case pushPairing
     case pluginCapabilities
     case deviceAccessSetup(profile: String)
@@ -296,6 +299,15 @@ enum HermesREST: Equatable, Sendable {
                          when: !platform.isEmpty && !userID.isEmpty && !profile.isEmpty)
         case .memoryStatus(let profile): return .get("api/memory", query: ["profile": present(profile)])
         case .pluginCatalog: return .get("api/dashboard/plugins/catalog")
+        case .agentCatalog(let includeEntries):
+            return .get("api/profiles/catalog", query: ["include_entries": includeEntries ? nil : "false"])
+        case .addAgent(let agent, let profile, let title, let usesModelKey):
+            return .send("POST", "api/profiles/catalog", body: [
+                "id": .string(agent.id), "name": .string(profile), "display_name": .string(title),
+                "expected_version": present(agent.version).map(BotJSON.string), "expected_sha": present(agent.commit).map(BotJSON.string),
+                "use_model_key": usesModelKey ? .bool(true) : nil
+            ], when: BotProfileName.isValid(profile))
+        case .agentSetup(let id, let profile): return .get("api/profiles/catalog/setup", query: ["id": id, "name": profile])
         case .pushPairing: return .get("api/plugins/hermex-push/pairing")
         case .pluginCapabilities: return .get("api/plugins/hermex-push/capabilities")
         case .deviceAccessSetup(let profile): return .get(deviceRoute + "setup", query: ["profile": present(profile)])

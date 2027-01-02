@@ -62,10 +62,7 @@ struct HermesCatalogEntry: Identifiable, Equatable, Sendable {
     }
 
     func isTooNew(forHost hostVersion: String?) -> Bool {
-        guard let host = HermesCompatibility.release(hostVersion), requiresHermes.hasPrefix(">=") else { return false }
-        let needed = requiresHermes.dropFirst(2).split(separator: ".").map { Int($0) }
-        guard !needed.isEmpty, !needed.contains(nil) else { return false }
-        return host.lexicographicallyPrecedes(needed.compactMap { $0 } + Array(repeating: 0, count: max(0, 3 - needed.count)))
+        HermesCompatibility.isTooOld(hostVersion, for: requiresHermes)
     }
 
     var minimumHermes: String { String(requiresHermes.drop { !$0.isNumber }) }

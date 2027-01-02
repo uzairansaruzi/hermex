@@ -117,7 +117,16 @@ import UIKit
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
         ]
         guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return .image(UIImage(cgImage: thumbnail))
+        return .image(thumbnail.width == thumbnail.height ? UIImage(cgImage: thumbnail) : roundedSquare(thumbnail))
+    }
+
+    private nonisolated static func roundedSquare(_ image: CGImage) -> UIImage {
+        let side = CGFloat(min(image.width, image.height))
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: side), cornerRadius: side * 0.24).addClip()
+            UIImage(cgImage: image).draw(at: CGPoint(x: (side - CGFloat(image.width)) / 2, y: (side - CGFloat(image.height)) / 2))
+        }
     }
 
     private nonisolated static func isDesktopFaceCopy(_ source: CGImageSource) -> Bool {

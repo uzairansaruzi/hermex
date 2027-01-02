@@ -40,7 +40,7 @@ own guard against a newer request on screen (see the blocking requests below). T
   hidden), once; it then becomes `.session` on the `stored_session_id`, so a
   reattach resumes it. The owner moves the `.new` draft to the session's key once the
   host accepts the first prompt, never before (ADR 0018). Bot Chats
-  are still created only by `BotCreator.ensureChat`.
+  are still created only by `BotTransport.ensureBotChat`, for a new Bot and for an agent from the marketplace (ADR 0202).
 
 Each target has its own draft key (`ChatDraftKey.hermesSession` for sessions, which
 `discardBotDrafts` removes with its connection); a bot's chat keeps the `.bot` key it always

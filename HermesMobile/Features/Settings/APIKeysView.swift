@@ -4,8 +4,8 @@ struct APIKeysView: View {
     @State private var model: APIKeysModel
     @State private var sheet: APIKeySheet?
 
-    init(connection: BotConnection, server: URL) {
-        _model = State(initialValue: APIKeysModel(client: HermesEnvironmentClient(http: HermesConnections.shared.connection(for: connection, server: server))))
+    init(connection: BotConnection, server: URL, profile: String? = nil) {
+        _model = State(initialValue: APIKeysModel(client: HermesEnvironmentClient(http: HermesConnections.shared.connection(for: connection, server: server)), profile: profile))
     }
 
     var body: some View {

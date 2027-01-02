@@ -25,6 +25,13 @@ enum HermesCompatibility {
         return !reported.lexicographicallyPrecedes(minimum)
     }
 
+    static func isTooOld(_ version: String?, for requirement: String) -> Bool {
+        guard let host = release(version), requirement.hasPrefix(">=") else { return false }
+        let needed = requirement.dropFirst(2).prefix { $0 != "," }.split(separator: ".").map { Int($0) }
+        guard !needed.isEmpty, !needed.contains(nil) else { return false }
+        return host.lexicographicallyPrecedes(needed.compactMap { $0 } + Array(repeating: 0, count: max(0, 3 - needed.count)))
+    }
+
     static func release(_ version: String?) -> [Int]? {
         guard let version else { return nil }
         let numbers = version.prefix { $0.isASCII && ($0.isNumber || $0 == ".") }.split(separator: ".").compactMap { Int($0) }
