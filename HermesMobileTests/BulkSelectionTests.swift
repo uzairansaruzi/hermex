@@ -90,6 +90,24 @@ import XCTest
         XCTAssertEqual(selection.outcome?.changed.count, 3)
     }
 
+    func testDeselectingAFailedItemKeepsAStoppedUndo() async {
+        let host = BulkListHost(live: ["a", "b"])
+        host.refused = ["b"]
+        let selection = host.selecting("a", "b")
+        await selection.run(.pause)?.value
+        host.requests = []
+        host.duringCheck = { selection.stop() }
+        await selection.undo()?.value
+        host.duringCheck = nil
+
+        selection.toggle(host.item("b"))
+
+        XCTAssertEqual(selection.undoable, host.items("a"))
+        await selection.undo()?.value
+        XCTAssertEqual(host.requests, host.items("a"))
+        XCTAssertTrue(selection.undoable.isEmpty)
+    }
+
     func testLeavingDuringAnUndoSendsNothingMore() async {
         let host = BulkListHost(live: ["a", "b"])
         let selection = host.selecting("a", "b")

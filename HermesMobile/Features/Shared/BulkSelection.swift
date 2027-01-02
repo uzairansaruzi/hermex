@@ -153,7 +153,7 @@ final class BulkSelection {
         if selected.remove(item) != nil {
             outcome?.failures.removeAll { $0.item == item }
             outcome?.failuresBeforeUndo.removeAll { $0.item == item }
-            if let outcome, outcome.changed.isEmpty, outcome.failures.isEmpty { self.outcome = nil }
+            if let outcome, outcome.changed.isEmpty, outcome.failures.isEmpty, leftToUndo.isEmpty { self.outcome = nil }
             return
         }
         guard canPick(item, in: source.candidates()) else { return }
