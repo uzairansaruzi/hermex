@@ -6,8 +6,8 @@ import XCTest
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sweep-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let leftovers = ["quick-look-A/clip.mp4", "session-exports/A/chat.json", "transcript-media-A.mp4", "listen-A.wav",
-                         "\(UUID().uuidString)/clip.mp4"]
-        let kept = ["voice-note-A.m4a", "hermex-composer-stt-A.wav", "\(UUID().uuidString).m4a", "system/unknown.bin"]
+                         "voice-note-A.m4a", "hermex-composer-stt-A.m4a", "\(UUID().uuidString)/clip.mp4"]
+        let kept = ["\(UUID().uuidString).m4a", "system/unknown.bin"]
         for path in leftovers + kept {
             let file = directory.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

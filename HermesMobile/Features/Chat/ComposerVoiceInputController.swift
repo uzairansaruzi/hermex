@@ -1396,9 +1396,7 @@ private final class ComposerServerAudioRecorder: NSObject, ComposerServerRecordi
 
     func start() throws -> URL {
         let session = AVAudioSession.sharedInstance()
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("hermex-composer-stt-\(UUID().uuidString)")
-            .appendingPathExtension(ComposerVoiceInputController.serverRecordingFileExtension)
+        let url = TemporaryFile.dictation.newURL(fileExtension: ComposerVoiceInputController.serverRecordingFileExtension)
         do {
             try session.setCategory(ComposerVoiceAudioSessionConfiguration.category,
                                     mode: ComposerVoiceAudioSessionConfiguration.mode,

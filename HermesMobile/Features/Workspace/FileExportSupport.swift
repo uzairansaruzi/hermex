@@ -10,6 +10,8 @@ enum TemporaryFile: String, CaseIterable {
     case transcriptPoster = "transcript-poster"
     case photoImport = "Hermex-Photo-Import"
     case listen
+    case dictation = "hermex-composer-stt"
+    case voiceNote = "voice-note"
 
     func newURL(fileExtension: String) -> URL {
         FileManager.default.temporaryDirectory
