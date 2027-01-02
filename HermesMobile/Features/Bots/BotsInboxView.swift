@@ -233,6 +233,7 @@ import SwiftUI
                 }
             }
         }
+        .refreshable { await inbox.open() }
         .modifier(chrome)
     }
 
@@ -811,7 +812,6 @@ extension BotsInboxView {
             .onChange(of: pendingDestination) { openPendingDestination() }
             .onChange(of: inbox.profiles) { openAddedAgent() }
             .onChange(of: inbox.selection.pick) { addedAgent = nil }
-            .refreshable { await inbox.open() }
             .onChange(of: scenePhase) {
                 switch scenePhase {
                 case .background:

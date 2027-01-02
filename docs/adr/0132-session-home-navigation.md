@@ -52,6 +52,6 @@ Lives in: `HermesMobile/Features/SessionList/SessionListView.swift`
 
 ## Attach refreshable to the session List, not the navigation container
 
-`.refreshable` sits on the session `List` itself. A refresh action set higher up is inherited by every `ScrollView` in pushed chats, which made the composer's attachment strip pullable. The Hermes list's Scheduled sessions screen carries its own.
+`.refreshable` sits on the session `List` itself. A refresh action set higher up is inherited by every `ScrollView` in pushed chats, which made the composer's attachment strip pullable. The Hermes list's Scheduled sessions screen carries its own. The Bots inbox attaches its own to its list for the same reason: set on the split view, it made the first-prompt cards in an open Bot Chat pullable.
 
-Lives in: `HermesMobile/Features/SessionList/SessionListView.swift`, `HermesMobile/Features/SessionList/HermesSessionListView.swift`
+Lives in: `HermesMobile/Features/SessionList/SessionListView.swift`, `HermesMobile/Features/SessionList/HermesSessionListView.swift`, `HermesMobile/Features/Bots/BotsInboxView.swift`
