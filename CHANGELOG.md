@@ -7,6 +7,240 @@ Security sections per release.
 
 ## [Unreleased]
 
+## [2.8.0]
+
+Your agents can use your iPhone or iPad, if you allow it. Device Access shares
+your calendars, reminders, contacts, location and Health with the Profiles you
+choose, and lets an agent set alarms and timers. Everything is off until you
+turn it on. You can also browse ready-made agents and add one as a Bot, and
+long chats open faster and scroll more smoothly. ([#2016], [#2199], [#2039],
+[#2054], [#2052])
+
+### Added
+- Share calendars, reminders, contacts and location with a Profile in Settings
+  → your server → Device Access. Reading and making changes have separate
+  switches. What an agent reads goes to your Hermes host and its AI provider.
+  Needs the Hermes Mobile plugin on the host, and requests are answered only
+  while Hermex is open. ([#2021], [#2022])
+- Let an agent read the Health categories you choose, and log entries such as
+  water, meals and weight. ([#2024])
+- Let an agent set alarms and timers on iOS 26 or later. See and delete them
+  in Alarms and Timers. ([#2023])
+- Browse Agents shows what a ready-made agent does and what it can access,
+  then adds it as a Bot with suggested first prompts. Needs Hermes 1.1.3 or
+  later. ([#2199], [#2203])
+- Sign in to model providers, save their API keys and add your own model
+  server in Settings → your server → Providers. ([#2027], [#2029])
+- Choose a Profile's fallback models and the model for delegated work in
+  Default Model. ([#2177])
+- MCP Servers shows which servers are connected, failing or waiting for
+  sign-in. Test one, or sign in to it from your phone. ([#2129], [#2142])
+- Messaging Access lists who is waiting to message your agent on platforms
+  such as Telegram and Discord. Approve or revoke them there. ([#2130])
+- Approvals show file changes, recipients and where a command will run, when
+  your host reports them. ([#2154])
+- Choose which scheduled Tasks to allow when Hermes proposes several at once.
+  ([#2151])
+- See how long you have left to answer a question or approval, when your host
+  sends a deadline. ([#2181])
+- Answer a question after it timed out, or ask for an expired approval again
+  on hosts that report the timeout. ([#2178])
+- Needs You describes the approval that is waiting, or counts them. ([#2183])
+- A Bot's chat shows teammates that need you or failed, on hosts that report
+  them. Tap one that needs you to open its chat. ([#2157])
+- Review each delegated worker's branch, changes and pull request from
+  Delegated work, on hosts that list them. ([#2156])
+- Start a new chat from a single reply. The reply is quoted in the draft.
+  ([#2188])
+- Type `@` to mention a past session, or your Git changes with `@diff` and
+  `@staged` on hosts that support them. Session links in replies open the
+  session. ([#2186], [#2187])
+- Mention a file from This Chat in your draft. ([#2189])
+- Retry a failed dictation in a Hermes chat without recording again.
+  ([#2185])
+- Server first dictation shows the words as you speak, on hosts that support
+  it. ([#2153], [#2158])
+- Select several sessions to archive or restore, or several Tasks to pause or
+  resume, with Undo. ([#2191])
+- Filter Scheduled sessions by Delivered or Unread. Read status matches Hermes
+  Desktop. ([#2152])
+- Tasks tell a failed run from a failed delivery. Fix in Chat drafts a message
+  about the failure. ([#2190])
+- Paste text into Bot Screen from the keyboard row. Thanks
+  [@moveingsun](https://github.com/moveingsun). ([#2123])
+
+### Changed
+- Long chats and the session list show their newest items first and load the
+  rest right after. ([#2039], [#2054], [#2038])
+- Scrolling, streaming, long code and Listen are smoother, and pictures in
+  replies use less memory. ([#2052], [#2042], [#2051], [#2045], [#2046],
+  [#2053])
+- Hermex downloads less when a reply finishes, while chats work and when you
+  return to the app. While chats work, previews and order in the session list
+  can be up to 10 seconds behind. ([#2049], [#2050], [#2036])
+- Setup asks how your phone will reach Hermes, then gives matching steps for
+  Tailscale, trusted Wi-Fi or HTTPS. ([#2103])
+- Code in dark mode uses the VS Code dark colors, and keywords are no longer
+  white. ([#2096], [#2098])
+- Response Complete Alerts appears only when you have a Web UI server, because
+  it never worked with Hermes servers. ([#2112])
+
+### Fixed
+- Thinking offers only the levels the model supports, when your host lists
+  them. ([#2208])
+- Very long paragraphs, logs and code in a reply no longer show up blank.
+  ([#2125])
+- Dictate a follow-up while a reply is running. ([#2120])
+- On iPad and an unfolded iPhone Duo, the sidebar stays as you left it when
+  you return to the app. ([#2124])
+- Tapping where the message box is about to appear no longer switches between
+  Bots and Sessions. ([#2173])
+- Sessions and Bots waiting for you show under the right Profile. ([#2180])
+- With Show Previews on, a notification clears once you read the reply or
+  settle the request. ([#2182])
+- Your submitted answers stay in the chat when another question in the same
+  batch times out or is skipped. ([#2176])
+- Plain-language approval summaries no longer assume a command runs in the
+  chat's folder. ([#2206])
+- A sent message no longer briefly appears twice, text before a tool stays
+  above it, and tables no longer flash as raw text while streaming. ([#2136],
+  [#2139], [#2140])
+- The composer's controls no longer overlap as the keyboard moves, and the
+  jump to latest button stays in place when a reply finishes. ([#2137],
+  [#2138])
+- Folded turns no longer leave blank space above the reply. ([#2111])
+- Show in Chat works again for files written by a tool. ([#2054])
+- Formulas with an equation number are drawn, and short formulas are no longer
+  cut off. ([#2127])
+- Tool output appears exactly as the tool printed it. ([#2063])
+- Thinking previews keep stars in file patterns and math, and one tool no
+  longer shows as two rows. ([#2072])
+- Response Speed works in Hermes chats. ([#2018])
+- Paste PDFs, ZIPs and other documents copied in the Files app. ([#2126])
+- HEIC and TIFF photos and TypeScript files open in Files. ([#2070],
+  [#2108])
+- Undo after archiving a Card works while the Board reloads, and offers Try
+  Again if it fails. ([#2076], [#2101])
+- Tapping a bot notification closes Add Server instead of opening the chat
+  behind it. ([#2064])
+- Settings shows the Hermes version the server runs now. ([#2121])
+- A failed plugin removal says so. ([#2071])
+- Removing a server also clears its leftover settings, drafts, cached chats
+  and Live Activity. ([#2128], [#2069])
+- Leftover preview and export files are deleted at launch, and the offline
+  cache stops growing. ([#2044], [#2043])
+- Web UI replies keep reconnecting after a longer outage and no longer lose
+  letters, and an open Board recovers after a server restart. ([#2119],
+  [#2061], [#2073])
+- An expired Web UI session shows sign-in right away. ([#2067])
+- Response Complete Alerts can be turned on after restoring a backup to a new
+  iPhone. ([#2062])
+- Fixed crashes when a message's menu outlived the message, when a Kanban or
+  Bot Screen connection dropped, and when Swift code held a very long word.
+  ([#2174], [#2175], [#2057])
+- Git terms are translated correctly, and several texts that stayed English
+  are now translated. ([#2107], [#2079])
+- An opt-in weekly usage report that fails to send is tried again the next
+  time you open the app. ([#2017])
+
+### Security
+- Offline chats are no longer included in device backups, because they can
+  repeat Health data. After restoring a device, they load from the server
+  again. ([#2028])
+- Every live connection to a Hermes host now refuses redirects. ([#2113])
+
+[#2016]: https://github.com/uzairansaruzi/hermex/issues/2016
+[#2017]: https://github.com/uzairansaruzi/hermex/pull/2017
+[#2018]: https://github.com/uzairansaruzi/hermex/pull/2018
+[#2021]: https://github.com/uzairansaruzi/hermex/pull/2021
+[#2022]: https://github.com/uzairansaruzi/hermex/pull/2022
+[#2023]: https://github.com/uzairansaruzi/hermex/pull/2023
+[#2024]: https://github.com/uzairansaruzi/hermex/pull/2024
+[#2027]: https://github.com/uzairansaruzi/hermex/pull/2027
+[#2028]: https://github.com/uzairansaruzi/hermex/pull/2028
+[#2029]: https://github.com/uzairansaruzi/hermex/pull/2029
+[#2036]: https://github.com/uzairansaruzi/hermex/pull/2036
+[#2038]: https://github.com/uzairansaruzi/hermex/pull/2038
+[#2039]: https://github.com/uzairansaruzi/hermex/pull/2039
+[#2042]: https://github.com/uzairansaruzi/hermex/pull/2042
+[#2043]: https://github.com/uzairansaruzi/hermex/pull/2043
+[#2044]: https://github.com/uzairansaruzi/hermex/pull/2044
+[#2045]: https://github.com/uzairansaruzi/hermex/pull/2045
+[#2046]: https://github.com/uzairansaruzi/hermex/pull/2046
+[#2049]: https://github.com/uzairansaruzi/hermex/pull/2049
+[#2050]: https://github.com/uzairansaruzi/hermex/pull/2050
+[#2051]: https://github.com/uzairansaruzi/hermex/pull/2051
+[#2052]: https://github.com/uzairansaruzi/hermex/pull/2052
+[#2053]: https://github.com/uzairansaruzi/hermex/pull/2053
+[#2054]: https://github.com/uzairansaruzi/hermex/pull/2054
+[#2057]: https://github.com/uzairansaruzi/hermex/pull/2057
+[#2061]: https://github.com/uzairansaruzi/hermex/pull/2061
+[#2062]: https://github.com/uzairansaruzi/hermex/pull/2062
+[#2063]: https://github.com/uzairansaruzi/hermex/pull/2063
+[#2064]: https://github.com/uzairansaruzi/hermex/pull/2064
+[#2067]: https://github.com/uzairansaruzi/hermex/pull/2067
+[#2069]: https://github.com/uzairansaruzi/hermex/pull/2069
+[#2070]: https://github.com/uzairansaruzi/hermex/pull/2070
+[#2071]: https://github.com/uzairansaruzi/hermex/pull/2071
+[#2072]: https://github.com/uzairansaruzi/hermex/pull/2072
+[#2073]: https://github.com/uzairansaruzi/hermex/pull/2073
+[#2076]: https://github.com/uzairansaruzi/hermex/pull/2076
+[#2079]: https://github.com/uzairansaruzi/hermex/pull/2079
+[#2096]: https://github.com/uzairansaruzi/hermex/pull/2096
+[#2098]: https://github.com/uzairansaruzi/hermex/pull/2098
+[#2101]: https://github.com/uzairansaruzi/hermex/pull/2101
+[#2103]: https://github.com/uzairansaruzi/hermex/pull/2103
+[#2107]: https://github.com/uzairansaruzi/hermex/pull/2107
+[#2108]: https://github.com/uzairansaruzi/hermex/pull/2108
+[#2111]: https://github.com/uzairansaruzi/hermex/pull/2111
+[#2112]: https://github.com/uzairansaruzi/hermex/pull/2112
+[#2113]: https://github.com/uzairansaruzi/hermex/pull/2113
+[#2119]: https://github.com/uzairansaruzi/hermex/pull/2119
+[#2120]: https://github.com/uzairansaruzi/hermex/pull/2120
+[#2121]: https://github.com/uzairansaruzi/hermex/pull/2121
+[#2123]: https://github.com/uzairansaruzi/hermex/pull/2123
+[#2124]: https://github.com/uzairansaruzi/hermex/pull/2124
+[#2125]: https://github.com/uzairansaruzi/hermex/pull/2125
+[#2126]: https://github.com/uzairansaruzi/hermex/pull/2126
+[#2127]: https://github.com/uzairansaruzi/hermex/pull/2127
+[#2128]: https://github.com/uzairansaruzi/hermex/pull/2128
+[#2129]: https://github.com/uzairansaruzi/hermex/pull/2129
+[#2130]: https://github.com/uzairansaruzi/hermex/pull/2130
+[#2136]: https://github.com/uzairansaruzi/hermex/pull/2136
+[#2137]: https://github.com/uzairansaruzi/hermex/pull/2137
+[#2138]: https://github.com/uzairansaruzi/hermex/pull/2138
+[#2139]: https://github.com/uzairansaruzi/hermex/pull/2139
+[#2140]: https://github.com/uzairansaruzi/hermex/pull/2140
+[#2142]: https://github.com/uzairansaruzi/hermex/pull/2142
+[#2151]: https://github.com/uzairansaruzi/hermex/pull/2151
+[#2152]: https://github.com/uzairansaruzi/hermex/pull/2152
+[#2153]: https://github.com/uzairansaruzi/hermex/pull/2153
+[#2154]: https://github.com/uzairansaruzi/hermex/pull/2154
+[#2156]: https://github.com/uzairansaruzi/hermex/pull/2156
+[#2157]: https://github.com/uzairansaruzi/hermex/pull/2157
+[#2158]: https://github.com/uzairansaruzi/hermex/pull/2158
+[#2173]: https://github.com/uzairansaruzi/hermex/pull/2173
+[#2174]: https://github.com/uzairansaruzi/hermex/pull/2174
+[#2175]: https://github.com/uzairansaruzi/hermex/pull/2175
+[#2176]: https://github.com/uzairansaruzi/hermex/pull/2176
+[#2177]: https://github.com/uzairansaruzi/hermex/pull/2177
+[#2178]: https://github.com/uzairansaruzi/hermex/pull/2178
+[#2180]: https://github.com/uzairansaruzi/hermex/pull/2180
+[#2181]: https://github.com/uzairansaruzi/hermex/pull/2181
+[#2182]: https://github.com/uzairansaruzi/hermex/pull/2182
+[#2183]: https://github.com/uzairansaruzi/hermex/pull/2183
+[#2185]: https://github.com/uzairansaruzi/hermex/pull/2185
+[#2186]: https://github.com/uzairansaruzi/hermex/pull/2186
+[#2187]: https://github.com/uzairansaruzi/hermex/pull/2187
+[#2188]: https://github.com/uzairansaruzi/hermex/pull/2188
+[#2189]: https://github.com/uzairansaruzi/hermex/pull/2189
+[#2190]: https://github.com/uzairansaruzi/hermex/pull/2190
+[#2191]: https://github.com/uzairansaruzi/hermex/pull/2191
+[#2199]: https://github.com/uzairansaruzi/hermex/pull/2199
+[#2203]: https://github.com/uzairansaruzi/hermex/pull/2203
+[#2206]: https://github.com/uzairansaruzi/hermex/pull/2206
+[#2208]: https://github.com/uzairansaruzi/hermex/pull/2208
+
 ## [2.7.1] - 2026-12-29
 
 ### Fixed
