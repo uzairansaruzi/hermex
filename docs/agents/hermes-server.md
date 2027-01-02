@@ -506,7 +506,7 @@ Hermex's adapter is `HermesCanonicalProtocol.swift`, where `HermesGateway.send` 
 
 `HERMES_AGENT_TESTED_SHA` at the repo root pins the tested hermes-agent commit
 (line 1) and the release `/api/status` reports as `version` (line 2), the Bot
-counterpart of `UPSTREAM_TESTED_SHA`. The pin is 1.0.0 (`2e0157dd`); sections
+counterpart of `UPSTREAM_TESTED_SHA`. The pin is 1.1.3 (`2973acab`); sections
 of these docs that name an older commit record what was verified at the time. `BotClient.connect()` captures `version`
 and the connection screen stores it on the `BotConnection` record.
 `HermesCompatibility` holds the tested release and the minimum, 0.21.3: 0.21.2
@@ -537,7 +537,8 @@ frames into `HermesMobileTests/Fixtures/HermesAgent/`, and
 `HermesAgentFixtureTests` feeds them through the real parsers, so a renamed or
 dropped field fails a test instead of blanking a screen. The capture keeps only
 the `hermex-fixtures` Profile, replaces every string outside an allow-list of ids,
-event and status vocabulary, the release and the canned turn's text, and writes
+event and status vocabulary, the release and the canned turn's text (never a
+`notification.show`'s, which can list the host's plugins), and writes
 nothing if the output still holds the host, the account, the socket ticket, a
 home path, the install id or another Profile's name. `--keep-raw` and
 `--from-raw` re-sanitize one capture without another live session. `--local --gateway` records

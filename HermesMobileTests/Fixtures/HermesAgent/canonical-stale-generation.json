@@ -1,6 +1,6 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "code" : 4001,
     "data" : {
@@ -8,5 +8,5 @@
     },
     "message" : "stale_generation"
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

@@ -1,13 +1,19 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
+    "automatic_turns" : true,
     "change_events" : true,
     "heartbeat" : true,
-    "replay_epoch" : "ff3b62ee237f4d3388a541c8536a643b",
+    "hud_origin" : true,
+    "profile_skins" : {},
+    "replay_epoch" : "03c53bfe9493450091846a477db02a1e",
+    "replay_paging" : true,
+    "reply_surface" : true,
     "resumed_handshake" : true,
     "session_authority" : true,
-    "skin_etag" : "fixture-redacted"
+    "skin_etag" : "fixture-redacted",
+    "skin_profile" : "default"
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

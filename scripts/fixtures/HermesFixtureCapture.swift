@@ -555,8 +555,9 @@ enum Sanitizer {
         }
         switch value {
         case .object(let fields):
+            let keepsText = transcript && fields["type"]?.text != "notification.show"
             return .object(fields.reduce(into: [:]) {
-                $0[$1.key] = clean($1.value, key: $1.key, transcript: transcript, mode: mode, keeping: extra)
+                $0[$1.key] = clean($1.value, key: $1.key, transcript: keepsText, mode: mode, keeping: extra)
             })
         case .array(let items):
             return .array(items.map { clean($0, key: key, transcript: transcript, mode: mode, keeping: extra) })
@@ -814,7 +815,7 @@ struct CanonicalCapture {
         let steered = try await submit("And the docs")
         let queued = try await capture.call("session.resume", ["profile": profile, "session_id": .string(session),
                                                                "source": .string("gui"), "omit_messages": .bool(true)])
-        guard queued["pending"].list?.filter({ $0["status"].text == "queued" }).allSatisfy({ $0["controls"] == .array([.string("steer"), .string("replace")]) }) == true
+        guard queued["pending"].list?.filter({ $0["status"].text == "queued" }).allSatisfy({ Set($0["controls"].list?.compactMap(\.text) ?? []).isSuperset(of: ["steer", "replace"]) }) == true
         else { throw Failure("the queued rows do not offer steer and replace") }
         let replaced = try await capture.call("prompt.replace_queued", [
             "profile": profile, "session_id": .string(session), "admission_id": edited["admission_id"],

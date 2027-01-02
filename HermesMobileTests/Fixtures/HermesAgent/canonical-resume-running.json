@@ -1,11 +1,12 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "authority_epoch" : 1,
     "execution_generation" : 1,
     "info" : {
       "api_mode" : "fixture-redacted",
+      "approval_mode" : "fixture-redacted",
       "archived" : false,
       "branch" : "fixture-redacted",
       "context_length" : 256000,
@@ -35,7 +36,7 @@
         "fixture-redacted"
       ],
       "fast" : false,
-      "last_active_at" : 1796765423.4449139,
+      "last_active_at" : 1798857869.595668,
       "launch_request" : {
         "source" : "fixture-redacted"
       },
@@ -52,12 +53,14 @@
       "service_tier" : "fixture-redacted",
       "skills" : {},
       "source" : "fixture-redacted",
-      "started_at" : 1796765422.374715,
+      "started_at" : 1798857869.533883,
       "system_prompt" : "fixture-redacted",
+      "terminal_backend" : "fixture-redacted",
       "title" : null,
       "tool_availability" : {
         "disabled_tools" : [],
         "lazy_tools" : [
+          "fixture-redacted",
           "fixture-redacted",
           "fixture-redacted"
         ],
@@ -71,16 +74,34 @@
             "env_vars" : [],
             "name" : "fixture-redacted",
             "tools" : []
+          },
+          {
+            "env_vars" : [],
+            "name" : "fixture-redacted",
+            "tools" : []
           }
         ]
       },
-      "tool_count" : 19,
+      "tool_count" : 20,
       "tools" : {},
+      "turn_started_at" : 1798857869.5835252,
       "update_behind" : null,
       "update_command" : "fixture-redacted",
       "usage" : {
         "active_subagents" : 0,
-        "avg_latency_s" : 0.1,
+        "avg_latency_s" : 0,
+        "cache_miss" : {
+          "children" : null,
+          "expected" : 0,
+          "last" : null,
+          "observed" : "fixture-redacted",
+          "recached_tokens" : 0,
+          "requests" : 1,
+          "scope" : "main",
+          "surprises" : 0,
+          "writes_unknown" : 0,
+          "written_tokens" : 0
+        },
         "calls" : 1,
         "completion" : 0,
         "compressions" : 0,
@@ -91,7 +112,7 @@
         "reasoning" : 0,
         "total" : 0
       },
-      "version" : "1.0.0",
+      "version" : "1.1.3",
       "yolo" : false
     },
     "last_sequence" : 9,
@@ -101,20 +122,21 @@
     "open_requests" : [],
     "pending" : [
       {
-        "admission_id" : "dd1a4dfba36245ef8a6df56a18198806",
+        "admission_id" : "2aeacab1f96d4b6a9e64cbdf6a8d4e65",
         "authority_epoch" : 1,
         "automation" : false,
         "client" : null,
         "controls" : [],
+        "detached_hold" : null,
         "display_kind" : null,
         "execution_generation" : 1,
-        "input_id" : "9CBA7218-D1C9-42A1-9BDB-0D0E8827879C",
+        "input_id" : "3A985EED-3C08-45A0-8639-926A276C94EA",
         "outcome" : null,
         "ref" : {
           "profile_id" : "fixture-redacted",
-          "session_id" : "local-e40f61fe61f020c319418c749781f95cf96e966de5d0ad409e11ce9f17831059"
+          "session_id" : "local-49802835e4ef9c0eb4a2eb5088d925d530426af58bb6ae75ad210082f6290947"
         },
-        "sequence" : 1,
+        "sequence" : 12,
         "status" : "started",
         "steering" : false,
         "text" : "Run the quick check."
@@ -123,6 +145,18 @@
     "pending_connection" : null,
     "prompts" : [
       {
+        "boundary" : {
+          "availability" : "fixture-redacted",
+          "host" : "fixture-redacted",
+          "mounts" : {
+            "scope" : "host",
+            "source" : "fixture-redacted"
+          },
+          "network" : {
+            "policy" : "fixture-redacted",
+            "source" : "fixture-redacted"
+          }
+        },
         "choices" : [
           "once",
           "deny",
@@ -130,21 +164,28 @@
           "always"
         ],
         "command" : "python3 -c \"print(1)\"",
+        "created_at" : 1798857869.648237,
+        "deadline_at" : 1798858169.648237,
         "description" : "script execution via -e/-c flag",
         "execution_generation" : 1,
         "kind" : "approval",
-        "prompt_id" : "b6dcd84b0859415a9616a4539153e0d5",
-        "timeout_s" : 300
+        "prompt_id" : "4ab00d507a944d2492cf147d668777d4",
+        "remaining_s" : 299.9962501525879,
+        "runs_on" : "fixture-redacted",
+        "timeout_s" : 300,
+        "why" : "fixture-redacted"
       }
     ],
     "queue_held" : false,
-    "replay_epoch" : "df7dcd24cf1b488e8959eaef4ef62097",
+    "replay_epoch" : "43a546f0fd34460ab5b70e1f756e0f65",
     "revision" : 0,
     "running" : true,
-    "session_id" : "local-e40f61fe61f020c319418c749781f95cf96e966de5d0ad409e11ce9f17831059",
-    "stored_session_id" : "local-e40f61fe61f020c319418c749781f95cf96e966de5d0ad409e11ce9f17831059",
-    "subscription_id" : "038e39d2106b4dd7a5ab8aad5f8a35b1",
-    "todo_state" : null
+    "session_id" : "local-49802835e4ef9c0eb4a2eb5088d925d530426af58bb6ae75ad210082f6290947",
+    "stored_session_id" : "local-49802835e4ef9c0eb4a2eb5088d925d530426af58bb6ae75ad210082f6290947",
+    "subscription_id" : "6208e9033a7948ebaa1a44c0000cd630",
+    "todo_state" : null,
+    "turn_started_at" : 1798857869.5835252,
+    "wait_notice" : null
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

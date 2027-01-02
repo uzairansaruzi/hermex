@@ -1,16 +1,16 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "count" : 0,
-    "epoch" : "df7dcd24cf1b488e8959eaef4ef62097",
+    "epoch" : "43a546f0fd34460ab5b70e1f756e0f65",
     "events" : [],
-    "last_sequence" : 19,
-    "latest_seq" : 19,
+    "last_sequence" : 20,
+    "latest_seq" : 20,
     "open_requests" : [],
-    "replay_epoch" : "df7dcd24cf1b488e8959eaef4ef62097",
+    "replay_epoch" : "43a546f0fd34460ab5b70e1f756e0f65",
     "snapshot_required" : true,
     "truncated" : true
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

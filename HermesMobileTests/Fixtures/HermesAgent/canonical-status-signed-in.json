@@ -1,17 +1,21 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
-    "active_agents" : 0,
-    "active_sessions" : 0,
+    "active_agents" : 1,
+    "active_sessions" : 6,
     "auth_flows" : [
       "fixture-redacted",
       "fixture-redacted"
     ],
+    "auth_provider_issuers" : {
+      "basic" : null
+    },
     "auth_providers" : [
       "basic"
     ],
     "auth_required" : true,
+    "bound_host" : "fixture-redacted",
     "can_update_hermes" : true,
     "components" : {
       "dashboard" : {
@@ -40,13 +44,13 @@
     ],
     "config_version" : 0,
     "disk" : {
-      "free_mb" : 3321932,
+      "free_mb" : 2900867,
       "pressure" : "fixture-redacted",
       "total_mb" : 3810946,
-      "used_percent" : 12.8
+      "used_percent" : 23.9
     },
     "fs_rename" : true,
-    "gateway_busy" : false,
+    "gateway_busy" : true,
     "gateway_drainable" : true,
     "gateway_exit_reason" : null,
     "gateway_heartbeat_stale_s" : null,
@@ -57,9 +61,10 @@
     "gateway_state" : "fixture-redacted",
     "gateway_updated_at" : "fixture-redacted",
     "import_keep_host" : 1,
+    "import_operations" : 1,
     "install_id" : "fixture-install",
     "isolated_profile" : null,
-    "latest_config_version" : 57,
+    "latest_config_version" : 69,
     "memory" : {
       "boot_id" : "fixture-redacted",
       "gateway_rss_mb" : null,
@@ -79,6 +84,7 @@
     "overall" : "fixture-redacted",
     "parked_profiles" : [],
     "peer_access" : 0,
+    "profile_import" : 1,
     "profiles" : [
       "default"
     ],
@@ -86,8 +92,7 @@
     "real_browser_profile_blocker" : "fixture-redacted",
     "release_date" : "fixture-redacted",
     "restart_drain_timeout" : 0,
-    "shared_profile_warning" : false,
-    "version" : "1.0.0"
+    "version" : "1.1.3"
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

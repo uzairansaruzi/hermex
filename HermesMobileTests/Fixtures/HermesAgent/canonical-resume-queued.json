@@ -1,11 +1,12 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "authority_epoch" : 1,
     "execution_generation" : 1,
     "info" : {
       "api_mode" : "fixture-redacted",
+      "approval_mode" : "fixture-redacted",
       "archived" : false,
       "branch" : "fixture-redacted",
       "context_length" : 256000,
@@ -32,11 +33,10 @@
         "fixture-redacted",
         "fixture-redacted",
         "fixture-redacted",
-        "fixture-redacted",
         "fixture-redacted"
       ],
       "fast" : false,
-      "last_active_at" : 1796765432.135475,
+      "last_active_at" : 1798857869.794639,
       "launch_request" : {
         "source" : "fixture-redacted"
       },
@@ -53,29 +53,14 @@
       "service_tier" : "fixture-redacted",
       "skills" : {},
       "source" : "fixture-redacted",
-      "started_at" : 1796765431.990605,
+      "started_at" : 1798857869.755322,
       "system_prompt" : "fixture-redacted",
+      "terminal_backend" : "fixture-redacted",
       "title" : null,
       "tool_availability" : {
-        "disabled_tools" : [
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted",
-          "fixture-redacted"
-        ],
+        "disabled_tools" : [],
         "lazy_tools" : [
+          "fixture-redacted",
           "fixture-redacted",
           "fixture-redacted"
         ],
@@ -97,13 +82,26 @@
           }
         ]
       },
-      "tool_count" : 19,
+      "tool_count" : 20,
       "tools" : {},
+      "turn_started_at" : 1798857869.781884,
       "update_behind" : null,
       "update_command" : "fixture-redacted",
       "usage" : {
         "active_subagents" : 0,
         "avg_latency_s" : 0,
+        "cache_miss" : {
+          "children" : null,
+          "expected" : 0,
+          "last" : null,
+          "observed" : "fixture-redacted",
+          "recached_tokens" : 0,
+          "requests" : 1,
+          "scope" : "main",
+          "surprises" : 0,
+          "writes_unknown" : 0,
+          "written_tokens" : 0
+        },
         "calls" : 1,
         "completion" : 0,
         "compressions" : 0,
@@ -114,7 +112,7 @@
         "reasoning" : 0,
         "total" : 0
       },
-      "version" : "1.0.0",
+      "version" : "1.1.3",
       "yolo" : false
     },
     "last_sequence" : 11,
@@ -124,64 +122,69 @@
     "open_requests" : [],
     "pending" : [
       {
-        "admission_id" : "2268f629e3264f79b11f09a107fbedcb",
+        "admission_id" : "bfafcd8e1d4f48ad90ff865b03e67ba5",
         "authority_epoch" : 1,
         "automation" : false,
         "client" : null,
         "controls" : [],
+        "detached_hold" : null,
         "display_kind" : null,
         "execution_generation" : 1,
-        "input_id" : "90C7C3AC-2848-4D81-B9ED-D5EF91BC6EE4",
+        "input_id" : "CEE4C541-95B0-402C-84A5-E98D8CA918C3",
         "outcome" : null,
         "ref" : {
           "profile_id" : "fixture-redacted",
-          "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df"
+          "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0"
         },
-        "sequence" : 2,
+        "sequence" : 13,
         "status" : "started",
         "steering" : false,
         "text" : "Run the quick check."
       },
       {
-        "admission_id" : "396b174965fc4bbaab5e2fb968279cf9",
+        "admission_id" : "8a8e869572a64b15bd1ac468e3736654",
         "authority_epoch" : 1,
         "automation" : false,
         "client" : null,
         "controls" : [
-          "fixture-redacted",
-          "fixture-redacted"
+          "steer",
+          "replace",
+          "send_next"
         ],
+        "detached_hold" : null,
         "display_kind" : null,
         "execution_generation" : null,
-        "input_id" : "CC43DFB3-D1A1-46DB-AF72-0C8F873D4626",
+        "input_id" : "4EB591C0-4886-4A7F-AFEB-E1185DECCE09",
         "outcome" : null,
         "ref" : {
           "profile_id" : "fixture-redacted",
-          "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df"
+          "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0"
         },
-        "sequence" : 3,
+        "sequence" : 14,
         "status" : "queued",
         "steering" : false,
         "text" : "Then the tests"
       },
       {
-        "admission_id" : "1d9528a23e4346469b15ac1c2fa1b4f7",
+        "admission_id" : "6b8a3fce2e0a4324915fafc929a32a68",
         "authority_epoch" : 1,
         "automation" : false,
         "client" : null,
         "controls" : [
-          "fixture-redacted",
-          "fixture-redacted"
+          "steer",
+          "replace",
+          "send_next"
         ],
+        "detached_hold" : null,
         "display_kind" : null,
         "execution_generation" : null,
-        "input_id" : "3D5E7F1E-FA2C-4FB2-A856-DB70CBABF9B6",
+        "input_id" : "BF5AF70D-93D4-4247-966C-D68F7744876F",
         "outcome" : null,
         "ref" : {
           "profile_id" : "fixture-redacted",
-          "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df"
+          "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0"
         },
-        "sequence" : 4,
+        "sequence" : 15,
         "status" : "queued",
         "steering" : false,
         "text" : "And the docs"
@@ -190,6 +193,18 @@
     "pending_connection" : null,
     "prompts" : [
       {
+        "boundary" : {
+          "availability" : "fixture-redacted",
+          "host" : "fixture-redacted",
+          "mounts" : {
+            "scope" : "host",
+            "source" : "fixture-redacted"
+          },
+          "network" : {
+            "policy" : "fixture-redacted",
+            "source" : "fixture-redacted"
+          }
+        },
         "choices" : [
           "once",
           "deny",
@@ -197,21 +212,28 @@
           "always"
         ],
         "command" : "python3 -c \"print(1)\"",
+        "created_at" : 1798857869.858645,
+        "deadline_at" : 1798858169.858645,
         "description" : "script execution via -e/-c flag",
         "execution_generation" : 1,
         "kind" : "approval",
-        "prompt_id" : "dd46d4eccd9645cea1c48c2a6f1d3685",
-        "timeout_s" : 300
+        "prompt_id" : "377e5794ae9a49bc97d4857d076d5ff2",
+        "remaining_s" : 299.9926347732544,
+        "runs_on" : "fixture-redacted",
+        "timeout_s" : 300,
+        "why" : "fixture-redacted"
       }
     ],
     "queue_held" : false,
-    "replay_epoch" : "77a08ae1186d4493a831f8dabba09236",
+    "replay_epoch" : "5f8225bfdd6e4c08902fe60ec9ea6148",
     "revision" : 0,
     "running" : true,
-    "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df",
-    "stored_session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df",
-    "subscription_id" : "841708d8702f4ad09450bb052c073424",
-    "todo_state" : null
+    "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0",
+    "stored_session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0",
+    "subscription_id" : "18c34caad69b4cbdafd4699988970ef4",
+    "todo_state" : null,
+    "turn_started_at" : 1798857869.781884,
+    "wait_notice" : null
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

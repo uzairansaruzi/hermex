@@ -1,43 +1,43 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "behind_running" : {
-      "admission_id" : "396b174965fc4bbaab5e2fb968279cf9",
+      "admission_id" : "8a8e869572a64b15bd1ac468e3736654",
       "authority_epoch" : 1,
       "execution_generation" : null,
       "outcome" : null,
       "ref" : {
         "profile_id" : "fixture-redacted",
-        "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df"
+        "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0"
       },
-      "sequence" : 3,
+      "sequence" : 14,
       "status" : "queued"
     },
     "cancelled" : {
-      "admission_id" : "1d9528a23e4346469b15ac1c2fa1b4f7",
+      "admission_id" : "6b8a3fce2e0a4324915fafc929a32a68",
       "authority_epoch" : 1,
       "execution_generation" : null,
       "outcome" : "cancelled",
       "ref" : {
         "profile_id" : "fixture-redacted",
-        "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df"
+        "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0"
       },
-      "sequence" : 4,
+      "sequence" : 15,
       "status" : "terminal"
     },
     "idle" : {
-      "admission_id" : "2268f629e3264f79b11f09a107fbedcb",
+      "admission_id" : "bfafcd8e1d4f48ad90ff865b03e67ba5",
       "authority_epoch" : 1,
       "execution_generation" : null,
       "outcome" : null,
       "ref" : {
         "profile_id" : "fixture-redacted",
-        "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df"
+        "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0"
       },
-      "sequence" : 2,
+      "sequence" : 13,
       "status" : "queued"
     }
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

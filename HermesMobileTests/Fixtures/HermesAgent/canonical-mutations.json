@@ -1,17 +1,17 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "branch" : {
-      "id" : 37,
+      "id" : 32,
       "jsonrpc" : "2.0",
       "result" : {
-        "branched_session_id" : "local-46884f1a9915ffc4ab0b5abc272bb8ff22bdd2b32954cc5e996baf8e8b5aa2a7",
+        "branched_session_id" : "local-ce5d49ac31c71a612a628aff7da2a007dc3813521c3dc55b492f35b6cdabe7e0",
         "copied_messages" : 3,
         "execution_generation" : 2,
         "operation" : "branch",
         "revision" : 4,
-        "session_id" : "local-8a21f018d079059cf5869b7880afe9826a52e25e6f0babe0d5537c4c397bc082"
+        "session_id" : "local-a1e3bc5f646c1963857ed5aa66cf018acc49d42999464dfca4ee544615805f79"
       }
     },
     "busy_delete" : {
@@ -22,19 +22,20 @@
         },
         "message" : "session_busy"
       },
-      "id" : 44,
+      "id" : 39,
       "jsonrpc" : "2.0"
     },
     "compress" : {
-      "id" : 41,
+      "id" : 36,
       "jsonrpc" : "2.0",
       "result" : {
         "operation" : "compress",
-        "session_id" : "local-8a21f018d079059cf5869b7880afe9826a52e25e6f0babe0d5537c4c397bc082",
+        "session_id" : "local-a1e3bc5f646c1963857ed5aa66cf018acc49d42999464dfca4ee544615805f79",
         "status" : "noop",
         "summary" : {
           "aborted" : false,
           "blocked_by_data_policy" : false,
+          "commit_failed" : false,
           "fallback_used" : false,
           "headline" : "No changes from compression: 4 messages",
           "noop" : true,
@@ -45,26 +46,26 @@
       }
     },
     "delete" : {
-      "id" : 47,
+      "id" : 42,
       "jsonrpc" : "2.0",
       "result" : {
         "deleted_ids" : [
-          "local-8a21f018d079059cf5869b7880afe9826a52e25e6f0babe0d5537c4c397bc082"
+          "local-a1e3bc5f646c1963857ed5aa66cf018acc49d42999464dfca4ee544615805f79"
         ],
         "execution_generation" : 4,
         "operation" : "delete",
         "revision" : 7,
-        "session_id" : "local-8a21f018d079059cf5869b7880afe9826a52e25e6f0babe0d5537c4c397bc082"
+        "session_id" : "local-a1e3bc5f646c1963857ed5aa66cf018acc49d42999464dfca4ee544615805f79"
       }
     },
     "rename" : {
-      "id" : 33,
+      "id" : 28,
       "jsonrpc" : "2.0",
       "result" : {
         "execution_generation" : 2,
         "operation" : "rename",
         "revision" : 3,
-        "session_id" : "local-8a21f018d079059cf5869b7880afe9826a52e25e6f0babe0d5537c4c397bc082",
+        "session_id" : "local-a1e3bc5f646c1963857ed5aa66cf018acc49d42999464dfca4ee544615805f79",
         "title" : "fixture-redacted"
       }
     },
@@ -78,20 +79,20 @@
         },
         "message" : "revision_conflict"
       },
-      "id" : 34,
+      "id" : 29,
       "jsonrpc" : "2.0"
     },
     "rewind" : {
-      "id" : 39,
+      "id" : 34,
       "jsonrpc" : "2.0",
       "result" : {
         "execution_generation" : 3,
-        "new_head_id" : 16,
+        "new_head_id" : 47,
         "operation" : "rewind",
         "replacement_message_id" : null,
         "revision" : 5,
         "rewound_count" : 4,
-        "session_id" : "local-8a21f018d079059cf5869b7880afe9826a52e25e6f0babe0d5537c4c397bc082",
+        "session_id" : "local-a1e3bc5f646c1963857ed5aa66cf018acc49d42999464dfca4ee544615805f79",
         "target_message" : {
           "absorbed_message_uids" : null,
           "active" : 1,
@@ -103,11 +104,12 @@
           "display_kind" : null,
           "display_metadata" : {
             "gateway_input_owner" : "fixture-redacted",
-            "submission_id" : "334CEC9D-37BC-4DEC-97E4-D7CCBD8D9A25"
+            "presentation" : "fixture-redacted",
+            "submission_id" : "07A1F2CC-418C-495E-8EFE-082D5750B158"
           },
           "effect_disposition" : null,
           "finish_reason" : null,
-          "id" : 17,
+          "id" : 48,
           "message_uid" : "fixture-redacted",
           "observed" : 0,
           "platform_message_id" : "fixture-redacted",
@@ -115,8 +117,8 @@
           "reasoning_content" : null,
           "reasoning_details" : null,
           "role" : "user",
-          "session_id" : "local-8a21f018d079059cf5869b7880afe9826a52e25e6f0babe0d5537c4c397bc082",
-          "timestamp" : 1796765432.799783,
+          "session_id" : "local-a1e3bc5f646c1963857ed5aa66cf018acc49d42999464dfca4ee544615805f79",
+          "timestamp" : 1798857870.375795,
           "token_count" : null,
           "tool_call_id" : null,
           "tool_call_uid" : null,
@@ -128,35 +130,35 @@
     },
     "rows" : [
       {
-        "id" : 13,
+        "id" : 44,
         "role" : "user"
       },
       {
-        "id" : 14,
+        "id" : 45,
         "role" : "assistant"
       },
       {
-        "id" : 15,
+        "id" : 46,
         "role" : "tool"
       },
       {
-        "id" : 16,
+        "id" : 47,
         "role" : "assistant"
       },
       {
-        "id" : 17,
+        "id" : 48,
         "role" : "user"
       },
       {
-        "id" : 18,
+        "id" : 49,
         "role" : "assistant"
       },
       {
-        "id" : 19,
+        "id" : 50,
         "role" : "tool"
       },
       {
-        "id" : 20,
+        "id" : 51,
         "role" : "assistant"
       }
     ],
@@ -170,7 +172,7 @@
         },
         "message" : "stale_generation"
       },
-      "id" : 36,
+      "id" : 31,
       "jsonrpc" : "2.0"
     },
     "titled_create" : {
@@ -178,6 +180,7 @@
       "execution_generation" : 0,
       "info" : {
         "api_mode" : null,
+        "approval_mode" : "fixture-redacted",
         "archived" : false,
         "branch" : "fixture-redacted",
         "credential_hint" : null,
@@ -203,11 +206,10 @@
           "fixture-redacted",
           "fixture-redacted",
           "fixture-redacted",
-          "fixture-redacted",
           "fixture-redacted"
         ],
         "fast" : false,
-        "last_active_at" : 1796765434.282033,
+        "last_active_at" : 1798857839.359077,
         "launch_request" : {
           "follow_profile_config" : true,
           "source" : "fixture-redacted"
@@ -225,28 +227,13 @@
         "service_tier" : "fixture-redacted",
         "skills" : {},
         "source" : "fixture-redacted",
-        "started_at" : 1796765434.282033,
+        "started_at" : 1798857839.359077,
+        "terminal_backend" : "fixture-redacted",
         "title" : "fixture-redacted",
         "tool_availability" : {
-          "disabled_tools" : [
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted",
-            "fixture-redacted"
-          ],
+          "disabled_tools" : [],
           "lazy_tools" : [
+            "fixture-redacted",
             "fixture-redacted",
             "fixture-redacted"
           ],
@@ -268,13 +255,15 @@
             }
           ]
         },
-        "tool_count" : 19,
+        "tool_count" : 20,
         "tools" : {},
+        "turn_started_at" : null,
         "update_behind" : null,
         "update_command" : "fixture-redacted",
         "usage" : {
           "calls" : 0,
           "completion" : 0,
+          "compressions" : 0,
           "input" : 0,
           "model" : "fixture-redacted",
           "output" : 0,
@@ -282,10 +271,10 @@
           "reasoning" : 0,
           "total" : 0
         },
-        "version" : "1.0.0",
+        "version" : "1.1.3",
         "yolo" : false
       },
-      "last_sequence" : 0,
+      "last_sequence" : 1,
       "message_count" : 0,
       "messages" : [],
       "open_requests" : [],
@@ -293,14 +282,16 @@
       "pending_connection" : null,
       "prompts" : [],
       "queue_held" : false,
-      "replay_epoch" : "1e7989f406b2448299885099e96d04c2",
+      "replay_epoch" : "ce7e25fe90784bb2a212873941b1181e",
       "revision" : 0,
       "running" : false,
-      "session_id" : "local-babe9ad89f6352ad2f272532292a7e80da67ad03377632de69184da0aba710ac",
-      "stored_session_id" : "local-babe9ad89f6352ad2f272532292a7e80da67ad03377632de69184da0aba710ac",
-      "subscription_id" : "8c3f1e406b994712bf24fb9ba7d283b3",
-      "todo_state" : null
+      "session_id" : "local-2555bcdcd0dc89237fd291deb90c9f2eb989c45a10cb1c9fbf9c2fafe22759ec",
+      "stored_session_id" : "local-2555bcdcd0dc89237fd291deb90c9f2eb989c45a10cb1c9fbf9c2fafe22759ec",
+      "subscription_id" : "47bc2c5355334f64963cd91174d0ec6f",
+      "todo_state" : null,
+      "turn_started_at" : null,
+      "wait_notice" : null
     }
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

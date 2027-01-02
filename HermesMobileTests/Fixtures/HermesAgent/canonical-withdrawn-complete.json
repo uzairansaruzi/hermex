@@ -1,19 +1,19 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
-    "admission_id" : "1d9528a23e4346469b15ac1c2fa1b4f7",
+    "admission_id" : "6b8a3fce2e0a4324915fafc929a32a68",
     "authority_epoch" : 1,
     "payload" : {
-      "admission_id" : "1d9528a23e4346469b15ac1c2fa1b4f7",
+      "admission_id" : "6b8a3fce2e0a4324915fafc929a32a68",
       "content" : "fixture-redacted",
       "outcome" : "cancelled",
       "text" : ""
     },
-    "replay_epoch" : "77a08ae1186d4493a831f8dabba09236",
+    "replay_epoch" : "5f8225bfdd6e4c08902fe60ec9ea6148",
     "seq" : 13,
-    "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df",
+    "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0",
     "type" : "message.complete"
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }
