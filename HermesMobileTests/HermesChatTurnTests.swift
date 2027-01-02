@@ -2320,6 +2320,28 @@ import SwiftUI
         XCTAssertEqual(chat.model.contextWindowSnapshot?.percentage, 0.05)
     }
 
+    func testABotChatReadsItsOwnAgentsFirstPrompts() async {
+        let chat = await openChat(profile: "coach-2", target: .canonicalChat(profile: "coach-2"))
+        func receipt(_ profile: String, _ starters: [BotJSON]) -> BotJSON {
+            .object(["id": .string("decision-coach"), "name": .string(profile), "starters": .array(starters)])
+        }
+        func starter(_ label: String, _ prompt: String?) -> BotJSON {
+            .object(["label": .string(label), "prompt": prompt.map { .string($0) } ?? .null])
+        }
+        _ = HermesHostFixture.configuration { request in
+            guard request.url?.path == "/api/profiles/catalog" else { return nil }
+            return .json(200, .object(["installed": .array([
+                receipt("coach", [starter("Other copy", "Not this one")]),
+                receipt("coach-2", [starter("Weigh two options", "Help me\u{200B} choose."), starter("No prompt", nil)])
+            ])]))
+        }
+
+        let prompts = await chat.turn.firstPrompts()
+
+        XCTAssertEqual(prompts.map(\.title), ["Weigh two options"])
+        XCTAssertEqual(prompts.map(\.text), ["Help me choose."], "a hidden character never reaches the draft")
+    }
+
     private struct Chat: HermesChatHarness {
         let model: ChatViewModel
         let turn: HermesChatTurnCoordinator

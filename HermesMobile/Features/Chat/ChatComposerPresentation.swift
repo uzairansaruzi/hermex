@@ -213,6 +213,52 @@ struct ComposerToolButtons: View {
     }
 }
 
+struct ComposerFirstPrompts: View {
+    let prompts: [HermesAgentPrompt]
+    let onSelect: (HermesAgentPrompt) -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                ForEach(Array(prompts.enumerated()), id: \.offset) { _, prompt in
+                    Button { onSelect(prompt) } label: { card(prompt) }
+                        .accessibilityLabel(Text(verbatim: prompt.title))
+                        .accessibilityValue(Text(verbatim: prompt.text))
+                        .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.8, 320) }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.viewAligned)
+        .contentMargins(.horizontal, 13, for: .scrollContent)
+        .buttonStyle(.chatTactile(.compactControl))
+    }
+
+    private func card(_ prompt: HermesAgentPrompt) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: prompt.title)
+                .font(AppFont.subheadline(weight: .semibold))
+                .foregroundStyle(.appPrimary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Text(verbatim: prompt.text)
+                    .font(AppFont.footnote())
+                    .foregroundStyle(.appSecondary)
+                    .lineLimit(3)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(.appText).opacity(0.07), in: .rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
+    }
+}
+
 struct ComposerToolField: View {
     let search: ComposerToolSearch
     @Binding var text: String

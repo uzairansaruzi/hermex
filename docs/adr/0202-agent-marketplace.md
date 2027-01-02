@@ -53,3 +53,11 @@ Lives in: `HermesMobile/Features/Bots/BotAvatarStore.swift`
 The setup route lists an agent's apps but always reports their status as `unknown`, so it can't say whether one is connected. `needsSetup` therefore counts a `required` app as unfinished, and the agent's page stays open after Add with its Connected Apps link. If the app is already connected, that costs one tap on Open Chat; opening the chat at once would hide a missing connection. Optional apps don't hold it.
 
 Lives in: `HermesMobile/Features/Bots/AgentMarketModel.swift`, `HermesMobile/Networking/Hermes/HermesAgentsClient.swift`
+
+## Offer an agent's own first prompts in its empty Bot Chat
+
+`/api/profiles/catalog?include_entries=false` lists each added agent with the `starters` from its installed copy, so a renamed or outdated copy still offers its own. `HermesChatTurnCoordinator.firstPrompts` reads it only for a connected, empty Bot Chat, and picks the row by Profile name. If the host has no such route or the read fails, no cards appear and nothing is reported, because the chat works without them.
+
+Tapping a card puts the whole prompt in the draft and never sends it, as Hermes's desktop app does: many of the prompts are examples to edit. Anyone can publish an agent, so hidden characters are removed when the prompt is decoded. The cards are left out of short windows, where the message box needs the room, and show only their titles at accessibility text sizes. VoiceOver always reads the whole prompt.
+
+Lives in: `HermesMobile/Networking/Hermes/HermesAgentsClient.swift`, `HermesMobile/Features/Chat/HermesChatTurnCoordinator.swift`, `HermesMobile/Features/Chat/ChatComposerPresentation.swift`

@@ -281,6 +281,14 @@ struct HermesLostTurn: Equatable {
         return settings.bots.first { $0.id == profile } ?? BotProfile(.object(["name": .string(profile)]))
     }
 
+    var canReadFirstPrompts: Bool { policy == .botChat && engine.connectionState == .connected }
+
+    func firstPrompts() async -> [HermesAgentPrompt] {
+        guard canReadFirstPrompts, let http = (engine.wire as? BotClient)?.http else { return [] }
+        let added = try? await HermesAgentsClient(http: http).added()
+        return added?.first { $0.profile == engine.target.profile }?.firstPrompts ?? []
+    }
+
     var mentions: BotMentions? { policy.offersMentions ? settings.mentions : nil }
 
     var botTurn: BotTurnState {
