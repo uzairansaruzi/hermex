@@ -78,9 +78,10 @@ struct HermesAgentPrompt: Equatable, Sendable {
     let text: String
 
     init?(_ row: BotJSON) {
-        guard let title = row["label"].text?.nonEmpty, let text = row["prompt"].text?.nonEmpty else { return nil }
-        self.title = HiddenPromptCharacters.removing(from: title)
-        self.text = HiddenPromptCharacters.removing(from: text)
+        guard let title = row["label"].text.map(HiddenPromptCharacters.removing(from:))?.nonEmpty,
+              let text = row["prompt"].text.map(HiddenPromptCharacters.removing(from:))?.nonEmpty else { return nil }
+        self.title = title
+        self.text = text
     }
 }
 

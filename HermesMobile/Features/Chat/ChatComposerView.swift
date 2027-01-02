@@ -649,7 +649,7 @@ struct MessageComposerView: View {
     private var showsStartTools: Bool { hasUntouchedDraft && !availableTools.isEmpty }
 
     private var showsFirstPrompts: Bool {
-        hasUntouchedDraft && !firstPrompts.isEmpty && !isReadOnly && followUp == nil && !viewportIsShort
+        hasUntouchedDraft && !firstPrompts.isEmpty && followUp == nil && !viewportIsShort
     }
 
     private func draft(_ prompt: HermesAgentPrompt) {
