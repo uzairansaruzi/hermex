@@ -161,11 +161,7 @@ Hermex is free and built in the open. If it's useful to you:
 
 Hermex is funded by its members. Thank you.
 
-**Patrons:** Robin Edwards
-
-**Members:** Aaron Kaufer · @smkelly · Bill R · @theseanmckenna · Lindsay Leeds · Adam Hilliker · Jeff · Austin
-
-**Founding members:** Alexey
+**Members:** Aaron Kaufer · @smkelly · Bill R · @theseanmckenna · Lindsay Leeds · Adam Hilliker · Jeff · Austin · Jeremy Lucas · Jason Schmidt · alex
 
 <sub>Updated monthly from [Buy Me a Coffee](https://buymeacoffee.com/callmeuzi/membership). Members who join anonymously aren't listed. Email [uzairansar@gmail.com](mailto:uzairansar@gmail.com) to be added or removed.</sub>
 
