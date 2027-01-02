@@ -580,6 +580,8 @@ enum LeakCheck {
         var forbidden = [secrets.host, secrets.username, secrets.password, "/Users/"]
         if let ticket = secrets.ticket { forbidden.append(ticket) }
         for key in Sanitizer.identities { forbidden += values(of: key, in: raw) }
+        forbidden += (raw["frames"].list ?? []).map { $0["params"] }
+            .filter { $0["type"].text == "notification.show" }.compactMap { $0["payload"]["text"].text }
         for path in (raw["profiles"]["profiles"].list ?? []).compactMap({ $0["path"].text }) {
             forbidden.append(path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path)
         }
