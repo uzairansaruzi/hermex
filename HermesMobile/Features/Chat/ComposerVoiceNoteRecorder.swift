@@ -221,7 +221,7 @@ enum ComposerVoiceNoteRecorderError: LocalizedError {
 enum VoiceNoteFilename {
     static func generate(uuid: UUID = UUID()) -> String {
         let suffix = uuid.uuidString.prefix(8).lowercased()
-        return "voice-note-\(suffix).m4a"
+        return "\(TemporaryFile.voiceNote.rawValue)-\(suffix).m4a"
     }
 }
 

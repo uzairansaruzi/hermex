@@ -18,10 +18,12 @@ Lives in: `HermesMobile/Features/Bots/BotArtifactPreview.swift`, `HermesMobile/N
 
 ## Sweep leftover temporary files at launch
 
-Previews, exports and spoken replies delete their temporary file when their owner goes away, which never happens when iOS ends the app, and iOS doesn't promise to empty `tmp`. `HermesMobileApp` calls `TemporaryFile.sweepLeftovers` once, synchronously, before any scene can create a file, so it can't delete one in use. Every file it may delete is named by `TemporaryFile`, so a new kind is swept without a second list.
+Previews, exports, spoken replies and voice recordings delete their temporary file when their owner goes away, which never happens when iOS ends the app, and iOS doesn't promise to empty `tmp`. `HermesMobileApp` calls `TemporaryFile.sweepLeftovers` once, synchronously, before any scene can create a file, so it can't delete one in use. Every file it may delete is named by `TemporaryFile`, so a new kind is swept without a second list.
 
 A folder named only by a UUID goes too. SwiftUI's `fileExporter` writes a full copy of the file to `tmp/<UUID>/` when the save sheet opens and leaves it there after the sheet closes; seen on iOS 27.2, up to 36.9 MB for one video.
 
-Voice recordings (`voice-note-*`, `hermex-composer-stt-*`) are left alone because they can be the only copy of what someone said, and so is any name Hermex doesn't know, which may belong to iOS.
+Voice recordings (`voice-note-*`, `hermex-composer-stt-*`) go too, even though one can be the only copy of what someone said: nothing in Hermex can open a recording from an earlier run, so keeping it only leaves private audio on the device. A failed dictation held for Retry (ADR 0031) is safe while the app runs, because the sweep never runs again in the same process.
+
+Any name Hermex doesn't know is left alone, because it may belong to iOS.
 
 Lives in: `HermesMobile/Features/Workspace/FileExportSupport.swift`, `HermesMobile/HermesMobileApp.swift`, `HermesMobileTests/HermesMediaFileTests.swift`
