@@ -53,7 +53,8 @@ see [Push provisioning](bots.md#push-provisioning) and
   non-reply banners (approval, clarify, turn error) can break through a Focus
   when the user allows it; the extension leaves the interruption level alone.
   Settings can also send one test `reply` through the paired relay, sealed on
-  the phone, to check relay → APNs → extension (not host → relay).
+  the phone, to check relay → APNs → extension (not host → relay). It registers
+  the device again first, and reports a failure there instead of sending.
 - **Notification Service Extension.** `HermesNotificationService` opens the
   sealed preview on device with the preview key. If opening fails, the banner
   stays content-free. After opening, a missing avatar, a failed donation or

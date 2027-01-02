@@ -2666,7 +2666,13 @@ schema: `v` 1, a fresh 32-hex `event_id` per tap (never deduplicated), fixed 32-
 `hermex-test`, `source` `other` (a tap only opens the app), `is_subagent` false, `sent_at`,
 `kind` `reply`, and a `sealed` preview the phone seals itself (`PushPreview.seal`, app target
 only) with the pairing's keys. It rings every iPhone paired with the host and says nothing
-about the host → relay leg. One tap is one request with no retry. Any 200 is delivered;
+about the host → relay leg. The relay answers 200 even when it holds no device for the
+install, so each tap first registers this iPhone again with that server's relay
+(`PushRegistrar.reregister`, the launch refresh's own step for one server, with that entry's
+saved preferences). If that fails, nothing is sent and Settings shows the failure. Leaving the
+page before registration finishes also sends nothing. One tap is one notify with no retry. Any
+200 is delivered, which still can't show that Apple refused the token just registered: the relay
+drops such a device and answers 200;
 `apns_rejected`, the busy codes (`delivery_retry`, `temporarily_unavailable`,
 `event_limit`), a non-JSON refusal from the relay's hosting (#834), and any other answer
 each get their own message. The button is off while Reply Notifications or
