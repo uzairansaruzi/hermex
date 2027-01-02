@@ -37,8 +37,9 @@ long chats open faster and scroll more smoothly. ([#2016], [#2199], [#2039],
   sign-in. Test one, or sign in to it from your phone. ([#2129], [#2142])
 - Messaging Access lists who is waiting to message your agent on platforms
   such as Telegram and Discord. Approve or revoke them there. ([#2130])
-- Approvals show file changes, recipients and where a command will run, when
-  your host reports them. ([#2154])
+- Approvals show file changes, who will receive a message, and whether a
+  command runs on your Hermes host, in Docker or on another machine, when your
+  host reports them. ([#2154])
 - Choose which scheduled Tasks to allow when Hermes proposes several at once.
   ([#2151])
 - See how long you have left to answer a question or approval, when your host
