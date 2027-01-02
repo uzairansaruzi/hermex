@@ -32,10 +32,10 @@ struct ThinkingLadder: Equatable {
     let currentIndex: Int?
     private let current: String?
 
-    init(levels: [String], current: String?, sent: String? = nil) {
+    init(levels: [String], current: String?, sent: String? = nil, addsCurrent: Bool = true) {
         var levels = levels
         let sentIndex = sent.flatMap(levels.firstIndex(of:))
-        if let current, !levels.contains(current), sentIndex == nil { levels.append(current) }
+        if addsCurrent, let current, !levels.contains(current), sentIndex == nil { levels.append(current) }
         self.levels = levels
         self.current = current
         currentIndex = current.flatMap { levels.firstIndex(of: $0) ?? sentIndex }
@@ -81,8 +81,10 @@ struct ThinkingControl: View {
     @State private var drag = ThinkingSliderDrag()
 
     private var ladder: ThinkingLadder {
-        ThinkingLadder(levels: selection.effortOptions.map(\.id), current: selection.committedEffort,
-                       sent: selection.loweredEffort)
+        let current = selection.committedEffort
+        let isLeftOutByModel = selection.keepsUnofferedEffort && current.map(HermesModelCatalog.effortLevels.contains) == true
+        return ThinkingLadder(levels: selection.effortOptions.map(\.id), current: current,
+                              sent: selection.loweredEffort, addsCurrent: !isLeftOutByModel)
     }
 
     private var shownIndex: Int? {
@@ -201,7 +203,7 @@ struct ThinkingSliderDrag: Equatable {
     mutating func end(on ladder: ThinkingLadder) -> Int? {
         guard let position, !isLanded else { return nil }
         let index = ladder.index(atPosition: position)
-        guard index != ladder.currentIndex else {
+        guard ladder.commit(at: index) != nil else {
             cancel()
             return nil
         }

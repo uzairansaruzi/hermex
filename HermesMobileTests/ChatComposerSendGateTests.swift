@@ -26,6 +26,13 @@ final class ChatComposerSendGateTests: XCTestCase {
         XCTAssertEqual(ladder.levels, ["none", "low", "high"])
         XCTAssertEqual(ladder.currentIndex, 1)
         XCTAssertEqual(ladder.commit(at: 1), "low")
+        var drag = ThinkingSliderDrag()
+        _ = drag.move(to: 0.5, on: ladder)
+        XCTAssertEqual(drag.end(on: ladder), 1, "Dragging to the sent level picks it, as a tap does")
+
+        let unreported = ThinkingLadder(levels: ["none", "low", "high"], current: "medium", addsCurrent: false)
+        XCTAssertEqual(unreported.levels, ["none", "low", "high"])
+        XCTAssertNil(unreported.currentIndex)
     }
 
     func testThinkingLadderSendsOnlyAChangeFromWhereTheDragLands() {
