@@ -2278,7 +2278,9 @@ Reasoning and fast mode use `config.set` with `{profile, session_id, scope:
 acknowledge the selection; rejections preserve the old value. Both choices are
 bound to the captured runtime and active model, and are invalidated on disconnect.
 
-A Hermes session's composer (#1016) offers the same ladder, without `none` when
+A Hermes session's composer (#1016) offers the same ladder, narrowed to
+`capabilities[model].reasoning_efforts` when the host sends that list (#2146; only for a
+model that declares its levels), without `none` when
 `capabilities[model].can_disable_reasoning` is false, and hides it for
 `reasoning: false`. Effort is session-scoped: the next chat in the Profile keeps
 its own. `session.info.reasoning_effort_wire` names the level the model's route

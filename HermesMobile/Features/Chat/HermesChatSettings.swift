@@ -205,13 +205,16 @@ enum HermesProfilePreference {
             ?? options.first { $0.id.lowercased().contains(query) || $0.displayName.lowercased().contains(query) }
     }
 
-    var showsEffort: Bool { controls.supportsEffort }
+    var showsEffort: Bool { controls.supportsEffort && !effortLevels.isEmpty }
 
     var effortLevels: [String] {
-        guard let active = controls.catalog.active,
-              controls.catalog.capabilities[active.favoriteKey]?["can_disable_reasoning"].flag == false
-        else { return HermesModelCatalog.effortLevels }
-        return HermesModelCatalog.effortLevels.filter { $0 != "none" }
+        let capabilities = controls.catalog.active.flatMap { controls.catalog.capabilities[$0.favoriteKey] }
+        let declared = (capabilities?["reasoning_efforts"].list ?? []).compactMap(\.text)
+        return HermesModelCatalog.effortLevels.filter { level in
+            level == "none"
+                ? capabilities?["can_disable_reasoning"].flag != false
+                : declared.isEmpty || declared.contains(level)
+        }
     }
 
     var sentEffort: String? {

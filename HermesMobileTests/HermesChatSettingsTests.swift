@@ -302,6 +302,38 @@ import Observation
         XCTAssertFalse(chat.model.showsReasoningEffortControl)
     }
 
+    func testOnlyTheLevelsTheModelDeclaresAreOfferedAndSent() async throws {
+        let chat = await openChat()
+        let controls = try XCTUnwrap(chat.model.hermesSettings?.controls)
+        func levels(declaring efforts: [BotJSON]) async -> [String]? {
+            chat.host.always("model.options", .init(result: Self.catalog(active: "claude-sonnet", sonnetEfforts: efforts)))
+            await controls.reload()
+            return chat.model.composerSupportedReasoningEfforts
+        }
+        let unfamiliar = await levels(declaring: [.string("turbo")])
+        XCTAssertEqual(unfamiliar, ["none"])
+        let empty = await levels(declaring: [])
+        XCTAssertEqual(empty, HermesModelCatalog.effortLevels)
+        chat.host.always("model.options", .init(result: .object([
+            "model": .string("local"), "provider": .string("custom:lab"), "providers": .array([.object([
+                "slug": .string("lab"), "aliases": .array([.string("custom:lab"), .string("lab")]),
+                "models": .array([.string("local")]),
+                "capabilities": .object(["local": .object(["reasoning_efforts": .array([.string("low")])])])
+            ])])
+        ])))
+        await controls.reload()
+        XCTAssertEqual(chat.model.composerSupportedReasoningEfforts, ["none", "low"], "the session names the provider by an alias")
+        let declared = await levels(declaring: [.string("high"), .null, .string("low"), .string("high"), .string("turbo")])
+        XCTAssertEqual(declared, ["none", "low", "high"])
+
+        let refused = await chat.model.executeSlashCommand(Self.command("reasoning"), args: "medium")
+        XCTAssertEqual(refused, .unsupported(friendlyMessage: "This model doesn't offer the medium reasoning level."))
+        XCTAssertEqual(chat.writes("config.set"), [])
+        chat.host.always("config.set", .init(result: Self.effortReply("high")))
+        let picked = await chat.model.selectReasoningEffort("high")
+        XCTAssertTrue(picked)
+    }
+
     func testFoldingBackToCompactKeepsTheSessionWithItsChosenEffortUntilExit() async {
         let chat = await openChat()
         let continuity = ChatContinuity()
@@ -964,13 +996,14 @@ import Observation
 
     private static var catalog: BotJSON { catalog(active: "claude-sonnet") }
 
-    private static func catalog(active: String, provider: String = "anthropic") -> BotJSON {
+    private static func catalog(active: String, provider: String = "anthropic", sonnetEfforts: [BotJSON] = []) -> BotJSON {
         .object(["model": .string(active), "provider": .string(provider), "providers": .array([
             .object(["slug": .string("anthropic"), "name": .string("Anthropic"), "is_current": .bool(true),
                      "is_user_defined": .bool(false), "models": .array([.string("claude-sonnet"), .string("claude-opus")]),
                      "total_models": .number(2), "authenticated": .bool(true),
                      "capabilities": .object([
-                        "claude-sonnet": .object(["fast": .bool(false), "reasoning": .bool(true)]),
+                        "claude-sonnet": .object(["fast": .bool(false), "reasoning": .bool(true),
+                                                  "reasoning_efforts": .array(sonnetEfforts)]),
                         "claude-opus": .object(["fast": .bool(true), "reasoning": .bool(true),
                                                 "can_disable_reasoning": .bool(false)])
                      ])]),

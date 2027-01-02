@@ -9,6 +9,7 @@ struct HermesModelCatalog {
     init(_ payload: BotJSON) {
         var seenProviders = Set<String>()
         var capabilities: [ModelFavoriteKey: BotJSON] = [:]
+        var aliased: [ModelFavoriteKey: BotJSON] = [:]
         groups = (payload["providers"].list ?? []).compactMap { row in
             guard let provider = row["slug"].text, !provider.isEmpty,
                   seenProviders.insert(provider).inserted else { return nil }
@@ -19,13 +20,17 @@ struct HermesModelCatalog {
                       !unavailable.contains(id), seenModels.insert(id).inserted else { return nil }
                 let option = ModelCatalogOption(id: id, displayName: id, providerID: provider)
                 capabilities[option.favoriteKey] = row["capabilities"][id]
+                for alias in (row["aliases"].list ?? []).compactMap(\.text) {
+                    let key = ModelFavoriteKey(modelID: id, providerID: alias)
+                    if aliased[key] == nil { aliased[key] = row["capabilities"][id] }
+                }
                 return option
             }
             guard !options.isEmpty else { return nil }
             return ModelCatalogGroup(id: provider, name: row["name"].text ?? row["label"].text ?? provider,
                                      providerID: provider, models: options)
         }
-        self.capabilities = capabilities
+        self.capabilities = capabilities.merging(aliased) { listed, _ in listed }
         if let id = payload["model"].text, !id.isEmpty {
             active = ModelCatalogOption(id: id, displayName: id, providerID: payload["provider"].text)
         } else { active = nil }

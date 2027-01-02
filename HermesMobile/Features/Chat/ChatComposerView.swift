@@ -1757,7 +1757,8 @@ struct MessageComposerView: View {
             effort: selectedReasoningEffort,
             supportedEfforts: supportedReasoningEfforts,
             supportsEffort: showsReasoningControl ? supportsReasoningEffort : false,
-            sentEffort: sentReasoningEffort
+            sentEffort: sentReasoningEffort,
+            keepsUnofferedEffort: slashScope.isHermes
         )
     }
 
