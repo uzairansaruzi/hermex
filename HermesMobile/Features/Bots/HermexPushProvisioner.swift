@@ -194,17 +194,46 @@ import UserNotifications
 
     func leaveSettings() {
         switch phase {
-        case .savingPreferences, .refreshing, .tested: phase = .idle
+        case .savingPreferences, .refreshing, .sendingTest, .tested: phase = .idle
         default: break
         }
         if case .upToDate = pluginUpdate { pluginUpdate = nil }
     }
 
     func sendTestNotification() async {
-        guard canSendTest, let pairing else { return }
+        guard canSendTest, let expected = pairing, let registrar else { return }
         phase = .sendingTest
-        phase = .tested(await testSender(pairing))
+        do {
+            try await registrar.reregister(for: server, expectedPairing: expected)
+        } catch {
+            guard !Task.isCancelled else { return }
+            pairing = registrar.pairing(for: server)
+            phase = Self.testPhase(forRegistrationError: error)
+            return
+        }
+        guard !Task.isCancelled else { return }
+        pairing = registrar.pairing(for: server)
+        let outcome = await testSender(expected)
+        guard !Task.isCancelled else { return }
+        phase = .tested(outcome)
     }
+
+    private static func testPhase(forRegistrationError error: any Error) -> Phase {
+        switch error {
+        case PushRelayError.transport:
+            return .tested(.unreachable)
+        case PushRelayError.malformedInstallKey:
+            return .tested(.unusablePairing)
+        case PushRelayError.http(statusCode: 429):
+            return .tested(.rejected(statusCode: 429, result: nil))
+        case PushRelayError.http(let status) where status >= 500:
+            return .tested(.rejected(statusCode: status, result: "temporarily_unavailable"))
+        default:
+            return .failed(Failure(title: testFailureTitle, message: message(for: error)))
+        }
+    }
+
+    private static var testFailureTitle: String { String(localized: "Test notification failed") }
 
     private static func testFailure(for outcome: PushRelayTestOutcome) -> Failure? {
         let message: String
@@ -225,7 +254,7 @@ import UserNotifications
         case .rejected(let status, _):
             message = String(localized: "The relay couldn’t deliver (HTTP \(status)).")
         }
-        return Failure(title: String(localized: "Test notification failed"), message: message,
+        return Failure(title: testFailureTitle, message: message,
                        remedy: outcome == .unusablePairing ? .updatePlugin : .none)
     }
 

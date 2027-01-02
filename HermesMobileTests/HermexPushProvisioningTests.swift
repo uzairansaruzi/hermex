@@ -678,6 +678,45 @@ import XCTest
         XCTAssertFalse(provisioner.testDelivered, "Leaving Settings clears the result")
     }
 
+    func testAFailedReregistrationFailsTheTestWithoutSendingIt() async throws {
+        let registrar = try await pairedRegistrar(serverA)
+        var sent = 0
+        let provisioner = makeProvisioner(server: serverA, registrar: registrar,
+                                          testSender: { _ in sent += 1; return .delivered })
+        registrar.reregisterError = PushRelayError.transport
+
+        await provisioner.sendTestNotification()
+        XCTAssertEqual(sent, 0)
+        XCTAssertFalse(provisioner.testDelivered)
+        XCTAssertNotNil(provisioner.failure)
+
+        registrar.reregisterError = nil
+        await provisioner.sendTestNotification()
+        XCTAssertEqual(sent, 1)
+        XCTAssertTrue(provisioner.testDelivered)
+        XCTAssertNil(provisioner.failure)
+    }
+
+    func testLeavingSettingsDuringReregistrationSendsNoTest() async throws {
+        let registrar = try await pairedRegistrar(serverA)
+        var sent = 0
+        let provisioner = makeProvisioner(server: serverA, registrar: registrar,
+                                          testSender: { _ in sent += 1; return .delivered })
+        let entered = expectation(description: "registering again")
+        var release: CheckedContinuation<Void, Never>?
+        registrar.duringReregistration = {
+            await withCheckedContinuation { release = $0; entered.fulfill() }
+        }
+        let sending = Task { await provisioner.sendTestNotification() }
+        await fulfillment(of: [entered], timeout: 2)
+        sending.cancel()
+        provisioner.leaveSettings()
+        release?.resume()
+        await sending.value
+        XCTAssertEqual(sent, 0)
+        XCTAssertEqual(provisioner.phase, .idle)
+    }
+
     func testReplyNotificationsOffOrNotificationsDeniedMakeTheTestUnavailable() async throws {
         let registrar = FakePushRegistrar()
         var pairing = PushPairing(relayURL: URL(string: "https://relay.example")!,
@@ -1608,6 +1647,13 @@ import XCTest
         var stored = pairing
         stored.registeredToken = String(repeating: "ab", count: 32)
         pairings[server] = stored
+    }
+
+    var reregisterError: (any Error)?
+    var duringReregistration: (() async -> Void)?
+    func reregister(for server: URL, expectedPairing: PushPairing) async throws {
+        await duringReregistration?()
+        if let reregisterError { throw reregisterError }
     }
 
     func disable(for server: URL) async throws {

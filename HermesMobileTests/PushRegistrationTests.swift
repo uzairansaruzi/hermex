@@ -383,6 +383,29 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(harness.store.pairings[serverB]?.registeredToken, "5ee5")
     }
 
+    func testReregisteringOneServerUsesTheCurrentTokenAndReportsFailure() async throws {
+        let harness = Harness()
+        let pairing = harness.pairing(install: installA, registeredToken: "0dd0")
+        harness.store.pairings[serverA] = pairing
+        harness.store.pairings[serverB] = harness.pairing(install: installB, registeredToken: "0dd0")
+        await harness.deliverToken("5ee5")
+
+        harness.relay.registerError = PushRelayError.transport
+        await XCTAssertThrowsErrorAsync(
+            try await harness.registrar.reregister(for: serverA, expectedPairing: pairing),
+            PushRelayError.transport
+        )
+        XCTAssertEqual(harness.store.pairings[serverA]?.registeredToken, "0dd0")
+
+        harness.relay.reset()
+        harness.relay.registerError = nil
+        try await harness.registrar.reregister(for: serverA, expectedPairing: pairing)
+        XCTAssertEqual(harness.relay.registrations.map(\.installKey), [installA])
+        XCTAssertEqual(harness.relay.registrations.map(\.token), ["5ee5"])
+        XCTAssertEqual(harness.store.pairings[serverA]?.registeredToken, "5ee5")
+        XCTAssertEqual(harness.store.pairings[serverB]?.registeredToken, "0dd0")
+    }
+
     func testAFailedReregistrationLeavesThePairingIntact() async {
         let harness = Harness()
         harness.store.pairings[serverA] = harness.pairing(install: installA, registeredToken: "0dd0")

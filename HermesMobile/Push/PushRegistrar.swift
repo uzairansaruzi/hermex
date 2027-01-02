@@ -19,6 +19,7 @@ import UIKit
 
 @MainActor protocol PushPairingEnabling {
     func enable(_ pairing: PushPairing, for server: URL) async throws
+    func reregister(for server: URL, expectedPairing: PushPairing) async throws
     func disable(for server: URL) async throws
     func forget(for server: URL) async
     func pairing(for server: URL) -> PushPairing?
@@ -121,6 +122,18 @@ enum PushRegistrarError: Error, Equatable {
             }
         }
         didComplete = true
+    }
+
+    func reregister(for server: URL, expectedPairing: PushPairing) async throws {
+        guard let identity else { throw PushRegistrarError.unsupportedBuild }
+        let token = try await deviceToken()
+        try await enqueueRegistrationWork { [self] in
+            guard let pairing = try store.pairing(for: server), sameInstall(pairing, expectedPairing) else {
+                throw PushRegistrarError.pairingChanged
+            }
+            try await reregister(pairing, token: token, identity: identity, for: server)
+        }
+        Task { await activities.refresh(republish: true) }
     }
 
     func forget(for server: URL) async {
@@ -295,26 +308,29 @@ enum PushRegistrarError: Error, Equatable {
         for server in pairings.keys {
             guard let pairing = try? store.pairing(for: server) else { continue }
             do {
-                try await relay.registerDevice(token: token, identity: identity, pairing: pairing)
-                guard isStillPaired(pairing, for: server) else {
-                    await retire(token: token, of: pairing, removedFrom: server)
-                    continue
-                }
-                if let previous = pairing.registeredToken, previous != token {
-                    try? await relay.deleteDevice(token: previous, pairing: pairing)
-                }
-                guard isStillPaired(pairing, for: server) else { continue }
-                if pairing.registeredToken != token || pairing.preferencesNeedSync == true {
-                    var updated = pairing
-                    updated.registeredToken = token
-                    updated.preferencesNeedSync = nil
-                    try store.save(updated, for: server)
-                }
+                try await reregister(pairing, token: token, identity: identity, for: server)
                 await activities.refresh(republish: true)
             } catch {
                 Self.logger.error("Push device registration failed: \(String(describing: error), privacy: .public)")
             }
         }
+    }
+
+    private func reregister(_ pairing: PushPairing, token: String, identity: PushBuildIdentity, for server: URL) async throws {
+        try await relay.registerDevice(token: token, identity: identity, pairing: pairing)
+        guard isStillPaired(pairing, for: server) else {
+            await retire(token: token, of: pairing, removedFrom: server)
+            throw PushRegistrarError.pairingChanged
+        }
+        if let previous = pairing.registeredToken, previous != token {
+            try? await relay.deleteDevice(token: previous, pairing: pairing)
+        }
+        guard isStillPaired(pairing, for: server) else { throw PushRegistrarError.pairingChanged }
+        guard pairing.registeredToken != token || pairing.preferencesNeedSync == true else { return }
+        var updated = pairing
+        updated.registeredToken = token
+        updated.preferencesNeedSync = nil
+        try store.save(updated, for: server)
     }
 
     private func isStillPaired(_ pairing: PushPairing, for server: URL) -> Bool {

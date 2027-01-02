@@ -11,6 +11,7 @@ import SwiftUI
     @State private var hasOfferedUpdate = false
     @State private var isConfirmingRestart = false
     @State private var preferenceTask: Task<Void, Never>?
+    @State private var testTask: Task<Void, Never>?
     private let sharedSections: SharedSections
 
     init(server: URL, offersPluginUpdate: Bool = false, @ViewBuilder sharedSections: () -> SharedSections) {
@@ -49,6 +50,8 @@ import SwiftUI
         .onDisappear {
             preferenceTask?.cancel()
             preferenceTask = nil
+            testTask?.cancel()
+            testTask = nil
             provisioner.leaveSettings()
         }
         .confirmationDialog("Set this Hermes host up for push?", isPresented: $isConfirmingEnable, titleVisibility: .visible) {
@@ -159,7 +162,7 @@ import SwiftUI
 
     @ViewBuilder private func testNotificationRows(_ pairing: PushPairing) -> some View {
         Button(provisioner.phase == .sendingTest ? String(localized: "Sending…") : String(localized: "Send Test Notification")) {
-            Task { await provisioner.sendTestNotification() }
+            testTask = Task { await provisioner.sendTestNotification() }
         }
         .disabled(!provisioner.canSendTest)
         .frame(minHeight: 44)
