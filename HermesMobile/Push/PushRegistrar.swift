@@ -322,15 +322,20 @@ enum PushRegistrarError: Error, Equatable {
             await retire(token: token, of: pairing, removedFrom: server)
             throw PushRegistrarError.pairingChanged
         }
-        if let previous = pairing.registeredToken, previous != token {
-            try? await relay.deleteDevice(token: previous, pairing: pairing)
-        }
-        guard isStillPaired(pairing, for: server) else { throw PushRegistrarError.pairingChanged }
-        guard pairing.registeredToken != token || pairing.preferencesNeedSync == true else { return }
+        let tokenChanged = pairing.registeredToken != token
+        guard tokenChanged || pairing.preferencesNeedSync == true else { return }
         var updated = pairing
         updated.registeredToken = token
         updated.preferencesNeedSync = nil
-        try store.save(updated, for: server)
+        do {
+            try store.save(updated, for: server)
+        } catch {
+            if tokenChanged { await retire(token: token, of: pairing, removedFrom: server) }
+            throw error
+        }
+        if tokenChanged, let previous = pairing.registeredToken {
+            try? await relay.deleteDevice(token: previous, pairing: pairing)
+        }
     }
 
     private func isStillPaired(_ pairing: PushPairing, for server: URL) -> Bool {

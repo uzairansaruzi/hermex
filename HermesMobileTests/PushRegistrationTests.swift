@@ -384,6 +384,7 @@ final class PushRegistrationTests: XCTestCase {
     }
 
     func testReregisteringOneServerUsesTheCurrentTokenAndReportsFailure() async throws {
+        struct KeychainFailure: Error, Equatable {}
         let harness = Harness()
         let pairing = harness.pairing(install: installA, registeredToken: "0dd0")
         harness.store.pairings[serverA] = pairing
@@ -397,8 +398,16 @@ final class PushRegistrationTests: XCTestCase {
         )
         XCTAssertEqual(harness.store.pairings[serverA]?.registeredToken, "0dd0")
 
-        harness.relay.reset()
         harness.relay.registerError = nil
+        harness.store.saveError = KeychainFailure()
+        await XCTAssertThrowsErrorAsync(
+            try await harness.registrar.reregister(for: serverA, expectedPairing: pairing),
+            KeychainFailure()
+        )
+        XCTAssertEqual(harness.relay.deletions.map(\.token), ["5ee5"], "The saved token's device stays registered")
+
+        harness.relay.reset()
+        harness.store.saveError = nil
         try await harness.registrar.reregister(for: serverA, expectedPairing: pairing)
         XCTAssertEqual(harness.relay.registrations.map(\.installKey), [installA])
         XCTAssertEqual(harness.relay.registrations.map(\.token), ["5ee5"])
