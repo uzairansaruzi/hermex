@@ -1,17 +1,19 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
-    "admission_id" : "396b174965fc4bbaab5e2fb968279cf9",
+    "admission_id" : "8a8e869572a64b15bd1ac468e3736654",
     "authority_epoch" : 1,
     "execution_generation" : 2,
     "payload" : {
-      "turn_id" : "fixture-redacted"
+      "turn_id" : "fixture-redacted",
+      "user_submission_id" : "fixture-redacted",
+      "user_text" : "fixture-redacted"
     },
-    "replay_epoch" : "77a08ae1186d4493a831f8dabba09236",
-    "seq" : 24,
-    "session_id" : "local-ebb8399ddf9111c011f620479d71fea9aefe658e76e351cb0eeec524bc9ba8df",
+    "replay_epoch" : "5f8225bfdd6e4c08902fe60ec9ea6148",
+    "seq" : 25,
+    "session_id" : "local-8bb4cef0585f76fca9b4b0ed42f4c1f33bed2eca3d105c36acf0ba576a3091d0",
     "type" : "message.start"
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

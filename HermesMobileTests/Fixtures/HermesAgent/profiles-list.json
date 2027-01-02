@@ -4,14 +4,17 @@
   "profiles" : [
     {
       "canonical_session" : {
+        "earlier_ids" : [],
         "id" : "20261103_190935_7c1619",
         "last_active" : 1793752716.667299,
+        "last_read_at" : null,
         "message_count" : 12,
         "preview" : "fixture-redacted",
         "resolved_id" : "20261103_190935_7c1619",
         "root_title" : "fixture-redacted",
         "started_at" : 1793750975.5739672,
-        "title" : "fixture-redacted"
+        "title" : "fixture-redacted",
+        "unread" : false
       },
       "description" : "fixture-redacted",
       "display_name" : "fixture-redacted",

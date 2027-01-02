@@ -1,79 +1,84 @@
 {
-  "captured_at" : "2026-12-11T03:32:00Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "cancel" : {
-      "admission_id" : "e486b6ffe0da45658ff5e6f57b60110c",
+      "admission_id" : "5036bf4d74b94eb5820a83982903c564",
       "authority_epoch" : 1,
       "execution_generation" : 2,
       "outcome" : null,
       "ref" : {
         "profile_id" : "fixture-redacted",
-        "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+        "session_id" : "local-cc0d1bc1d13b1f81405f97e61ab9067cd037b3f729785f29bf67e22f898290d9"
       },
-      "sequence" : 72,
+      "sequence" : 23,
       "status" : "started"
     },
     "pending" : [
       {
-        "admission_id" : "181a7f21acb64eaf88426f712a8f55af",
+        "admission_id" : "8895556afa434f66ac8bcb550ffc7355",
         "authority_epoch" : 1,
         "automation" : false,
         "client" : null,
         "controls" : [],
+        "detached_hold" : null,
         "display_kind" : null,
         "execution_generation" : 1,
-        "input_id" : "9768FAA4-FD5B-4928-8FA3-02FAA021FE9F",
+        "input_id" : "6C8EF3A1-554B-40D0-AD42-8E2C7498AB54",
         "outcome" : null,
         "ref" : {
           "profile_id" : "fixture-redacted",
-          "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+          "session_id" : "local-cc0d1bc1d13b1f81405f97e61ab9067cd037b3f729785f29bf67e22f898290d9"
         },
-        "sequence" : 69,
+        "sequence" : 20,
         "status" : "started",
         "steering" : false,
         "text" : "Run the quick check."
       },
       {
-        "admission_id" : "0bfcaba6fb3e4df4a8d5cc280fe08cad",
+        "admission_id" : "087b28312ec34ab18eb367a545b85509",
         "authority_epoch" : 1,
         "automation" : false,
         "client" : null,
         "controls" : [
           "steer",
-          "replace"
+          "replace",
+          "send_next"
         ],
+        "detached_hold" : null,
         "display_kind" : null,
         "execution_generation" : null,
-        "input_id" : "35853898-523A-4D17-A36E-9DFD936859D2",
+        "input_id" : "83CEA4A5-FA04-456A-ABBF-A828BADBDD4A",
         "outcome" : null,
         "ref" : {
           "profile_id" : "fixture-redacted",
-          "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+          "session_id" : "local-cc0d1bc1d13b1f81405f97e61ab9067cd037b3f729785f29bf67e22f898290d9"
         },
-        "sequence" : 70,
+        "sequence" : 21,
         "status" : "queued",
         "steering" : false,
         "text" : "Then the tests"
       },
       {
-        "admission_id" : "c7832bafd4a54e8d9515d90f1fbfd5c4",
+        "admission_id" : "9f0933f71d7c4196b75f3807e13bf094",
         "authority_epoch" : 1,
         "automation" : false,
         "client" : null,
         "controls" : [
           "steer",
-          "replace"
+          "replace",
+          "send_next"
         ],
+        "detached_hold" : null,
         "display_kind" : null,
         "execution_generation" : null,
-        "input_id" : "692A314E-F601-4D0D-AE48-6F5355E1C86B",
+        "input_id" : "359D9FE5-4085-4A8E-AADB-352AB2D0B85D",
         "outcome" : null,
         "ref" : {
           "profile_id" : "fixture-redacted",
-          "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+          "session_id" : "local-cc0d1bc1d13b1f81405f97e61ab9067cd037b3f729785f29bf67e22f898290d9"
         },
-        "sequence" : 71,
+        "sequence" : 22,
         "status" : "queued",
         "steering" : false,
         "text" : "And the docs"
@@ -87,29 +92,29 @@
       "message" : "admission_started"
     },
     "replace" : {
-      "admission_id" : "e486b6ffe0da45658ff5e6f57b60110c",
+      "admission_id" : "5036bf4d74b94eb5820a83982903c564",
       "authority_epoch" : 1,
       "execution_generation" : null,
       "outcome" : null,
       "ref" : {
         "profile_id" : "fixture-redacted",
-        "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+        "session_id" : "local-cc0d1bc1d13b1f81405f97e61ab9067cd037b3f729785f29bf67e22f898290d9"
       },
-      "sequence" : 72,
+      "sequence" : 23,
       "status" : "queued"
     },
     "steer" : {
-      "admission_id" : "c7832bafd4a54e8d9515d90f1fbfd5c4",
+      "admission_id" : "9f0933f71d7c4196b75f3807e13bf094",
       "authority_epoch" : 1,
       "execution_generation" : 1,
       "outcome" : null,
       "ref" : {
         "profile_id" : "fixture-redacted",
-        "session_id" : "local-c775c32f1311f21d268ad071d7cb2378f30211c1e2fda456f318af10912469f5"
+        "session_id" : "local-cc0d1bc1d13b1f81405f97e61ab9067cd037b3f729785f29bf67e22f898290d9"
       },
-      "sequence" : 71,
+      "sequence" : 22,
       "status" : "started"
     }
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

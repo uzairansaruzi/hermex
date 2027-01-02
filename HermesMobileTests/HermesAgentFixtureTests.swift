@@ -5,7 +5,7 @@ import XCTest
     private static let knownTurnEvents: Set<String> = [
         "session.info", "message.start", "message.delta", "message.complete",
         "thinking.delta", "reasoning.available",
-        "session.title", "session.usage", "agent.step"
+        "session.title", "session.usage", "agent.step", "turn.finishing"
     ]
     private static let knownToolEvents: Set<String> = [
         "tool.start", "tool.complete",

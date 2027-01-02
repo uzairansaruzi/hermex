@@ -4,28 +4,30 @@
     "method" : "event",
     "params" : {
       "payload" : {
-        "authority_epoch" : 7,
+        "authority_epoch" : 12,
         "desktop_protocol" : "fixture-redacted",
         "execution_generation" : 0,
         "pending" : [
           {
             "admission_id" : "fixture-redacted",
-            "authority_epoch" : 7,
+            "authority_epoch" : 12,
             "automation" : false,
             "client" : null,
             "controls" : [
               "fixture-redacted",
+              "fixture-redacted",
               "fixture-redacted"
             ],
+            "detached_hold" : null,
             "display_kind" : null,
             "execution_generation" : null,
             "input_id" : "fixture-redacted",
             "outcome" : null,
             "ref" : {
               "profile_id" : "fixture-redacted",
-              "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
+              "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9"
             },
-            "sequence" : 2,
+            "sequence" : 4,
             "status" : "queued",
             "steering" : false,
             "text" : "Reply with exactly: ok. Do not use tools."
@@ -34,11 +36,12 @@
         "queue_held" : false,
         "revision" : 0,
         "running" : false,
-        "stored_session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
+        "stored_session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
+        "turn_started_at" : null
       },
       "replay_epoch" : "fixture-redacted",
       "seq" : 1,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "session.info"
     }
   },
@@ -47,14 +50,16 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
-        "turn_id" : "fixture-redacted"
+        "turn_id" : "fixture-redacted",
+        "user_submission_id" : "fixture-redacted",
+        "user_text" : "fixture-redacted"
       },
       "replay_epoch" : "fixture-redacted",
       "seq" : 2,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "message.start"
     }
   },
@@ -63,28 +68,29 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
-        "authority_epoch" : 7,
+        "authority_epoch" : 12,
         "desktop_protocol" : "fixture-redacted",
         "execution_generation" : 1,
         "pending" : [
           {
             "admission_id" : "fixture-redacted",
-            "authority_epoch" : 7,
+            "authority_epoch" : 12,
             "automation" : false,
             "client" : null,
             "controls" : [],
+            "detached_hold" : null,
             "display_kind" : null,
             "execution_generation" : 1,
             "input_id" : "fixture-redacted",
             "outcome" : null,
             "ref" : {
               "profile_id" : "fixture-redacted",
-              "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
+              "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9"
             },
-            "sequence" : 2,
+            "sequence" : 4,
             "status" : "started",
             "steering" : false,
             "text" : "Reply with exactly: ok. Do not use tools."
@@ -93,11 +99,12 @@
         "queue_held" : false,
         "revision" : 0,
         "running" : true,
-        "stored_session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
+        "stored_session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
+        "turn_started_at" : 1798857870.337657
       },
       "replay_epoch" : "fixture-redacted",
       "seq" : 3,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "session.info"
     }
   },
@@ -106,14 +113,14 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
         "iteration" : 1
       },
       "replay_epoch" : "fixture-redacted",
       "seq" : 4,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "agent.step"
     }
   },
@@ -122,14 +129,14 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
-        "text" : "( ˘⌣˘)♡ ruminating..."
+        "text" : "◉_◉ contemplating..."
       },
       "replay_epoch" : "fixture-redacted",
       "seq" : 5,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "thinking.delta"
     }
   },
@@ -138,14 +145,58 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
+      "execution_generation" : 1,
+      "payload" : {
+        "api_mode" : "fixture-redacted",
+        "approval_mode" : "fixture-redacted",
+        "archived" : false,
+        "credential_hint" : "fixture-redacted",
+        "cwd" : "/fixture/cwd",
+        "desktop_protocol" : "fixture-redacted",
+        "execution_generation" : 1,
+        "fast" : false,
+        "last_active_at" : 1798857870.374615,
+        "launch_request" : {
+          "follow_profile_config" : true,
+          "source" : "fixture-redacted"
+        },
+        "lazy" : false,
+        "model" : "fixture-redacted",
+        "profile_id" : "fixture-redacted",
+        "profile_name" : "hermex-fixtures",
+        "provider" : "fixture-redacted",
+        "reasoning_effort" : "fixture-redacted",
+        "reasoning_effort_wire" : "fixture-redacted",
+        "revision" : 0,
+        "service_tier" : "fixture-redacted",
+        "source" : "fixture-redacted",
+        "started_at" : 1798857870.113282,
+        "terminal_backend" : "fixture-redacted",
+        "title" : "fixture-redacted",
+        "tool_count" : 21,
+        "turn_started_at" : 1798857870.337657,
+        "yolo" : false
+      },
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 6,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
+      "type" : "session.info"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
         "text" : ""
       },
       "replay_epoch" : "fixture-redacted",
-      "seq" : 6,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "seq" : 7,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "thinking.delta"
     }
   },
@@ -154,7 +205,7 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
         "offset" : 0,
@@ -163,8 +214,8 @@
         "turn_id" : "fixture-redacted"
       },
       "replay_epoch" : "fixture-redacted",
-      "seq" : 7,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "seq" : 8,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "message.delta"
     }
   },
@@ -173,14 +224,14 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
         "text" : ""
       },
       "replay_epoch" : "fixture-redacted",
-      "seq" : 8,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "seq" : 9,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "thinking.delta"
     }
   },
@@ -189,58 +240,96 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
+      "execution_generation" : 1,
+      "payload" : {},
+      "replay_epoch" : "fixture-redacted",
+      "seq" : 10,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
+      "type" : "turn.finishing"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "admission_id" : "fixture-redacted",
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
         "active_subagents" : 0,
         "api_calls" : 1,
-        "avg_latency_s" : 0.83,
-        "cache_read_tokens" : 14240,
+        "avg_latency_s" : 0.71,
+        "cache_read_tokens" : 16634,
         "cache_write_tokens" : 0,
-        "completion_tokens" : 76,
+        "completion_tokens" : 90,
         "compression_count" : 0,
         "config_context_length" : null,
         "context_length" : 1048576,
         "context_source" : "fixture-redacted",
-        "context_tokens" : 17176,
+        "context_tokens" : 18765,
         "fallback_model" : null,
-        "input_tokens" : 2860,
-        "last_prompt_tokens" : 17100,
-        "last_turn_tokens" : 76,
+        "input_tokens" : 2041,
+        "last_prompt_tokens" : 18675,
+        "last_turn_tokens" : 90,
         "model" : "fixture-redacted",
-        "output_tokens" : 76,
-        "prompt_cache_warm_until" : 1796769541.42,
-        "prompt_tokens" : 17100,
+        "output_tokens" : 90,
+        "prompt_cache_miss" : {
+          "children" : null,
+          "expected" : 0,
+          "last" : null,
+          "observed" : "fixture-redacted",
+          "recached_tokens" : 0,
+          "requests" : 1,
+          "scope" : "fixture-redacted",
+          "surprises" : 0,
+          "writes_unknown" : 0,
+          "written_tokens" : 0
+        },
+        "prompt_cache_warm_until" : 1798859670.446,
+        "prompt_tokens" : 18675,
         "provider" : "fixture-redacted",
         "rate_limit" : null,
-        "reasoning_tokens" : 74,
-        "tokens_per_s" : 92,
-        "total_tokens" : 17176,
+        "reasoning_tokens" : 88,
+        "tokens_per_s" : 127.12,
+        "total_tokens" : 18765,
         "usage" : {
           "active_subagents" : 0,
-          "avg_latency_s" : 0.8,
-          "avg_tps" : 92,
-          "cache_hit_pct" : 83,
-          "cache_warm_until" : 1796769541.42,
+          "avg_latency_s" : 0.7,
+          "avg_tps" : 127.1,
+          "cache_hit_pct" : 89,
+          "cache_miss" : {
+            "children" : null,
+            "expected" : 0,
+            "last" : null,
+            "observed" : "fixture-redacted",
+            "recached_tokens" : 0,
+            "requests" : 1,
+            "scope" : "fixture-redacted",
+            "surprises" : 0,
+            "writes_unknown" : 0,
+            "written_tokens" : 0
+          },
+          "cache_warm_until" : 1798859670.446,
           "calls" : 1,
-          "completion" : 76,
+          "completion" : 90,
           "compressions" : 0,
           "context_estimated" : false,
           "context_max" : 1048576,
           "context_percent" : 2,
           "context_source" : "fixture-redacted",
-          "context_used" : 17100,
-          "input" : 2860,
+          "context_used" : 18675,
+          "input" : 2041,
           "model" : "fixture-redacted",
-          "output" : 76,
-          "prompt" : 17100,
-          "reasoning" : 74,
-          "total" : 17176
+          "output" : 90,
+          "prompt" : 18675,
+          "reasoning" : 88,
+          "total" : 18765
         }
       },
       "replay_epoch" : "fixture-redacted",
-      "seq" : 9,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "seq" : 11,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "session.usage"
     }
   },
@@ -249,17 +338,18 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
         "api_mode" : "fixture-redacted",
+        "approval_mode" : "fixture-redacted",
         "archived" : false,
         "context_length" : 1048576,
         "credential_hint" : "fixture-redacted",
         "cwd" : "/fixture/cwd",
         "desktop_protocol" : "fixture-redacted",
         "fast" : false,
-        "last_active_at" : 1796767741.2257369,
+        "last_active_at" : 1798857870.374615,
         "launch_request" : {
           "follow_profile_config" : true,
           "source" : "fixture-redacted"
@@ -273,16 +363,18 @@
         "reasoning_effort_wire" : "fixture-redacted",
         "service_tier" : "fixture-redacted",
         "source" : "fixture-redacted",
-        "started_at" : 1796767740.859429,
+        "started_at" : 1798857870.113282,
         "system_prompt" : "fixture-redacted",
+        "terminal_backend" : "fixture-redacted",
         "title" : "fixture-redacted",
-        "tool_count" : 20,
+        "tool_count" : 21,
         "tools" : {},
+        "turn_started_at" : 1798857870.337657,
         "yolo" : false
       },
       "replay_epoch" : "fixture-redacted",
-      "seq" : 10,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "seq" : 12,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "session.info"
     }
   },
@@ -291,7 +383,7 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
         "admission_id" : "fixture-redacted",
@@ -299,44 +391,56 @@
         "outcome" : "fixture-redacted",
         "persisted_turn" : {
           "complete" : true,
-          "final_assistant_row_id" : 42,
+          "final_assistant_row_id" : 46,
           "row_ids" : [
-            41,
-            42
+            45,
+            46
           ],
           "submission_id" : "fixture-redacted",
-          "user_row_id" : 41,
+          "user_row_id" : 45,
           "user_row_ids" : [
-            41
+            45
           ]
         },
         "status" : "complete",
         "text" : "ok.",
         "usage" : {
           "active_subagents" : 0,
-          "avg_latency_s" : 0.8,
-          "avg_tps" : 92,
-          "cache_hit_pct" : 83,
-          "cache_warm_until" : 1796769541.42,
+          "avg_latency_s" : 0.7,
+          "avg_tps" : 127.1,
+          "cache_hit_pct" : 89,
+          "cache_miss" : {
+            "children" : null,
+            "expected" : 0,
+            "last" : null,
+            "observed" : "fixture-redacted",
+            "recached_tokens" : 0,
+            "requests" : 1,
+            "scope" : "fixture-redacted",
+            "surprises" : 0,
+            "writes_unknown" : 0,
+            "written_tokens" : 0
+          },
+          "cache_warm_until" : 1798859670.446,
           "calls" : 1,
-          "completion" : 76,
+          "completion" : 90,
           "compressions" : 0,
           "context_estimated" : false,
           "context_max" : 1048576,
           "context_percent" : 2,
           "context_source" : "fixture-redacted",
-          "context_used" : 17100,
-          "input" : 2860,
+          "context_used" : 18675,
+          "input" : 2041,
           "model" : "fixture-redacted",
-          "output" : 76,
-          "prompt" : 17100,
-          "reasoning" : 74,
-          "total" : 17176
+          "output" : 90,
+          "prompt" : 18675,
+          "reasoning" : 88,
+          "total" : 18765
         }
       },
       "replay_epoch" : "fixture-redacted",
-      "seq" : 11,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "seq" : 13,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "message.complete"
     }
   },
@@ -345,21 +449,22 @@
     "method" : "event",
     "params" : {
       "admission_id" : "fixture-redacted",
-      "authority_epoch" : 7,
+      "authority_epoch" : 12,
       "execution_generation" : 1,
       "payload" : {
-        "authority_epoch" : 7,
+        "authority_epoch" : 12,
         "desktop_protocol" : "fixture-redacted",
         "execution_generation" : 1,
         "pending" : [],
         "queue_held" : false,
         "revision" : 1,
         "running" : false,
-        "stored_session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519"
+        "stored_session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
+        "turn_started_at" : null
       },
       "replay_epoch" : "fixture-redacted",
-      "seq" : 12,
-      "session_id" : "local-501860f36007f75bd9ae809b5b52ad33f17161bec11a953f01faf5c44ef71519",
+      "seq" : 14,
+      "session_id" : "local-ea71342974a22b994f01da57c15838308d3a903ab0b5d6bc2adeff99822ed6e9",
       "type" : "session.info"
     }
   }

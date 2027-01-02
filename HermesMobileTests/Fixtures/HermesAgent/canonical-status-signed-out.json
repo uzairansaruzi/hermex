@@ -1,15 +1,19 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "auth_flows" : [
       "fixture-redacted",
       "fixture-redacted"
     ],
+    "auth_provider_issuers" : {
+      "basic" : null
+    },
     "auth_providers" : [
       "basic"
     ],
     "auth_required" : true,
+    "bound_host" : "fixture-redacted",
     "components" : {
       "dashboard" : {
         "last_error_at" : null,
@@ -33,8 +37,9 @@
     "gateway_running" : true,
     "gateway_state" : "fixture-redacted",
     "overall" : "fixture-redacted",
+    "peer_access" : 0,
     "release_date" : "fixture-redacted",
-    "version" : "1.0.0"
+    "version" : "1.1.3"
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

@@ -1,9 +1,9 @@
 {
-  "captured_at" : "2026-12-08T21:30:34Z",
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "captured_at" : "2027-01-02T02:44:32Z",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reply" : {
     "approval_mode" : {
-      "id" : 57,
+      "id" : 52,
       "jsonrpc" : "2.0",
       "result" : {
         "key" : "approvals.mode",
@@ -18,11 +18,11 @@
         },
         "message" : "use_session_mutation_model"
       },
-      "id" : 52,
+      "id" : 47,
       "jsonrpc" : "2.0"
     },
     "fast_normal" : {
-      "id" : 53,
+      "id" : 48,
       "jsonrpc" : "2.0",
       "result" : {
         "key" : "fast",
@@ -37,11 +37,11 @@
         },
         "message" : "invalid_params"
       },
-      "id" : 54,
+      "id" : 49,
       "jsonrpc" : "2.0"
     },
     "model" : {
-      "id" : 51,
+      "id" : 46,
       "jsonrpc" : "2.0",
       "result" : {
         "execution_generation" : 1,
@@ -49,11 +49,11 @@
         "operation" : "model",
         "provider" : "custom",
         "revision" : 1,
-        "session_id" : "local-47715f6650a60d49e85db678f038c5c53cfbec7fcdb3a9bbdb67aa1ef6f10d5e"
+        "session_id" : "local-117a335a56bd0f6f4365c245d000960e7691ce766722af7609bc8c783f73834d"
       }
     },
     "personality" : {
-      "id" : 56,
+      "id" : 51,
       "jsonrpc" : "2.0",
       "result" : {
         "history_reset" : false,
@@ -62,7 +62,7 @@
       }
     },
     "reasoning" : {
-      "id" : 55,
+      "id" : 50,
       "jsonrpc" : "2.0",
       "result" : {
         "key" : "reasoning",
@@ -71,5 +71,5 @@
       }
     }
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }

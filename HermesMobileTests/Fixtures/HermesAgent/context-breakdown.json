@@ -1,5 +1,5 @@
 {
-  "captured_at" : "2026-12-11T03:29:58Z",
+  "captured_at" : "2027-01-02T02:43:57Z",
   "fresh" : {
     "id" : 6,
     "jsonrpc" : "2.0",
@@ -9,19 +9,19 @@
           "color" : "fixture-redacted",
           "id" : "system_prompt",
           "label" : "System prompt",
-          "tokens" : 2596
+          "tokens" : 2842
         },
         {
           "color" : "fixture-redacted",
           "id" : "tool_definitions",
           "label" : "Tool definitions",
-          "tokens" : 7172
+          "tokens" : 8213
         },
         {
           "color" : "fixture-redacted",
           "id" : "subagent_definitions",
           "label" : "Subagent definitions",
-          "tokens" : 1131
+          "tokens" : 1130
         },
         {
           "color" : "fixture-redacted",
@@ -33,8 +33,8 @@
       "context_estimated" : true,
       "context_files" : [
         {
-          "chars" : 663,
-          "est_tokens" : 167,
+          "chars" : 907,
+          "est_tokens" : 228,
           "label" : "SOUL.md",
           "loaded" : true,
           "path" : "/fixture/path",
@@ -42,15 +42,27 @@
         }
       ],
       "context_max" : 256000,
-      "context_percent" : 4,
+      "context_percent" : 5,
       "context_source" : "local_estimate",
-      "context_used" : 11424,
-      "estimated_total" : 11424,
+      "context_used" : 12710,
+      "estimated_total" : 12710,
       "model" : "fixture-redacted",
-      "prompt_cache" : null
+      "prompt_cache" : null,
+      "prompt_cache_miss" : {
+        "children" : null,
+        "expected" : 0,
+        "last" : null,
+        "observed" : "fixture-redacted",
+        "recached_tokens" : 0,
+        "requests" : 2,
+        "scope" : "fixture-redacted",
+        "surprises" : 0,
+        "writes_unknown" : 0,
+        "written_tokens" : 0
+      }
     }
   },
-  "hermes_agent_sha" : "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
+  "hermes_agent_sha" : "2973acab88a1580343b65a9811748f0c3e14840f",
   "reopened" : {
     "id" : 10,
     "jsonrpc" : "2.0",
@@ -60,19 +72,19 @@
           "color" : "fixture-redacted",
           "id" : "system_prompt",
           "label" : "System prompt",
-          "tokens" : 2596
+          "tokens" : 2842
         },
         {
           "color" : "fixture-redacted",
           "id" : "tool_definitions",
           "label" : "Tool definitions",
-          "tokens" : 7172
+          "tokens" : 8213
         },
         {
           "color" : "fixture-redacted",
           "id" : "subagent_definitions",
           "label" : "Subagent definitions",
-          "tokens" : 1131
+          "tokens" : 1130
         },
         {
           "color" : "fixture-redacted",
@@ -84,8 +96,8 @@
       "context_estimated" : true,
       "context_files" : [
         {
-          "chars" : 663,
-          "est_tokens" : 167,
+          "chars" : 907,
+          "est_tokens" : 228,
           "label" : "SOUL.md",
           "loaded" : true,
           "path" : "/fixture/path",
@@ -93,13 +105,25 @@
         }
       ],
       "context_max" : 256000,
-      "context_percent" : 4,
+      "context_percent" : 5,
       "context_source" : "local_estimate",
-      "context_used" : 11424,
-      "estimated_total" : 11424,
+      "context_used" : 12710,
+      "estimated_total" : 12710,
       "model" : "fixture-redacted",
-      "prompt_cache" : null
+      "prompt_cache" : null,
+      "prompt_cache_miss" : {
+        "children" : null,
+        "expected" : 0,
+        "last" : null,
+        "observed" : "fixture-redacted",
+        "recached_tokens" : 0,
+        "requests" : 2,
+        "scope" : "fixture-redacted",
+        "surprises" : 0,
+        "writes_unknown" : 0,
+        "written_tokens" : 0
+      }
     }
   },
-  "version" : "1.0.0"
+  "version" : "1.1.3"
 }
