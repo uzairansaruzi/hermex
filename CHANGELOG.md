@@ -128,8 +128,9 @@ long chats open faster and scroll more smoothly. ([#2016], [#2199], [#2039],
 - A failed plugin removal says so. ([#2071])
 - Removing a server also clears its leftover settings, drafts, cached chats
   and Live Activity. ([#2128], [#2069])
-- Leftover preview and export files are deleted at launch, and the offline
-  cache stops growing. ([#2044], [#2043])
+- Previews, exports, and dictation or voice note recordings left behind when
+  the app closes are deleted at the next launch. The offline cache stops
+  growing. ([#2044], [#2210], [#2043])
 - Web UI replies keep reconnecting after a longer outage and no longer lose
   letters, and an open Board recovers after a server restart. ([#2119],
   [#2061], [#2073])
@@ -241,6 +242,7 @@ long chats open faster and scroll more smoothly. ([#2016], [#2199], [#2039],
 [#2203]: https://github.com/uzairansaruzi/hermex/pull/2203
 [#2206]: https://github.com/uzairansaruzi/hermex/pull/2206
 [#2208]: https://github.com/uzairansaruzi/hermex/pull/2208
+[#2210]: https://github.com/uzairansaruzi/hermex/pull/2210
 
 ## [2.7.1] - 2026-12-29
 
